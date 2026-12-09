@@ -1,0 +1,110 @@
+import { NETWORK } from '@/data/network.js'
+import { hubCity, hubName } from '@/data/hub.js'
+import { bump } from '@/data/store.js'
+import { Badge, Button, Card, Chip, Empty, PageHead, Table, Td, useToast } from '@/components/ui'
+import { fT } from '@/utils/format.js'
+import { DAP, DOCKS, DSBK, YARD, bookDock, day0, dockBoard } from './services/hubOps.js'
+import { FacSelect, useHub } from './components/parts.jsx'
+
+const BLK = { in: 'bg-brand', out: 'bg-[#6edb9c]', cold: 'bg-[#8ab9ea]', ret: 'bg-[#b8b8b8]' }
+const hm = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+export default function DockManagement({ readOnly }) {
+  const { fac: f, cityOK } = useHub()
+  const toast = useToast()
+  const city = hubCity(f)
+  const mine = DAP.filter((a) => a.f === f)
+  const need = [
+    ...NETWORK.trips.filter((t) => t.fc === f && t.st === 'Planned').map((t) => [t, 'Loading', t.etd]),
+    ...NETWORK.trips.filter((t) => t.to === city && t.kind === 'Line-haul' && t.st === 'Departed').map((t) => [t, 'Unloading', t.eta]),
+  ].filter(([t]) => !mine.some((a) => a.trip === t.id))
+  // Board window: 5 hours from max(6, now - 1)
+  const h0 = Math.max(6, new Date().getHours() - 1)
+  const w0 = day0() + h0 * 36e5
+  const w1 = w0 + 5 * 36e5
+  const pct = (t) => ((Math.min(Math.max(t, w0), w1) - w0) / (w1 - w0)) * 100
+  const sample = dockBoard(f)
+  const real = mine.map((a) => ({ dock: DOCKS.indexOf(a.dock), s: a.s, e: a.e, k: a.kind, label: a.trip }))
+  const blocks = [...sample.filter((b) => !real.some((r) => r.dock === b.dock && r.s < b.e && r.e > b.s)), ...real].filter((b) => b.e > w0 && b.s < w1)
+  const nd = Math.min(5, DOCKS.length)
+  const occupied = blocks.filter((b) => b.s <= Date.now() && b.e > Date.now()).length
+  const waiting = Object.values(YARD).filter((y) => y.f === f && y.in && !y.dock && !y.out).length + (f.length % 3)
+  const book = (t, kind) => {
+    const a = bookDock(f, t, kind)
+    bump()
+    toast(a ? `${t.id}: dock ${a.dock} · ${hm(a.s)}` : 'No dock free in the next 24 h', !a)
+  }
+
+  return (
+    <>
+      <PageHead title="Dock management" sub="Loading and unloading appointments per dock, booked in 15-minute steps without overlaps." actions={<FacSelect cityOK={cityOK} value={f} />} />
+      <div className="mb-3.5 rounded-2xl bg-[#111214] p-4 text-[#f1f1ee]">
+        <h3 className="font-display text-lg font-bold">Dock scheduling board</h3>
+        <small className="text-[#b9b9b2]">{hubName(f)} · today · {String(h0).padStart(2, '0')}:00–{String(h0 + 5).padStart(2, '0')}:00</small>
+        <div className="my-3.5 grid grid-cols-[80px_1fr] items-center gap-2.5">
+          <span />
+          <div className="relative h-5">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="absolute -translate-x-1/2 text-xs text-[#b9b9b2] first:translate-x-0" style={{ left: `${i * 20}%` }}>{String(h0 + i).padStart(2, '0')}:00</span>)}</div>
+          {Array.from({ length: nd }, (_, d) => (
+            <div key={d} className="contents">
+              <span className="text-sm">Dock {String(d + 1).padStart(2, '0')}</span>
+              <div className="relative h-10 rounded-lg bg-[#222327]">
+                {[1, 2, 3, 4].map((i) => <i key={i} className="absolute -bottom-1.5 -top-1.5 border-l border-[#3a3b40]" style={{ left: `${i * 20}%` }} />)}
+                {blocks.filter((b) => b.dock === d).map((b, i) => (
+                  <span key={i} title={`${b.k} · ${hm(b.s)}–${hm(b.e)}`} className={`absolute bottom-[3px] top-[3px] flex items-center justify-center overflow-hidden whitespace-nowrap rounded-[7px] px-1 text-xs text-ink ${BLK[DSBK[b.k]] ?? 'bg-brand'}`} style={{ left: `${pct(b.s)}%`, width: `${Math.max(2, pct(b.e) - pct(b.s))}%` }}>{b.label ?? b.k}</span>
+                ))}
+                <em className="absolute -bottom-2 -top-2 border-l-2 border-[#ff6b6b]" style={{ left: `${pct(Date.now())}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-3">
+          <div><small className="block text-[#b9b9b2]">Occupied</small><b className="text-xl text-brand">{occupied}</b></div>
+          <div><small className="block text-[#b9b9b2]">Available</small><b className="text-xl text-[#6edb9c]">{nd - occupied}</b></div>
+          <div><small className="block text-[#b9b9b2]">Waiting</small><b className="text-xl">{waiting}</b></div>
+        </div>
+      </div>
+      <Card title={`Needs an appointment · ${need.length}`}>
+        {need.length ? (
+          <Table cols={['Trip', 'Type', 'Vehicle', 'Ready / ETA', '']}>
+            {need.map(([t, kind, at]) => <tr key={t.id}><Td className="font-mono">{t.id}</Td><Td>{kind}</Td><Td className="font-mono">{t.veh}</Td><Td>{fT(at)}</Td><Td>{!readOnly && <Button small variant="primary" onClick={() => book(t, kind)}>Book dock</Button>}</Td></tr>)}
+          </Table>
+        ) : <Empty>Every trip has a dock appointment</Empty>}
+      </Card>
+      <Card title="Today">
+        <div className="overflow-x-auto">
+          <table className="border-collapse text-xs">
+            <thead><tr><th className="border border-line p-1" />{Array.from({ length: 17 }, (_, i) => <th key={i} className="min-w-[34px] border border-line p-1">{String(6 + i).padStart(2, '0')}</th>)}</tr></thead>
+            <tbody>
+              {DOCKS.map((d) => (
+                <tr key={d}>
+                  <td className="border border-line p-1 font-bold">{d}</td>
+                  {Array.from({ length: 17 }, (_, i) => {
+                    const s = day0() + (6 + i) * 36e5
+                    const a = mine.find((x) => x.dock === d && x.s < s + 36e5 && x.e > s)
+                    const start = a && a.s >= s && a.s < s + 36e5
+                    return <td key={i} className={`border border-line p-1 text-center ${a ? (a.kind === 'Loading' ? 'bg-brand-soft' : 'bg-[#dbe8ff]') : ''}`}>{start && <small>{a.trip}</small>}</td>
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2"><Chip>Loading</Chip> <Chip>Unloading</Chip></p>
+      </Card>
+      <Card title="Appointments">
+        {mine.length ? (
+          <Table cols={['Ref', 'Dock', 'Type', 'Trip', 'Window', 'Status', '']}>
+            {mine.map((a) => (
+              <tr key={a.id}>
+                <Td className="font-mono">{a.id}</Td><Td>{a.dock}</Td><Td>{a.kind}</Td><Td className="font-mono">{a.trip}</Td>
+                <Td>{hm(a.s)}–{hm(a.e)}{new Date(a.s).toDateString() !== new Date().toDateString() && ` · ${new Date(a.s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}</Td>
+                <Td><Badge tone={a.st === 'Done' ? 'g' : a.st === 'Checked in' ? 'b' : 'y'}>{a.st}</Badge></Td>
+                <Td>{!readOnly && (a.st === 'Booked' ? <Button small onClick={() => { a.st = 'Checked in'; bump() }}>Check in</Button> : a.st === 'Checked in' ? <Button small onClick={() => { a.st = 'Done'; a.e = Math.max(a.s + 6e4, Date.now()); bump() }}>Done</Button> : null)}</Td>
+              </tr>
+            ))}
+          </Table>
+        ) : <Empty>No appointments booked yet</Empty>}
+      </Card>
+    </>
+  )
+}

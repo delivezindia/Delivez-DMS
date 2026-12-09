@@ -1,0 +1,37 @@
+import { useState } from 'react'
+import { Button, Card, Empty, Kpis, PageHead, inputCls, useToast } from '@/components/ui'
+import { fD, inr } from '@/utils/format.js'
+import { accNew, accidents, clmSt } from './services/fleet.js'
+import { KV, say, useFleet } from './components/parts.jsx'
+
+/* ---------- Accident management ---------- */
+export default function AccidentManagement({ readOnly }) {
+  const { V } = useFleet(false)
+  const toast = useToast()
+  const [f, setF] = useState({ v: '', loc: 'Silk Board junction', desc: 'Side swipe by bus while turning', est: 12000 })
+  const ids = new Set(V.map((x) => x.id))
+  const A = accidents().filter((a) => ids.has(a.veh)).slice().reverse()
+  return (
+    <>
+      <PageHead title="Accident management" sub="Accident records with evidence, injuries, third parties and the insurance claim." />
+      <Kpis items={[{ v: A.length, l: 'Accidents' }, { v: A.filter((a) => clmSt(a) !== 'Settled').length, l: 'Claims in progress' }, { v: inr(A.reduce((s, a) => s + a.est, 0)), l: 'Damage estimated' }]} />
+      {A.map((a) => (
+        <Card key={a.id} title={`${a.id} · ${a.veh} · ${fD(a.t)}`}>
+          <KV rows={[['Where', a.loc], ['What happened', a.desc], ['Injuries', a.inj], ['Third party', a.tp], ['Police', a.fir || 'Not needed'], ['Evidence', `${a.ph} photos · dashcam clip · driver statement`], ['Damage estimate', inr(a.est)], ['Claim', `${a.claim} · ${clmSt(a)}`]]} />
+        </Card>
+      ))}
+      {!A.length && <Empty>No accidents recorded</Empty>}
+      {!readOnly && (
+        <Card title="Record an accident">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-[13px] text-muted">Vehicle<select className={inputCls} value={f.v} onChange={(e) => setF({ ...f, v: e.target.value })}><option value="">Select</option>{V.slice(0, 100).map((x) => <option key={x.id} value={x.id}>{x.id} · {x.t}</option>)}</select></label>
+            <label className="flex flex-col gap-1 text-[13px] text-muted">Where<input className={inputCls} value={f.loc} onChange={(e) => setF({ ...f, loc: e.target.value })} /></label>
+            <label className="flex flex-col gap-1 text-[13px] text-muted">What happened<input className={inputCls} value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} /></label>
+            <label className="flex flex-col gap-1 text-[13px] text-muted">Damage estimate (₹)<input type="number" min="0" className={inputCls} value={f.est} onChange={(e) => setF({ ...f, est: e.target.value })} /></label>
+          </div>
+          <Button variant="red" className="mt-3" onClick={() => say(toast, accNew(f.v, f.loc, f.desc, f.est))}>Record and file claim</Button>
+        </Card>
+      )}
+    </>
+  )
+}

@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/* Delivez brand + panel tokens (match the DMS reference panel) */
+@theme {
+  --color-brand: #ffcc00;
+  --color-brand-soft: #fff2bd;
+  --color-accent: #d40511;
+  --color-accent-dark: #a9040d;
+  --color-ink: #141414;
+  --color-shell: #121316;
+  --color-shell-2: #1c1d22;
+  --color-shell-line: #2a2b30;
+  --color-rail: #111111;
+  --color-panel: #f6f6f2;
+  --color-panel-2: #ecebe4;
+  --color-line: #e2e1d9;
+  --color-muted: #5c5c56;
+  --color-ok: #0b7a4b;
+  --color-info: #1f4fd1;
+  --font-display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --font-sans: "Barlow", "Segoe UI", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+body {
+  @apply bg-white font-sans text-ink antialiased;
+  font-size: 15.5px;
+}
+
+/* Map animations (control tower, war room) */
+@keyframes lane-dash { to { stroke-dashoffset: -18; } }
+.lane-active { stroke-dasharray: 10 8; animation: lane-dash 1.2s linear infinite; }
+@keyframes pulse-ring { 0% { opacity: 1; } 100% { opacity: 0; transform: scale(1.5); } }
+.pulse-ring { animation: pulse-ring 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes rider-pulse { 50% { r: 8; } }
+.rider-dot { animation: rider-pulse 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Print only the document preview */
+@media print {
+  body * { visibility: hidden; }
+  #print-area, #print-area * { visibility: visible; }
+  #print-area { position: absolute; left: 0; top: 0; background: #fff; padding: 0; }
+  #print-area .doc-page { page-break-after: always; margin: 0 auto; }
+}
+
+/* Administration › Branding: approved high-contrast theme */
+.hc {
+  --color-muted: #2e2e2a;
+  --color-line: #8d8c84;
+  --color-panel: #ffffff;
+  --color-accent: #b0000b;
+}
+.hc body { color: #000; }
