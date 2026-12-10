@@ -7,7 +7,7 @@ import { API, samplePayloads } from './services/admin.js'
 export default function ApiReference() {
   const { orders } = useNetwork()
   const P = samplePayloads(orders)
-  const pre = 'max-h-[420px] overflow-auto rounded-lg bg-shell p-3 font-mono text-[12.5px] leading-relaxed text-[#e8e8e0]'
+  const pre = 'scroll-dark max-h-[420px] overflow-auto rounded-lg bg-shell p-3 font-mono text-[12.5px] leading-relaxed text-[#e8e8e0]'
   return (
     <>
       <PageHead title="API reference" sub="How orders flow in from the Delivez WMS and OMS and how status flows back. The payloads are built from a live sample shipment (phone masked)." />

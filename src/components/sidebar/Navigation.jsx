@@ -10,7 +10,7 @@ import { MENU_GROUPS, findLocation } from '@/config/modules.js'
 import { permOf } from '@/config/permissions.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { useStoreVersion } from '@/data/store.js'
-import { MENU_COUNTS } from '@/data/menuCounts.js'
+import { useMenuCount } from '@/data/menuCounts.js'
 
 const OPEN_KEY = 'dms_mopen'
 const readOpen = () => {
@@ -30,6 +30,7 @@ const Count = ({ n, dark }) => (
 /** Collapsed desktop rail: one icon per menu; hover / focus shows its sub-menus in a flyout. */
 function RailIcons({ groups, activeId, activeSlug }) {
   const [fly, setFly] = useState(null) // { m, top }
+  const menuCount = useMenuCount()
   const timer = useRef(0)
   const show = (m, el) => {
     clearTimeout(timer.current)
@@ -57,7 +58,7 @@ function RailIcons({ groups, activeId, activeSlug }) {
           {g.modules.map((m) => {
             const Icon = m.icon
             const on = m.id === activeId
-            const total = m.subs.reduce((a, s) => a + (MENU_COUNTS[s.path] || 0), 0)
+            const total = m.subs.reduce((a, s) => a + menuCount(s.path), 0)
             return (
               <Link
                 key={m.id}
@@ -93,7 +94,7 @@ function RailIcons({ groups, activeId, activeSlug }) {
           <div className={`px-2.5 pb-1.5 pt-1 text-[14.5px] font-semibold ${fly.m.id === activeId ? 'text-brand' : 'text-[#e6e6e0]'}`}>{fly.m.name}</div>
           {fly.m.subs.map((s) => {
             const on = fly.m.id === activeId && s.slug === activeSlug
-            const n = MENU_COUNTS[s.path]
+            const n = menuCount(s.path)
             return (
               <NavLink
                 key={s.slug}
@@ -121,6 +122,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
   const { pathname } = useLocation()
   const { user } = useAuth()
   useStoreVersion() // permission overrides from Administration › Permissions
+  const menuCount = useMenuCount() // sidebar badges (some follow the header scope)
   const { mod: activeMod, sub: activeSub } = findLocation(pathname)
   const [opened, setOpened] = useState(readOpen) // saved on this device
   const [closed, setClosed] = useState(() => new Set()) // collapsed this session
@@ -162,7 +164,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
         ref={navRef}
         id="dms-sidebar"
         aria-label="Modules"
-        className={`fixed inset-y-0 left-0 z-80 w-[min(320px,88vw)] overflow-y-auto bg-rail px-2 py-3 text-[#eee] shadow-[8px_0_30px_rgba(0,0,0,.4)] transition-[transform,visibility] duration-200 [scrollbar-color:#333_transparent] [scrollbar-width:thin] lg:sticky lg:top-[58px] lg:z-20 lg:h-[calc(100vh-58px)] lg:shrink-0 ${collapsed ? 'lg:w-[68px] lg:[scrollbar-width:none]' : 'lg:w-[288px]'} lg:translate-x-0 lg:py-2.5 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-80 w-[min(320px,88vw)] overflow-y-auto bg-rail px-2 py-3 text-[#eee] shadow-[8px_0_30px_rgba(0,0,0,.4)] transition-[transform,visibility] duration-200 scroll-dark scroll-thin lg:sticky lg:top-[58px] lg:z-20 lg:h-[calc(100vh-58px)] lg:shrink-0 ${collapsed ? 'lg:w-[68px] lg:[scrollbar-width:none]' : 'lg:w-[288px]'} lg:translate-x-0 lg:py-2.5 lg:shadow-none ${
           mobileOpen ? 'visible translate-x-0' : '-translate-x-[105%] max-lg:invisible'
         }`}
       >
@@ -185,7 +187,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
               {mods.map((m) => {
                 const active = m.id === activeMod?.id
                 const isOpen = (opened.has(m.id) || active) && !closed.has(m.id)
-                const total = m.subs.reduce((a, s) => a + (MENU_COUNTS[s.path] || 0), 0)
+                const total = m.subs.reduce((a, s) => a + menuCount(s.path), 0)
                 const Icon = m.icon
                 return (
                   <div key={m.id} data-active={active} className={`mb-0.5 rounded-lg ${active ? 'bg-[#1b1b1d]' : ''}`}>
@@ -206,7 +208,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
                       <div className="flex flex-col gap-px pb-2 pl-[29px]">
                         {m.subs.map((s) => {
                           const on = active && s.slug === activeSub?.slug
-                          const n = MENU_COUNTS[s.path]
+                          const n = menuCount(s.path)
                           return (
                             <NavLink
                               key={s.slug}

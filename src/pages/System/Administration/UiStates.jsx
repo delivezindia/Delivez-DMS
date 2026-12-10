@@ -54,7 +54,7 @@ export default function UiStates() {
             {UIS.map(([k, n, x]) => <tr key={k} className={d === k ? 'bg-brand-soft/60' : ''}><Td><b>{n}</b></Td><Td className="text-[13.5px]">{x}</Td><Td><Button small onClick={() => { ADM_UI.psd = k; bump() }}>Preview</Button></Td></tr>)}
           </Table>
         </Card>
-        <Card title={d ? UIS.find((x) => x[0] === d)[1] : 'Preview'}>
+        <Card title={d ? UIS.find((x) => x[0] === d)[1] : 'Preview'} sticky>
           <Preview k={d} role={role} orders={orders} />
         </Card>
       </Grid>

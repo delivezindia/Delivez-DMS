@@ -21,7 +21,7 @@ export default function VehicleMatching({ readOnly }) {
     <>
       {head}
       <Grid cols="g21">
-        <Card title={`Candidates for ${t.id}`}>
+        <Card title={`Candidates for ${t.id}`} scroll>
           <Table cols={['Vehicle', 'Type', 'Ownership', 'Fill', 'Cost#', 'Ready', 'Score', '']}>
             {C.map((c, i) => (
               <tr key={c.id} className={c.hard.length ? '[&>td]:bg-[#fde8ea]' : ''}>
@@ -38,7 +38,7 @@ export default function VehicleMatching({ readOnly }) {
           </Table>
           <p className="mt-2 text-[13.5px] text-muted">Cost is the estimated trip cost for this lane.</p>
         </Card>
-        <Card title="Trip requirements">
+        <Card title="Trip requirements" sticky>
           <KV rows={[
             ['Lane', `${hubLabel(t.fc)} → ${dest(t.to)} · ${t.kind}`], ['Distance', `${tripKm(t).toLocaleString('en-IN')} km · ${t.hrs} h`],
             ['Load', `${Math.round(tripWt(t)).toLocaleString('en-IN')} kg · ${plural((t.mfs || []).length, 'bag')}`], ['Special cargo', cargo.join(', ') || 'None'],

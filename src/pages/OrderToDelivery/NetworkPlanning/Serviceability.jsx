@@ -2,11 +2,9 @@ import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { FULFILMENT_CENTRES as FCS, STATIONS, stationOfPin } from '@/config/scope.js'
 import { bump } from '@/data/store.js'
-import { Badge, Button, Card, Chip, Field, Grid, LinkBtn, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
+import { Badge, Button, Card, Chip, Empty, Field, Grid, LinkBtn, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { addrIQ } from '@/pages/OrderToDelivery/DeliveryManagement/AddressIntelligence.jsx'
-import { CARGOC, NETPLAN, RAD, VEHC, inPoly, kmOf, polyOf, radOf, svc } from './services/networkPlan.js'
-
-const REASONS = ['Flooding · roads closed', 'Local curfew', 'Station renovation']
+import { CARGOC, NETPLAN, RAD, SUSPEND_REASONS, VEHC, inPoly, kmOf, polyOf, radOf, svc } from './services/networkPlan.js'
 
 export default function Serviceability({ readOnly }) {
   const { stations } = useNetwork()
@@ -15,6 +13,7 @@ export default function Serviceability({ readOnly }) {
   const [cg, setCg] = useState('gen')
   const [vh, setVh] = useState('Two-wheeler')
   const [addr, setAddr] = useState('')
+  const [reason, setReason] = useState(SUSPEND_REASONS[0])
   const r = svc(pin)
   const k = r.k
   const cargo = CARGOC.find((c) => c[0] === cg)
@@ -24,7 +23,6 @@ export default function Serviceability({ readOnly }) {
   if (k) {
     if (!r.ok) [allowed, why] = [false, 'PIN suspended or zone disabled']
     else if (cargo[2] && !cargo[2].includes(vh)) [allowed, why] = [false, `Needs ${cargo[2].join(' or ')}`]
-    else if (vh === 'Two-wheeler' && ['od', 'dg'].includes(cg)) [allowed, why] = [false, 'Too large or hazardous for a two-wheeler']
   }
 
   const aPin = (addr.match(/\b\d{6}\b/) || [''])[0]
@@ -37,8 +35,8 @@ export default function Serviceability({ readOnly }) {
       delete NETPLAN.pinBlk[pin]
       toast(`${pin} live again`)
     } else {
-      NETPLAN.pinBlk[pin] = REASONS[Math.floor(Math.random() * REASONS.length)]
-      toast(`${pin} suspended · new orders will fail validation`)
+      NETPLAN.pinBlk[pin] = reason
+      toast(`${pin} suspended (${reason.toLowerCase()}) · new orders will fail validation`)
     }
     bump()
   }
@@ -98,12 +96,17 @@ export default function Serviceability({ readOnly }) {
           {k ? (
             <>
               <p className="mb-2 text-sm">
-                {r.ok ? <Badge tone="g">Serviceable</Badge> : <Badge tone="r">Suspended</Badge>} · {STATIONS[k].name} · {r.km} km from station · {r.km <= RAD ? `inside the ${RAD} km geofence` : <span className="text-[#b35c00]">outside the {RAD} km geofence</span>}
+                {r.ok ? <Badge tone="g">Serviceable</Badge> : <Badge tone="r">Suspended</Badge>} · {STATIONS[k].name} · {r.km} km from station · {r.inR ? `inside the ${radOf(k)} km geofence` : <span className="font-semibold text-accent">outside the {radOf(k)} km geofence</span>}
               </p>
               <Table cols={['Service', 'Available', 'Note']}>
                 {r.L.map(([s, on, note]) => <tr key={s}><Td>{s}</Td><Td>{on ? <b className="text-ok">Yes</b> : <b className="text-accent">No</b>}</Td><Td><small>{note}</small></Td></tr>)}
               </Table>
-              {!readOnly && <Button className="mt-3" variant={NETPLAN.pinBlk[pin] ? 'default' : 'red'} onClick={togglePin}>{NETPLAN.pinBlk[pin] ? 'Resume service' : 'Suspend this PIN'}</Button>}
+              {!readOnly && (
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  {!NETPLAN.pinBlk[pin] && <select className={`${inputCls} w-auto`} aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)}>{SUSPEND_REASONS.map((x) => <option key={x}>{x}</option>)}</select>}
+                  <Button variant={NETPLAN.pinBlk[pin] ? 'default' : 'red'} onClick={togglePin}>{NETPLAN.pinBlk[pin] ? 'Resume service' : 'Suspend this PIN'}</Button>
+                </div>
+              )}
             </>
           ) : (
             <p className="font-semibold text-accent">PIN code not served by any Delivez station</p>
@@ -111,6 +114,7 @@ export default function Serviceability({ readOnly }) {
         </Card>
       </Grid>
       <Card title="Coverage">
+        {!stations.length ? <Empty>No delivery station in this scope. Pick a city or a delivery station in the header.</Empty> : (
         <Table cols={['Station', 'PIN codes', 'Geofence', 'Same day', 'Status']}>
           {stations.map((s) => {
             const part = STATIONS[s].pins.some((p) => NETPLAN.pinBlk[p])
@@ -125,6 +129,8 @@ export default function Serviceability({ readOnly }) {
             )
           })}
         </Table>
+        )}
+        <p className="mt-2 text-[13.5px] text-muted">Same day needs FC stock in the city and the PIN inside the station radius.</p>
       </Card>
       {suspended.length > 0 && (
         <Card title="Suspended PIN codes">

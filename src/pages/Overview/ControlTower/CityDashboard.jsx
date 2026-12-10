@@ -7,20 +7,24 @@ import { Badge, Bars, Card, Empty, Grid, Kpis, PageHead, Table, Td } from '@/com
 import { fmtN, inr, pct } from '@/utils/format.js'
 import DashboardTabs from './components/DashboardTabs.jsx'
 import CityMap from './components/CityMap.jsx'
-import { HeadSelect, ScopeNote, SetInHeader, countBy } from './components/shared.jsx'
+import { HeadSelect, ScopeNote, SetInHeader, countBy, startOfToday } from './components/shared.jsx'
 
 export default function CityDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
   const net = useNetwork()
-  const h = scope.city || params.get('city') || 'BLR'
+  // Only cities inside the header region can be picked; an unknown ?city= falls back to the first of them.
+  const allowed = Object.keys(CITIES).filter((k) => net.cityOK(k))
+  const q = params.get('city')
+  const h = scope.city || (allowed.includes(q) ? q : allowed[0])
   const L = net.orders.filter((o) => o.city === h || fcCity(o.fc) === h)
   const Ld = L.filter((o) => o.city === h)
   const m = metrics(Ld)
   const sts = Object.keys(STATIONS).filter((k) => stationCity(k) === h)
   const runs = net.drs.filter((d) => sts.includes(d.stn))
   const c = countBy(Ld)
-  const feeders = net.trips.filter((t) => t.kind === 'Feeder' && sts.includes(t.to)).length
+  const t0 = startOfToday()
+  const feeders = net.trips.filter((t) => t.kind === 'Feeder' && sts.includes(t.to) && (t.dep || t.etd || 0) >= t0).length
 
   return (
     <>
@@ -32,7 +36,7 @@ export default function CityDashboard() {
           scope.city ? (
             <SetInHeader what="City" />
           ) : (
-            <HeadSelect label="City" value={h} onChange={(v) => setParams({ city: v })} options={Object.entries(CITIES)} />
+            <HeadSelect label="City" value={h} onChange={(v) => setParams({ city: v })} options={allowed.map((k) => [k, CITIES[k]])} />
           )
         }
       />
@@ -66,7 +70,9 @@ export default function CityDashboard() {
             {sts.flatMap((k) =>
               RIDERS[k].map((r) => {
                 const mine = Ld.filter((o) => o.rider === r)
-                const open = runs.some((d) => d.rider === r && d.st === 'Open')
+                const onRun = runs.filter((d) => d.rider === r && d.st === 'Open')
+                const open = onRun.length > 0
+                const runIds = new Set(onRun.flatMap((d) => d.ids))
                 const del = mine.filter((o) => o.st === 'DEL')
                 return (
                   <tr key={r}>
@@ -75,7 +81,7 @@ export default function CityDashboard() {
                     <Td num>{mine.filter((o) => o.st === 'OFD').length}</Td>
                     <Td num>{del.length}</Td>
                     <Td num>{mine.filter((o) => ['NDR', 'RTO'].includes(o.st)).length}</Td>
-                    <Td num>{inr(open ? del.filter((o) => o.pod.pm === 'Cash').reduce((a, o) => a + o.cod, 0) : 0)}</Td>
+                    <Td num>{inr(del.filter((o) => runIds.has(o.id) && o.pod?.pm === 'Cash').reduce((a, o) => a + o.cod, 0))}</Td>
                     <Td><Badge tone={open ? 'y' : 'n'}>{open ? 'On run' : 'At station'}</Badge></Td>
                   </tr>
                 )

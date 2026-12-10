@@ -14,7 +14,7 @@ export default function Rules({ readOnly }) {
   return (
     <>
       <PageHead title="Rules" sub="Business rules used across dispatch, exceptions, proof of delivery and security. Each value is read live by the screens listed beside it." />
-      <Grid>
+      <Grid cols="masonry">
         {RULES.map(([g, L]) => (
           <Card key={g} title={g}>
             <div className="grid gap-3">

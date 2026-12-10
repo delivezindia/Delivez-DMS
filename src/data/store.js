@@ -26,7 +26,8 @@ export const UI_STATE = {
   slotOff: {}, // 'stn|slot|day0' → closed
   slotExtra: {}, // stn → [extra slots]
   slotRes: [], // checkout holds { k, s, d, exp }
-  blackouts: [{ k: 'BLR-KRM', d: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), r: 'City marathon road closures' }],
+  // Local date (toISOString would give the UTC date, one day early before 05:30 IST).
+  blackouts: [{ k: 'BLR-KRM', d: ((t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`)(new Date(Date.now() + 3 * 864e5)), r: 'City marathon road closures' }],
   pinBlk: {}, // PIN → reason, set by Network planning › Serviceability
   zoneOff: {}, // station → time its zone was disabled
   seq: { awb: 502009000, mf: 3300, trip: 950, bill: 1200, ord: 250000, lr: 400 },

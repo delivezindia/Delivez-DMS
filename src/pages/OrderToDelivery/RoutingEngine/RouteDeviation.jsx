@@ -50,7 +50,7 @@ export default function RouteDeviation({ readOnly }) {
             <KV rows={[['Planned', `${x.pl.toFixed(1)} km`], ['Actual', `${x.ac.toFixed(1)} km`], ['Deviation', <span key="d" className={x.dv > 0.15 ? 'font-semibold text-accent' : ''}>{pc(x.dv)}</span>], ['Reason', RDEV[x.d.id]?.w || 'Not given']]} />
           </div>
         </Card>
-        <Card title="Runs">
+        <Card title="Runs" sticky>
           <Table cols={['Run', 'Planned#', 'Actual#', 'Deviation#', 'Reason', '']}>
             {D.map((r) => {
               const rv = RDEV[r.d.id] || {}

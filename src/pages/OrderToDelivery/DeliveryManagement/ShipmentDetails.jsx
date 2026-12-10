@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, NETWORK, ST, fcCity } from '@/data/network.js'
+import { HUBS, NETWORK, ST, fcCity, hubDist } from '@/data/network.js'
 import { Badge, Button, Card, Empty, Grid, PageHead, StatusBadge, Table, Td } from '@/components/ui'
 import { fT, inr } from '@/utils/format.js'
 import * as L from './services/lifecycle.js'
-import { cargoType, crewOf, deliveryId, merchantOf, payState, syncState, volWt } from './components/deliveryColumns.jsx'
+import { cargoType, crewOf, deliveryId, lrOf, merchantOf, payState, riderVehicle, syncState, volWt } from './components/deliveryColumns.jsx'
 import { ServiceChips, StageBar } from './components/parts.jsx'
 import { actionsFor, useRecordActions } from './components/RecordActions.jsx'
 
@@ -27,7 +27,6 @@ function KV({ rows }) {
   )
 }
 
-const mask = (p) => p.replace(/(\d{2})\d{6}(\d{2})$/, '$1••••••$2')
 
 function stageChecks(o) {
   const s = L.lcStage(o)
@@ -57,7 +56,18 @@ export default function ShipmentDetails({ readOnly }) {
 
   const trip = o.trip && NETWORK.trips.find((t) => t.id === o.trip)
   const run_ = NETWORK.drs.find((d) => d.ids.includes(o.id))
-  const ph = reveal ? o.phone : mask(o.phone)
+  const ph = reveal ? o.phone || '—' : L.maskPh(o.phone)
+  const toggleReveal = () => {
+    if (!reveal) L.log(o, 'Delivez DMS', 'Customer phone revealed on Shipment details') // audit trail for data access
+    setReveal(!reveal)
+  }
+  const lhHours = fcCity(o.fc) === o.city ? 1.5 : +(2 + hubDist(fcCity(o.fc), o.city) * 0.045).toFixed(1)
+  const slotOk = (t) => {
+    if (!o.slot) return null
+    const [a, b] = L.slotHours(o.slot)
+    const h = new Date(t).getHours() + new Date(t).getMinutes() / 60
+    return h >= a && h <= b
+  }
   const outbound = o.ev.filter((e) => ['RTD', 'LH', 'OFD', 'DEL', 'NDR', 'RTO'].includes(e.s))
 
   const body = {
@@ -82,12 +92,13 @@ export default function ShipmentDetails({ readOnly }) {
     ),
     Packages: (
       <>
+        {o.pcs > 8 && <p className="mb-2 text-[13.5px] text-muted">Showing 8 of {o.pcs} packages; the rest share the same dimensions and weight.</p>}
         <Table cols={['Package barcode', 'Dimensions', 'Weight']}>
           {Array.from({ length: Math.min(o.pcs, 8) }, (_, i) => (
             <tr key={i}>
               <Td className="font-mono">{o.awb ? (o.pcs > 1 ? `${o.awb}-${String(i + 1).padStart(3, '0')}` : o.awb) : `PKG-${o.id}-${i + 1}`}</Td>
               <Td>{o.dims} cm</Td>
-              <Td>{(o.wt / o.pcs).toFixed(1)} kg</Td>
+              <Td>{(o.wt / Math.max(1, o.pcs)).toFixed(1)} kg</Td>
             </tr>
           ))}
         </Table>
@@ -117,7 +128,7 @@ export default function ShipmentDetails({ readOnly }) {
             rows={[
               ['Recipient', o.cust],
               ['Address', `${o.addr}, ${CITIES[o.city]} ${o.pin}`],
-              ['Phone', <>{ph} <button onClick={() => setReveal(!reveal)} className="ml-1 font-semibold text-info">{reveal ? 'Hide' : 'Reveal'}</button></>],
+              ['Phone', <>{ph} <button onClick={toggleReveal} className="ml-1 font-semibold text-info">{reveal ? 'Hide' : 'Reveal'}</button></>],
               ['Station', STATIONS[o.stn].name],
               ['Time window', o.slot || 'Any time'],
               ['Landmark', o.landmark || '—'],
@@ -140,7 +151,7 @@ export default function ShipmentDetails({ readOnly }) {
           ))}
         </Table>
         <div className="mt-4">
-          <KV rows={[['Hub path', fcCity(o.fc) === o.city ? `${FCS[o.fc].name} → ${STATIONS[o.stn].name}` : `${HUBS[fcCity(o.fc)].name} → ${HUBS[o.city].name}`], ['Estimated hub transit', fcCity(o.fc) === o.city ? '1.5 h feeder' : '14–20 h line-haul'], ['Sort code', <span className="font-mono">{`${o.city} · ${o.stn.split('-')[1]} · B${String((+o.pin.slice(-2) % 12) + 1).padStart(2, '0')}`}</span>]]} />
+          <KV rows={[['Hub path', fcCity(o.fc) === o.city ? `${FCS[o.fc].name} → ${STATIONS[o.stn].name}` : `${HUBS[fcCity(o.fc)].name} → ${HUBS[o.city].name}`], ['Estimated hub transit', trip ? `${trip.hrs} h ${trip.kind.toLowerCase()} (${trip.id})` : fcCity(o.fc) === o.city ? `${lhHours} h feeder` : `${lhHours} h line-haul`], ['Sort code', <span className="font-mono">{`${o.city} · ${o.stn.split('-')[1]} · B${String((+o.pin.slice(-2) % 12) + 1).padStart(2, '0')}`}</span>]]} />
         </div>
       </>
     ),
@@ -148,7 +159,7 @@ export default function ShipmentDetails({ readOnly }) {
       <KV
         rows={[
           trip && ['Trip', `${trip.id} · ${trip.kind}`],
-          trip && ['Lane', `${trip.from} → ${STATIONS[trip.to]?.name ?? trip.to}`],
+          trip && ['Lane', `${CITIES[trip.from] ?? trip.from} → ${STATIONS[trip.to]?.name ?? CITIES[trip.to] ?? trip.to}`],
           trip && ['Vehicle', `${trip.veh} · ${trip.vt}`],
           trip && ['Seal', <>{trip.seal} {trip.sealOk === false && <Badge tone="r">Seal mismatch</Badge>}</>],
           trip && ['Departed', trip.dep ? fT(trip.dep) : 'Not yet'],
@@ -160,12 +171,12 @@ export default function ShipmentDetails({ readOnly }) {
       <Empty>Not on a trip or run yet</Empty>
     ),
     Crew: crewOf(o) !== '—' ? (
-      <KV rows={[['Rider', o.rider || '—'], ['Station', STATIONS[o.stn].name], ['Skills', [o.ob && 'Open box', o.qc && 'Doorstep QC', 'COD'].filter(Boolean).join(', ')], ['Licence', 'Two-wheeler · valid'], ['Contact', '+91 98••••••12 (masked)'], ['Driver', trip?.drv ?? '—']]} />
+      <KV rows={[['Rider', o.rider || '—'], ['Station', STATIONS[o.stn].name], ['Skills', [o.ob && 'Open box', o.qc && 'Doorstep QC', 'COD'].filter(Boolean).join(', ')], ['Licence', 'Two-wheeler · valid'], ['Contact', 'Masked · call through the Delivez IVR'], ['Driver', trip?.drv ?? '—']]} />
     ) : (
       <Empty>No crew assigned yet</Empty>
     ),
     Vehicle: o.rider || trip ? (
-      <KV rows={[['Registration', trip?.veh ?? 'KA 05 EV 4412'], ['Type', trip?.vt ?? 'Electric two-wheeler'], ['GPS', 'Online · ping 2 min ago'], ['Fuel / battery', trip ? '64% fuel' : '78% battery'], ['Inspection today', 'Passed'], ['Insurance', 'Valid to Mar 2027']]} />
+      <KV rows={[['Registration', riderVehicle(o) || trip?.veh || '—'], ['Type', o.rider ? 'Electric two-wheeler' : trip?.vt ?? '—'], ['GPS', 'Online · ping 2 min ago'], ['Fuel / battery', o.rider ? '78% battery' : '64% fuel'], ['Inspection today', 'Passed'], ['Insurance', 'Valid to Mar 2027']]} />
     ) : (
       <Empty>No vehicle linked yet</Empty>
     ),
@@ -182,37 +193,39 @@ export default function ShipmentDetails({ readOnly }) {
       </Table>
     ),
     'Bag and manifest': o.mf || ['LH', 'INB', 'DS', 'OFD', 'DEL', 'NDR', 'RTO', 'HOLD'].includes(o.st) ? (
-      <KV rows={[['Bag', `BG${(o.mf ?? 'MF3100').slice(2)}`], ['Manifest', o.mf ?? 'MF (seed data)'], ['Seal', `BS${400000 + (+o.id.replace(/\D/g, '') % 99999)}`], ['Route', `${fcCity(o.fc)} → ${o.city}`], ['Contents', `${o.pcs} pcs · ${o.wt} kg`]]} />
+      <KV rows={[['Bag', o.mf ? `BG${o.mf.slice(2)}` : 'Bagged at origin · bag not linked'], ['Manifest', o.mf ?? '—'], ['Seal', `BS${400000 + (+o.id.replace(/\D/g, '') % 99999)}`], ['Route', `${fcCity(o.fc)} → ${o.city}`], ['Contents', `${o.pcs} pcs · ${o.wt} kg`]]} />
     ) : (
       <Empty>Not bagged yet</Empty>
     ),
     Documents: (
       <>
         <div className="mb-3 flex flex-wrap gap-2">
-          {[['label', 'Shipping label'], ['awb', 'AWB'], ['pod', 'POD']].map(([d, l]) =>
-            (d !== 'pod' || o.st === 'DEL') && o.awb ? (
+          {[['label', 'Shipping label'], ['awb', 'AWB'], ['pack', 'Packing list'], ['ewb', 'E-way bill'], ['lr', 'Lorry receipt'], ['pod', 'POD']].map(([d, l]) =>
+            o.awb && (d !== 'pod' || (o.st === 'DEL' && o.pod)) && (d !== 'ewb' || o.ewb) && (d !== 'lr' || o.ch === 'B2B') ? (
               <Link key={d} to={`/delivery-management/labels-and-documents?doc=${d}&id=${o.id}`} className="font-semibold text-info">{l}</Link>
             ) : null,
           )}
           {!o.awb && <span className="text-muted">Documents are generated with the AWB.</span>}
         </div>
-        <KV rows={[['Invoice', o.inv], ['E-way bill', o.ewb || (o.val > 50000 ? 'Pending' : 'Not required')], ['Lorry receipt', o.ch === 'B2B' ? `LR/${o.fc.split('-')[0]}/${400 + (+o.id.replace(/\D/g, '') % 500)}` : '—']]} />
+        <KV rows={[['Invoice', o.inv], ['E-way bill', o.ewb || (o.val > 50000 ? (o.awb ? 'Missing · raise it before dispatch' : 'Issued with the AWB') : 'Not required (value under ₹50,000)')], ['Lorry receipt', o.ch === 'B2B' ? lrOf(o) : '—']]} />
       </>
     ),
-    Communication: (
+    Communication: outbound.length ? (
       <Table cols={['Time', 'Channel', 'Message']}>
         {outbound.map((e, i) => (
           <tr key={i}>
             <Td className="whitespace-nowrap">{fT(e.t + 60e3)}</Td>
             <Td>{e.s === 'OFD' || e.s === 'NDR' ? 'WhatsApp' : 'SMS'}</Td>
-            <Td>{{ RTD: 'Your order is packed and ready to ship.', LH: 'Your order is on its way to your city.', OFD: `Out for delivery today. Share OTP ${1000 + (+o.id.replace(/\D/g, '') % 9000)} with the rider.`, DEL: 'Delivered. Rate your experience.', NDR: 'We missed you. Pick a new slot.', RTO: 'Your order is being returned to the seller.' }[e.s]}</Td>
+            <Td>{{ RTD: 'Your order is packed and ready to ship.', LH: 'Your order is on its way to your city.', OFD: 'Out for delivery today. Share the OTP sent to your phone with the rider.', DEL: 'Delivered. Rate your experience.', NDR: 'We missed you. Pick a new slot.', RTO: 'Your order is being returned to the seller.' }[e.s]}</Td>
           </tr>
         ))}
       </Table>
+    ) : (
+      <Empty>No customer messages yet · the first goes out when the AWB is created</Empty>
     ),
     'Delivery attempts': (
       <>
-        <KV rows={[['Attempts', o.att], ['Max before return', 3]]} />
+        <KV rows={[['Attempts', o.att], ['Max before return', L.MAX_ATT]]} />
         {o.ev.some((e) => ['DEL', 'NDR'].includes(e.s)) ? (
           <Table cols={['Time', 'Outcome', 'Detail']}>
             {o.ev.filter((e) => ['DEL', 'NDR'].includes(e.s)).map((e, i) => (
@@ -228,7 +241,7 @@ export default function ShipmentDetails({ readOnly }) {
         )}
       </>
     ),
-    Exceptions: <KV rows={[['Current', o.hold ? `On hold · ${o.hold}` : o.st === 'NDR' ? `Failed delivery · ${o.ndr?.r}` : o.icp ? 'Intercepted' : 'None'], ['Validation', o.vErr ? o.vErr.join(', ') : 'Passed']]} />,
+    Exceptions: <KV rows={[['Current', L.blockOf(o) || (o.st === 'NDR' ? `Failed delivery · ${o.ndr?.r}` : o.icp ? 'Intercepted' : 'None')], ['Validation', o.vld || o.st !== 'NEW' ? 'Passed' : o.vErr ? `Failed: ${o.vErr.join(', ')}` : 'Not yet validated']]} />,
     Payments: (
       <>
         <KV rows={[['Mode', o.pay], ['COD to collect', o.cod ? inr(o.cod) : '—'], ['Collected', o.pod && o.pay === 'COD' ? `${inr(o.cod)} by ${o.pod.pm}` : '—'], ['Run sheet hand-in', run_ ? `${run_.id} · ${run_.st}` : '—'], ['Freight invoice', o.bill ?? 'Not yet'], ['Payment status', <Badge tone={payState(o)[1]}>{payState(o)[0]}</Badge>]]} />
@@ -238,7 +251,7 @@ export default function ShipmentDetails({ readOnly }) {
       <>
         <KV rows={[['Received by', o.cust], ['Time', fT(o.pod.t)], ['Method', L.podReq(o).join(' + ') || 'OTP'], ['Location', `${STATIONS[o.stn].area} · within 60 m`], ['Open box', o.ob ? 'Verified by customer' : '—'], ['Doorstep QC', o.qc ? 'Serial matched' : '—']]} />
         <Table cols={['Check', 'Result']}>
-          {[['Location', 'Within geofence'], ['Time', 'Inside slot'], ['OTP', 'Matched'], ['Photo', o.pay === 'COD' || o.ob ? 'Captured' : 'Not required']].map(([a, b]) => (
+          {[['Location', 'Within geofence'], ['Time', slotOk(o.pod.t) == null ? (o.pod.t <= o.sla ? 'Before the promised time' : 'After the promised time') : slotOk(o.pod.t) ? `Inside slot ${o.slot}` : `Outside slot ${o.slot}`], ['OTP', L.podReq(o).includes('OTP') ? 'Matched' : 'Not required'], ['Photo', L.podReq(o).includes('Photo') ? 'Captured' : 'Not required']].map(([a, b]) => (
             <tr key={a}><Td>{a}</Td><Td>{b}</Td></tr>
           ))}
         </Table>
@@ -286,7 +299,7 @@ export default function ShipmentDetails({ readOnly }) {
       <PageHead
         title={<span className="font-mono">{o.awb || o.id}</span>}
         sub={`${o.cust} · ${CITIES[o.city]} ${o.pin} · ${VERTICAL[o.ch]}`}
-        actions={actionsFor(o)
+        actions={actionsFor(o, readOnly)
           .filter(([k]) => k !== 'view')
           .map(([k, l]) => (
             <Button key={k} small onClick={() => run(k, o)}>

@@ -5,7 +5,7 @@ import { HUB_UI, facilities, hubList, selectedFac, selectedHub } from '../servic
 
 export function useHub() {
   const net = useNetwork()
-  return { ...net, hub: selectedHub(net.cityOK), fac: selectedFac(net.cityOK) }
+  return { ...net, hub: selectedHub(net.cityOK, net.scope.hub), fac: selectedFac(net.cityOK, net.scope.hub) }
 }
 
 const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px]'
@@ -20,7 +20,7 @@ export function FacSelect({ cityOK, value }) {
   return (
     <label className="flex flex-col gap-1 text-[13.5px] text-muted">
       Facility
-      <select className={selCls} value={value} onChange={(e) => { HUB_UI.fac = e.target.value; bump() }}>
+      <select aria-label="Facility" className={selCls} value={value} onChange={(e) => { HUB_UI.fac = e.target.value; bump() }}>
         {facilities(cityOK).map((k) => <option key={k} value={k}>{hubName(k)}</option>)}
       </select>
     </label>
@@ -47,10 +47,14 @@ export const KV = ({ rows }) => (
     {rows.filter(Boolean).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd></div>)}
   </dl>
 )
-// Beep on scan: high tone ok, two low tones on error.
+// Beep on scan: high tone ok, one mid tone for a warning (duplicate), two low tones on error.
+// One shared AudioContext: browsers cap how many can be open.
+let AC = null
 export function beep(ok) {
   try {
-    const C = new (window.AudioContext || window.webkitAudioContext)()
+    AC ??= new (window.AudioContext || window.webkitAudioContext)()
+    const C = AC
+    if (C.state === 'suspended') C.resume()
     const tone = (f, at, type) => {
       const o = C.createOscillator()
       const g = C.createGain()
@@ -61,7 +65,10 @@ export function beep(ok) {
       o.start(C.currentTime + at)
       o.stop(C.currentTime + at + 0.12)
     }
-    if (ok) tone(1320, 0, 'sine')
+    if (ok === 'warn') {
+      tone(660, 0, 'triangle')
+      tone(660, 0.18, 'triangle')
+    } else if (ok) tone(1320, 0, 'sine')
     else {
       tone(220, 0, 'square')
       tone(180, 0.15, 'square')

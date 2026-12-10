@@ -16,7 +16,7 @@ export default function Intelligence({ readOnly }) {
   return (
     <>
       <PageHead title="Delivez Intelligence" sub="Operational recommendations with their supporting evidence. Approving a card sends that engine's recommendations to the approval queue; nothing is applied until a person approves it there." />
-      <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+      <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3">
         {C.map(([k, t, s, v, tone, why, L]) => {
           const d = INTD[intKey(k)]
           return (

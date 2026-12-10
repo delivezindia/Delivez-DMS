@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Activity, Bell, CircleHelp, CircleUser, ListChecks, PanelLeft, Plus, Settings, SquareCheckBig } from 'lucide-react'
-import { APPROVALS, NOTIFICATIONS, TASKS } from '@/data/headerData.js'
+import { useInbox } from '@/hooks/useApprovals.js'
 import { systemHealth } from '@/data/integrations.js'
 import { useStoreVersion } from '@/data/store.js'
 import BrandLogo from '@/components/common/BrandLogo.jsx'
@@ -10,8 +10,6 @@ import HeaderSearch from './HeaderSearch.jsx'
 import ScopeBar, { ScopeButton } from './ScopeBar.jsx'
 import Popover from './Popover.jsx'
 import { PANELS } from './HeaderPanels.jsx'
-
-const SEEN_KEY = 'dms_notif_seen'
 
 function IconBtn({ id, pop, onPop, label, icon: Icon, count, className = '', children }) {
   const on = pop === id
@@ -39,33 +37,23 @@ export default function Header({ onToggleSidebar, railHidden, drawerOpen }) {
   // rail visible: desktop = not hidden; phone = drawer open
   const railShown = window.innerWidth >= 1024 ? !railHidden : drawerOpen
   const [pop, setPop] = useState('')
-  const [decided, setDecided] = useState({})
-  const [seen, setSeen] = useState(() => +localStorage.getItem(SEEN_KEY) || 0)
   const close = useCallback(() => setPop(''), [])
   const [scopeOpen, setScopeOpen] = useState(false) // filters panel: closed by default
   const closeScope = useCallback(() => setScopeOpen(false), [])
   const { pathname } = useLocation()
   useEffect(() => setScopeOpen(false), [pathname])
 
-  const approvals = APPROVALS.filter((a) => !decided[a.id]).length
-  const tasks = TASKS.reduce((a, t) => a + t.count, 0)
-  const unread = NOTIFICATIONS.filter((n) => n.t > seen).length
+  // Live inboxes for the header scope: the same items as Control Tower › Notifications & approvals.
+  const inbox = useInbox()
+  const approvals = inbox.pending.length
+  const tasks = inbox.tasks.reduce((a, t) => a + t.count, 0)
+  const unread = inbox.unread
   useStoreVersion()
   const SYSTEM_HEALTH = systemHealth()
   const degraded = SYSTEM_HEALTH.some((h) => h.status !== 'Operational')
 
   const Panel = PANELS[pop]
-  const panelProps = {
-    close,
-    done: decided,
-    onDecide: (id, d) => setDecided((x) => ({ ...x, [id]: d })),
-    seen,
-    onReadAll: () => {
-      const t = Date.now()
-      localStorage.setItem(SEEN_KEY, String(t))
-      setSeen(t)
-    },
-  }
+  const panelProps = { close, inbox }
   const btn = { pop, onPop: (id) => { setScopeOpen(false); setPop(id) } }
 
   return (

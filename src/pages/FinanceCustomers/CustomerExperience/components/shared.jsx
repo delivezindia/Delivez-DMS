@@ -21,7 +21,7 @@ export function ChannelPage({ ch, readOnly }) {
       <PageHead title={title} sub={`Messages sent to customers by ${label}, and the templates they use. Switch events on or off in the Communication centre.`} />
       <Kpis items={[{ v: M.length, l: 'Messages' }, { v: M.filter((m) => m.st === 'Failed').length, l: 'Failed', tone: 'r' }, { v: M.length ? `${Math.round((M.filter((m) => m.st !== 'Failed').length / M.length) * 1000) / 10}%` : '—', l: 'Delivered' }]} />
       <Grid>
-        <Card title="Message log">
+        <Card title="Message log" scroll>
           {M.length ? (
             <Table cols={['Time', 'Shipment', 'Event', 'Status']}>
               {M.slice(0, 40).map((m, i) => <tr key={i}><Td className="whitespace-nowrap">{fT(m.e.t)}</Td><Td><AwbLink o={m.o} /></Td><Td>{CMEV.find((c) => c[0] === m.e.s)[1]}</Td><Td><Badge tone={m.st === 'Failed' ? 'r' : m.st === 'Read' ? 'b' : 'g'}>{m.st}</Badge></Td></tr>)}

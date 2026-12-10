@@ -56,11 +56,14 @@ export const SLA_H = { 'Same day': 10, Express: 24, Standard: 72, 'Scheduled slo
 export const CHANNELS = ['E-commerce', 'D2C', 'B2B']
 export const CH_TO_BIZ = { B2B: 'biz', 'E-commerce': 'exp', D2C: 'one' }
 
-// Shipment statuses: code → [label, tone]
+// Shipment statuses: code → [shown as, tone, status name]. "Shown as" follows the product reference
+// (Shipment status and the stage that sets it); the status name is kept for tooltips and exports.
 export const ST = {
-  NEW: ['Received', 'n'], RTD: ['AWB ready', 'y'], MAN: ['Manifested', 'y'], LH: ['In line-haul', 'b'],
-  INB: ['At hub · inbound due', 'b'], DS: ['At station', 'b'], OFD: ['Out for delivery', 'y'], HOLD: ['Held for pickup', 'b'],
-  NDR: ['Undelivered', 'r'], DEL: ['Delivered', 'g'], RTO: ['Return to origin', 'r'], CXL: ['Cancelled', 'n'], CON: ['Consolidated', 'n'], SPL: ['Split', 'n'],
+  NEW: ['Awaiting fulfilment', 'n', 'Received'], RTD: ['Ready for pickup', 'y', 'AWB ready'], MAN: ['Manifested', 'y', 'Manifested'],
+  LH: ['In transit', 'b', 'In line-haul'], INB: ['Hub received', 'b', 'At hub, inbound due'], DS: ['Sorting', 'b', 'At station'],
+  OFD: ['Out for delivery', 'y', 'Out for delivery'], HOLD: ['Exception', 'b', 'Held for pickup'], NDR: ['Delivery failed', 'r', 'Undelivered'],
+  DEL: ['Delivered', 'g', 'Delivered'], RTO: ['Returned', 'r', 'Return to origin'],
+  CXL: ['Cancelled', 'n', 'Cancelled'], CON: ['Consolidated', 'n', 'Consolidated'], SPL: ['Split', 'n', 'Split'],
 }
 export const PIPELINE = ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'HOLD', 'OFD', 'NDR', 'DEL', 'RTO']
 
@@ -109,12 +112,17 @@ for (let i = 0; i < 198; i++) {
   const stn = forced ?? pick(Object.keys(STNS))
   const city = stationCity(stn)
   const sameCityFc = Object.keys(FCS).find((k) => FCS[k].city === city)
-  const fc = sameCityFc && R() < 0.5 ? sameCityFc : pick(Object.keys(FCS))
+  const fc0 = sameCityFc && R() < 0.5 ? sameCityFc : pick(Object.keys(FCS))
   const sk = pick(SKUS.filter((x) => ch === 'B2B' || x.sku !== 'EL-LP-14' || R() < 0.3))
   const qty = ch === 'B2B' ? ri(6, 30) : 1
   const val = sk.p * qty
-  const pay = ch === 'B2B' ? 'Credit' : R() < 0.4 ? 'COD' : 'Prepaid'
-  const opt = ch === 'B2B' ? pick(['Appointment', 'Dock delivery']) : pick(['Standard', 'Standard', 'Standard', 'Express', 'Same day', 'Scheduled slot', 'Pickup point', 'Open box'])
+  const pay0 = ch === 'B2B' ? 'Credit' : R() < 0.4 ? 'COD' : 'Prepaid'
+  const opt0 = ch === 'B2B' ? pick(['Appointment', 'Dock delivery']) : pick(['Standard', 'Standard', 'Standard', 'Express', 'Same day', 'Scheduled slot', 'Pickup point', 'Open box'])
+  // Keep the sample inside the validation rules without extra random draws: same day ships from an FC in
+  // the customer's city (or is sold as Express where there is none), and COD stays within ₹50,000.
+  const fc = opt0 === 'Same day' && sameCityFc ? sameCityFc : fc0
+  const opt = opt0 === 'Same day' && FCS[fc].city !== city ? 'Express' : opt0
+  const pay = pay0 === 'COD' && val > 50000 ? 'Prepaid' : pay0
   const created = forced ? NOW - (14 + R() * 10) * HOUR : NOW - R() ** 1.25 * 6.5 * 24 * HOUR
   const age = (NOW - created) / HOUR
   const r = R()
@@ -150,13 +158,20 @@ for (let i = 0; i < 198; i++) {
     rider: ['OFD', 'DEL', 'NDR', 'RTO'].includes(st) ? pick(RIDERS[stn]) : '',
     notes: [],
   }
-  o.vld = st !== 'NEW' || R() < 0.55
+  o.vld = st !== 'NEW' || (R() < 0.55 && !badAddr) // an incomplete address does not pass validation
+  if (o.awb && val > 50000) o.ewb = `EWB ${180000000000 + awbSeq}` // e-way bill issued with the AWB
   o.rd = st !== 'NEW' ? 9 : o.vld ? ri(0, o.rdm === 'WMS' ? 5 : 3) : 0
   if (st === 'DEL') o.pod = { t: Math.min(NOW - 5 * MIN, created + SLA_H[opt] * HOUR * (0.35 + R() * 0.8)), pm: o.pay === 'COD' ? (R() < 0.5 ? 'Cash' : 'UPI') : o.pay }
   if (st === 'NDR' || st === 'RTO') o.ndr = { r: pick(NDR_REASONS), t: Math.min(NOW - 15 * MIN, created + (NOW - created) * 0.85) }
   o.ev = buildEvents(o)
   orders.push(o)
 }
+// Two orders held at readiness by WMS (no random draws): a QC failure and a stock shortage in the bin.
+orders.filter((o) => o.st === 'NEW' && o.vld && o.rdm === 'WMS').slice(0, 2).forEach((o, i) => {
+  o.rd = Math.max(o.rd, 3)
+  o.blk = i ? 'Bin count short by 1 unit · cycle count raised' : 'QC failed: outer carton damaged · repack requested'
+  o.ev.push({ s: 'NEW', t: Math.min(NOW - MIN, o.ev.at(-1).t + 20 * MIN), loc: FCS[o.fc].name, note: `Inventory block: ${o.blk}` })
+})
 // Two duplicates for Security › Duplicate shipments (no random draws, so the rest of the sample stays the same):
 // an OMS order sent twice, and a customer who placed the same order twice under a new reference.
 {
@@ -242,14 +257,20 @@ export const rate = (o) =>
     ? Math.max(400, o.wt * 14)
     : ({ Standard: 45, Express: 85, 'Same day': 120, 'Scheduled slot': 65, 'Pickup point': 40, 'Open box': 60 }[o.opt] || 50) + o.wt * 15 + (o.pay === 'COD' ? Math.max(30, o.cod * 0.015) : 0)
 
-// Delivery metrics for a list of orders.
-export function metrics(L) {
-  const done = (o) => ['DEL', 'RTO'].includes(o.st)
-  const del = L.filter((o) => o.st === 'DEL')
+// Statuses that end a shipment's SLA clock. Cancelled, consolidated and split parents are not shipments any more.
+export const CLOSED = ['DEL', 'RTO', 'CXL', 'CON', 'SPL']
+export const DEAD = ['CXL', 'CON', 'SPL']
+
+// Delivery metrics for a list of orders. Cancelled, consolidated and split parents are left out.
+export function metrics(all) {
+  const now = Date.now()
+  const L = all.filter((o) => !DEAD.includes(o.st))
+  const done = (o) => CLOSED.includes(o.st)
+  const del = L.filter((o) => o.st === 'DEL' && o.pod)
   const ontime = del.filter((o) => o.pod.t <= o.sla)
   const firstAttempt = del.filter((o) => !o.att)
-  const late = L.filter((o) => !done(o) && o.sla < NOW)
-  const risk = L.filter((o) => !done(o) && o.sla >= NOW && o.sla < NOW + 6 * HOUR)
+  const late = L.filter((o) => !done(o) && o.sla < now)
+  const risk = L.filter((o) => !done(o) && o.sla >= now && o.sla < now + 6 * HOUR)
   const tat = del.map((o) => (o.pod.t - o.created) / HOUR)
   return {
     n: L.length,
@@ -257,6 +278,7 @@ export function metrics(L) {
     rto: L.filter((o) => o.st === 'RTO').length,
     ndr: L.filter((o) => o.st === 'NDR').length,
     ofd: L.filter((o) => o.st === 'OFD').length,
+    lh: L.filter((o) => o.st === 'LH').length,
     transit: L.filter((o) => ['MAN', 'LH', 'INB'].includes(o.st)).length,
     sla: del.length ? Math.round((ontime.length / del.length) * 100) : null,
     fad: del.length ? Math.round((firstAttempt.length / del.length) * 100) : null,
@@ -269,6 +291,18 @@ export function metrics(L) {
     lateList: late,
     riskList: risk,
   }
+}
+
+// Estimated operating cost for a set of shipments and the trips that carry them (one formula for every dashboard).
+// Line-haul allocated by share of vehicle capacity; last mile ₹38 per attempt; first mile ₹22; ₹9 per hub touch (3 touches).
+export function opsCost(all, T) {
+  const L = all.filter((o) => !DEAD.includes(o.st))
+  const lh = T.reduce((a, t) => a + tripAlloc(t), 0)
+  const lm = L.filter((o) => o.st === 'DEL').length * 38 + L.reduce((a, o) => a + (o.att || 0) * 38, 0)
+  const fm = L.length * 22
+  const hd = L.length * 9 * 3
+  const total = lh + lm + fm + hd
+  return { lh, lm, fm, hd, total, perShipment: L.length ? total / L.length : 0 }
 }
 
 export const cityName = (h) => CITIES[h]

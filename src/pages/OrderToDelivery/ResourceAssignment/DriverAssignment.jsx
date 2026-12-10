@@ -35,7 +35,7 @@ export default function DriverAssignment({ readOnly }) {
       {head}
       {!raVehOk(t) && <p className="mb-3 text-[13.5px] text-muted">Vehicle not matched yet. <Link to="/resource-assignment/vehicle-matching" className="font-semibold text-info">Match a vehicle</Link> first so the licence check uses the right vehicle.</p>}
       <Grid cols="g21">
-        <Card title={`Drivers for ${t.id}`}>
+        <Card title={`Drivers for ${t.id}`} scroll>
           <Table cols={['Driver', 'Licence', 'Home hub', 'Driven in 24 h#', 'Skills', 'Rating#', 'Score', '']}>
             {C.map((d, i) => (
               <tr key={d.n} className={d.hard.length ? '[&>td]:bg-[#fde8ea]' : ''}>
@@ -55,7 +55,7 @@ export default function DriverAssignment({ readOnly }) {
             ))}
           </Table>
         </Card>
-        <Card title="Assignment">
+        <Card title="Assignment" sticky>
           <KV rows={[
             ['Trip', <>{t.id} · {t.hrs} h{co && <b> · two drivers required</b>}</>], ['Vehicle', `${t.veh} · ${t.vt}`],
             ['Driver', x.drv ? <><b>{t.drv}</b> · {crewId(t)}<br /><small className="text-muted">Assigned by {x.dby} · notified on the Delivez Crew app</small></> : 'Not assigned'],

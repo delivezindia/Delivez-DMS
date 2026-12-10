@@ -3,19 +3,15 @@ import { NETWORK } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { log } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
-import { HO_RCV, RBINS, binSug } from './services/hubOps.js'
-import { useHub } from './components/parts.jsx'
+import { HO_RCV, RBINS, binSug, hubReturns } from './services/hubOps.js'
+import { HubSelect, useHub } from './components/parts.jsx'
 
 export default function HubReturns({ readOnly }) {
-  const { orders, returns } = useHub()
+  const { orders, returns, hub: k, cityOK } = useHub()
   const toast = useToast()
   const [bin, setBin] = useState({})
-  const rto = orders.filter((o) => o.st === 'RTO')
-  const rev = returns
   const item = (x) => (x.st === 'RTO' ? { ref: x.awb, text: `RTO · ${x.ndr?.r ?? 'Returned'}`, st: 'Return to origin' } : { ref: x.awb, text: `${x.type} · ${x.reason ?? 'Customer return'}`, st: x.st })
-  const arriving = [...rto.filter((o) => !HO_RCV[o.id]), ...rev.filter((r) => ['Picked up', 'In transit to FC'].includes(r.st))]
-  const toSeg = [...rto.filter((o) => HO_RCV[o.id] && !o.seg), ...rev.filter((r) => ['Received at FC', 'Return closed'].includes(r.st) && !r.seg)]
-  const segd = [...rto.filter((o) => o.seg), ...rev.filter((r) => r.seg)]
+  const { arriving, toSeg, segd } = hubReturns(k, orders, returns)
 
   const receive = (x) => {
     if (x.st === 'RTO') HO_RCV[x.id] = Date.now()
@@ -34,7 +30,7 @@ export default function HubReturns({ readOnly }) {
 
   return (
     <>
-      <PageHead title="Returns receiving" sub="Reverse shipments are received at the hub, then sorted into bins so each item goes to the right place." />
+      <PageHead title="Returns receiving" sub="Reverse shipments are received at the hub, then sorted into bins so each item goes to the right place." actions={<HubSelect cityOK={cityOK} value={k} />} />
       <Kpis items={[{ v: arriving.length, l: 'Arriving' }, { v: toSeg.length, l: 'To segregate' }, ...RBINS.map((b) => ({ v: segd.filter((x) => x.seg === b).length, l: b }))]} />
       <Card title="Receive">
         {arriving.length ? (
@@ -51,7 +47,7 @@ export default function HubReturns({ readOnly }) {
               return (
                 <tr key={x.id}>
                   <Td className="font-mono">{i.ref}</Td><Td>{i.text}</Td>
-                  <Td><select className={`${inputCls} !min-h-9 w-auto`} value={bin[x.id] ?? binSug(x)} onChange={(e) => setBin({ ...bin, [x.id]: e.target.value })}>{RBINS.map((b) => <option key={b}>{b}</option>)}</select></Td>
+                  <Td><select aria-label="Bin" disabled={readOnly} className={`${inputCls} !min-h-9 w-auto`} value={bin[x.id] ?? binSug(x)} onChange={(e) => setBin({ ...bin, [x.id]: e.target.value })}>{RBINS.map((b) => <option key={b}>{b}</option>)}</select></Td>
                   <Td>{!readOnly && <Button small onClick={() => segregate(x)}>Segregate</Button>}</Td>
                 </tr>
               )

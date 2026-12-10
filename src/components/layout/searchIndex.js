@@ -102,7 +102,7 @@ function* records() {
       key: `p:${p.id}`,
       title: `${p.id} · ${p.mer}`,
       sub: `${place(p.stn)} · ${p.pk} parcels · ${p.st}`,
-      go: '/pickup-management/pickup-requests',
+      go: `/pickup-management/${{ Picked: 'first-mile-collection', Failed: 'failed-pickups', Cancelled: 'pickup-dashboard' }[p.st] ?? 'pickup-requests'}`,
       city: cityOf(p.stn),
       match: { codes: [p.id], texts: [p.mer] },
     }

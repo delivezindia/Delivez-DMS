@@ -1,21 +1,27 @@
 import { useState } from 'react'
 import { hubName } from '@/data/hub.js'
+import { obReady } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
 import { bump } from '@/data/store.js'
-import { Badge, Button, Card, Empty, Kpis, Modal, PageHead, Table, Td, useToast } from '@/components/ui'
+import { Badge, Button, Card, Empty, Kpis, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
-import { BAYS, DAP, EXITCK, GSTEPS, SECCK, YARD, bookDock, gStep, startTrip, yardHistory, yardList } from './services/hubOps.js'
+import { BAYS, DAP, EXITCK, GSTEPS, SECCK, YARD, arriveAt, bookDock, sealOpen, gStep, startTrip, yardHistory, yardList } from './services/hubOps.js'
 import { FacSelect, useHub } from './components/parts.jsx'
 
 const BTN = ['Record gate entry', 'Security check', 'Add to queue', 'Allocate parking', 'Assign dock', 'Mark loading or unloading done', 'Clear for exit']
-const avg = (L) => (L.length ? Math.round(L.reduce((a, b) => a + b, 0) / L.length) : 0)
+const avg = (L) => {
+  const F = L.filter(Number.isFinite)
+  return F.length ? Math.round(F.reduce((a, b) => a + b, 0) / F.length) : 0
+}
 
 export default function GateYard({ readOnly }) {
   const { fac: f, cityOK } = useHub()
   const toast = useToast()
   const [dlg, setDlg] = useState(null)
   const [ck, setCk] = useState([])
+  const [seal, setSeal] = useState('')
   const list = yardList(f)
-  const hist = [...Object.entries(YARD).filter(([, y]) => y.f === f && y.out).map(([, y]) => ({ veh: y.veh, dir: y.dir, gin: y.in, dk: y.dkT, ld: y.ld, out: y.out })), ...yardHistory(f)]
+  // Completed visits only (gate in, dock, done, gate out all recorded), newest first, then sample history.
+  const hist = [...Object.values(YARD).filter((y) => y.f === f && y.in && y.dkT && y.ld && y.out).sort((a, b) => b.out - a.out).map((y) => ({ veh: y.veh, dir: y.dir, gin: y.in, dk: y.dkT, ld: y.ld, out: y.out })), ...yardHistory(f)]
   const m = (a, b) => Math.round((b - a) / 6e4)
   const steps = list.map(([t]) => gStep(YARD[t.id]))
   const queue = list.filter(([t]) => [2, 3, 4].includes(gStep(YARD[t.id])))
@@ -23,7 +29,11 @@ export default function GateYard({ readOnly }) {
   const next = (t, dir) => {
     const y = (YARD[t.id] ??= { f, dir, veh: t.veh })
     const s = gStep(y)
-    if (s === 0) { y.in = Date.now(); toast(`${t.veh} entered at gate`) }
+    if (s === 0) {
+      if (dir === 'Inbound' && t.st === 'Departed') { setSeal(t.seal ?? ''); return setDlg({ k: 'arr', t, y }) }
+      y.in = Date.now()
+      toast(`${t.veh} entered at gate`)
+    }
     else if (s === 1) { setCk([]); return setDlg({ k: 'sec', t, y }) }
     else if (s === 2) { y.qt = Date.now(); toast(`${t.veh} added to the dock queue`) }
     else if (s === 3) {
@@ -39,6 +49,7 @@ export default function GateYard({ readOnly }) {
       Object.assign(y, { dock: a.dock, dkT: Date.now(), bay: '' })
       toast(`${t.veh} assigned to dock ${a.dock}`)
     } else if (s === 5) {
+      if (dir === 'Inbound' && sealOpen(t)) return toast('Seal investigation open: do not unload until it is resolved in Hub discrepancies', true)
       y.ld = Date.now()
       const a = DAP.find((x) => x.trip === t.id && x.st === 'Checked in')
       if (a) a.st = 'Done'
@@ -51,7 +62,7 @@ export default function GateYard({ readOnly }) {
     <>
       <PageHead title="Gate and yard workflow" sub="Gate entry, security verification, queue, parking, dock assignment, loading or unloading, waiting-time analysis and gate exit clearance." actions={<FacSelect cityOK={cityOK} value={f} />} />
       <Kpis items={[
-        { v: steps.filter((s) => s <= 1).length, l: 'At the gate' }, { v: steps.filter((s) => s >= 2 && s <= 4).length, l: 'Queued or parked' }, { v: steps.filter((s) => s === 5).length, l: 'At a dock' },
+        { v: steps.filter((s) => s === 0).length, l: 'Expected' }, { v: steps.filter((s) => s === 1).length, l: 'At the gate' }, { v: steps.filter((s) => s >= 2 && s <= 4).length, l: 'Queued or parked' }, { v: steps.filter((s) => s === 5).length, l: 'At a dock' },
         { v: `${avg(hist.map((h) => m(h.gin, h.dk)))} min`, l: 'Average wait for a dock' }, { v: `${avg(hist.map((h) => m(h.dk, h.ld)))} min`, l: 'Average dock time' }, { v: `${avg(hist.map((h) => m(h.gin, h.out)))} min`, l: 'Average turnaround' },
       ]} />
       <Card title="Vehicles">
@@ -87,27 +98,44 @@ export default function GateYard({ readOnly }) {
       </Card>
       {dlg && (
         <Modal
-          title={dlg.k === 'sec' ? `Security check · ${dlg.t.veh}` : `Gate exit clearance · ${dlg.t.veh}`}
+          title={dlg.k === 'arr' ? `Gate entry · ${dlg.t.veh}` : dlg.k === 'sec' ? `Security check · ${dlg.t.veh}` : `Gate exit clearance · ${dlg.t.veh}`}
           onClose={() => setDlg(null)}
           footer={<><Button onClick={() => setDlg(null)}>Cancel</Button><Button variant="primary" onClick={() => {
+            if (dlg.k === 'arr') {
+              const [ok, msg] = arriveAt(dlg.t, seal)
+              if (dlg.t.st !== 'Arrived') return toast(msg, true)
+              dlg.y.in = Date.now()
+              toast(msg, !ok)
+              bump()
+              return setDlg(null)
+            }
             const L = dlg.k === 'sec' ? SECCK : EXITCK
             if (ck.length < L.length) return toast(dlg.k === 'sec' ? 'Every security check must pass. Hold the vehicle at the gate if any fails.' : 'Complete every exit check', true)
             if (dlg.k === 'sec') { dlg.y.sec = Date.now(); toast('Security verification passed') }
             else {
               if (dlg.dir === 'Outbound' && dlg.t.st === 'Planned') {
-                dlg.t.handover ??= Date.now()
-                if (!startTrip(dlg.t)) return toast(`${dlg.t.id}: dispatch blocked`, true)
+                const bad = obReady(dlg.t).find((c) => !c[1])
+                if (bad) return toast(`${dlg.t.id}: dispatch blocked · ${bad[0]}: ${bad[2]}`, true)
+                if (!startTrip(dlg.t)) return toast(`${dlg.t.id}: warehouse handover not complete`, true)
               }
               dlg.y.out = Date.now()
               toast(`${dlg.t.veh} cleared for exit`)
             }
             bump()
             setDlg(null)
-          }}>{dlg.k === 'sec' ? 'Pass security' : 'Clear for exit'}</Button></>}
+          }}>{dlg.k === 'arr' ? 'Record arrival' : dlg.k === 'sec' ? 'Pass security' : 'Clear for exit'}</Button></>}
         >
-          {(dlg.k === 'sec' ? SECCK : EXITCK).map((c) => (
+          {dlg.k === 'arr' && (
+            <label className="flex flex-col gap-1 text-[13.5px] text-muted">
+              Trip seal on the vehicle (expected {dlg.t.seal})
+              <input className={`${inputCls} font-mono`} value={seal} onChange={(e) => setSeal(e.target.value)} autoFocus />
+              <small>A different reading records the arrival with a seal mismatch and opens an investigation; unloading stays blocked.</small>
+            </label>
+          )}
+          {dlg.k !== 'arr' && (dlg.k === 'sec' ? SECCK : EXITCK).map((c) => (
             <label key={c} className="flex cursor-pointer items-center gap-2.5 py-1"><input type="checkbox" className="size-4 accent-ink" checked={ck.includes(c)} onChange={(e) => setCk(e.target.checked ? [...ck, c] : ck.filter((x) => x !== c))} />{c}</label>
           ))}
+          {dlg.k === 'sec' && dlg.t.sealOk === false && <p className="mt-2 text-sm font-semibold text-accent">Seal mismatch recorded at entry: the vehicle may wait in the yard but must not unload until the investigation is resolved.</p>}
           {dlg.k === 'exit' && dlg.dir === 'Outbound' && dlg.t.st === 'Planned' && <p className="mt-2 text-sm text-muted">The trip will be dispatched when the vehicle clears the gate.</p>}
         </Modal>
       )}

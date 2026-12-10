@@ -5,14 +5,15 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { CITIES } from '@/config/scope.js'
-import { HUBS, LANES, NOW, metrics, stationCity } from '@/data/network.js'
+import { HUBS, LANES, metrics, stationCity } from '@/data/network.js'
 import { SevBadge } from '@/components/ui'
 import { useShipmentDrawer } from '@/components/shipment/ShipmentDrawer.jsx'
 import { clock, fT, pct } from '@/utils/format.js'
 import { projector } from './components/NetworkMap.jsx'
-import { TEAMS, useAlerts } from './hooks/useAlerts.js'
+import DashboardTabs from './components/DashboardTabs.jsx'
+import { SEV_LABEL, TEAMS, useAlerts } from './hooks/useAlerts.js'
 
-function WarMap({ orders, trips, alerts }) {
+function WarMap({ orders, trips, alerts, now }) {
   const W = 760
   const H = 560
   const { sx, sy } = projector(W, H, 60, 50, 70) // room below for the busiest city's alert ring
@@ -26,8 +27,8 @@ function WarMap({ orders, trips, alerts }) {
         .map((t) => {
           const a = HUBS[t.from]
           const b = HUBS[t.to]
-          const f = Math.min(0.95, Math.max(0.05, (NOW - t.dep) / (t.eta - t.dep)))
-          const late = t.eta < NOW
+          const f = t.eta > t.dep ? Math.min(0.95, Math.max(0.05, (now - t.dep) / (t.eta - t.dep))) : 0.5
+          const late = t.eta < now
           return (
             <g key={t.id}>
               <line className="lane-active" x1={sx(a.x)} y1={sy(a.y)} x2={sx(b.x)} y2={sy(b.y)} stroke="#FFCC00" strokeWidth="4" />
@@ -41,7 +42,7 @@ function WarMap({ orders, trips, alerts }) {
         const x = sx(h.x)
         const y = sy(h.y)
         const n = orders.filter((o) => stationCity(o.stn) === k && ['INB', 'DS', 'OFD', 'HOLD', 'NDR'].includes(o.st)).length
-        const crit = alerts.filter((a) => a.own.includes(CITIES[k]) && ['P1', 'P2'].includes(a.sev)).length
+        const crit = alerts.filter((a) => a.city === k && ['P1', 'P2'].includes(a.sev)).length
         const r = 12 + Math.sqrt(n) * 3.5
         const left = x > W * 0.72
         return (
@@ -85,9 +86,11 @@ export default function WarRoom() {
   }
   useEffect(() => {
     if (!wall) return
-    const key = (e) => e.key === 'Escape' && setWall(false)
+    // Esc meant for an open shipment drawer or dialog closes that, not wall mode.
+    const dialogOpen = () => !!document.querySelector('[role="dialog"]')
+    const key = (e) => e.key === 'Escape' && !dialogOpen() && setWall(false)
     // leaving browser full screen (F11 / Esc) also leaves wall mode
-    const fs = () => !document.fullscreenElement && setWall(false)
+    const fs = () => !document.fullscreenElement && !dialogOpen() && setWall(false)
     document.addEventListener('keydown', key)
     document.addEventListener('fullscreenchange', fs)
     return () => {
@@ -100,7 +103,7 @@ export default function WarRoom() {
   const open = alerts.filter((a) => a.st !== 'Resolved')
   const crit = open.filter((a) => ['P1', 'P2'].includes(a.sev))
   const m = metrics(orders)
-  const teams = TEAMS.filter((t) => !t.startsWith('City ops') || open.some((a) => a.own === t)).map((t) => {
+  const teams = TEAMS.filter((t) => !/^(City ops|Hub manager)/.test(t) || open.some((a) => a.own === t)).map((t) => {
     const mine = open.filter((a) => a.own === t)
     return [t, mine.length, mine.filter((a) => ['P1', 'P2'].includes(a.sev)).length]
   })
@@ -109,8 +112,8 @@ export default function WarRoom() {
     [m.ofd, 'Out for delivery'],
     [trips.filter((t) => t.st === 'Departed').length, 'Trucks on road'],
     [m.late, 'Past SLA', m.late],
-    [crit.length, 'P1 / P2 open', crit.length],
-    [open.filter((a) => a.due < NOW).length, 'Overdue alerts', open.some((a) => a.due < NOW)],
+    [crit.length, 'Critical / high open', crit.length],
+    [open.filter((a) => a.overdue).length, 'Past deadline', open.some((a) => a.overdue)],
   ]
   const goAlert = (a) => {
     if (a.go?.order) return openDrawer(a.go.order) // drawer (z-85) sits above the wall
@@ -120,9 +123,11 @@ export default function WarRoom() {
   const btn = 'inline-flex min-h-[34px] items-center rounded-lg border-[1.5px] border-[#34363c] bg-[#1c1d22] px-2.5 text-sm font-semibold text-[#f2f2ee]'
 
   return (
+    <>
+    {!wall && <DashboardTabs />}
     <div
       className={`flex flex-col gap-3.5 bg-[#0d0e11] text-[#f2f2ee] ${
-        wall ? 'fixed inset-0 z-[70] overflow-auto px-[max(1.6vw,14px)] pb-6 pt-4' : 'rounded-[10px] px-[max(1.2vw,14px)] pb-5 pt-4'
+        wall ? 'scroll-dark fixed inset-0 z-[70] overflow-auto px-[max(1.6vw,14px)] pb-6 pt-4' : 'rounded-[10px] px-[max(1.2vw,14px)] pb-5 pt-4'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -156,12 +161,12 @@ export default function WarRoom() {
 
       <div className="grid flex-1 gap-3.5 lg:grid-cols-[minmax(0,1.8fr)_minmax(300px,1fr)]">
         <div className="rounded-[10px] border border-shell-line bg-[#16171b] p-3.5">
-          <WarMap orders={orders} trips={trips} alerts={open} />
+          <WarMap orders={orders} trips={trips} alerts={open} now={now.getTime()} />
         </div>
         <div className="flex flex-col gap-3.5">
           <div className="rounded-[10px] border border-shell-line bg-[#16171b] p-3.5">
             <h3 className="mb-2.5 font-display text-lg font-bold">Critical events</h3>
-            <div className="mb-2 flex max-h-[46vh] flex-col gap-1.5 overflow-auto">
+            <div className="mb-2 scroll-dark flex max-h-[46vh] flex-col gap-1.5 overflow-auto">
               {crit.length ? (
                 crit.slice(0, 12).map((a) => (
                   <button key={a.id} onClick={() => goAlert(a)} className="flex items-start gap-2.5 rounded-lg border border-[#2e3036] bg-[#1d1f24] px-2.5 py-2 text-left">
@@ -170,13 +175,13 @@ export default function WarRoom() {
                       <b>{a.title}</b>
                       <br />
                       <small className="text-[#a8a8a0]">
-                        {a.ent} · {a.own} · {a.due < NOW ? <span className="text-[#ff5a5f]">overdue</span> : `due ${fT(a.due)}`}
+                        {SEV_LABEL[a.sev]} · {a.ent} · {a.own} · {a.overdue ? <span className="text-[#ff5a5f]">{a.st === 'New' ? 'not acknowledged' : 'overdue'}</span> : `${a.st === 'New' ? 'acknowledge by' : 'due'} ${fT(a.due)}`}
                       </small>
                     </span>
                   </button>
                 ))
               ) : (
-                <p className="text-[#a8a8a0]">No P1 or P2 events.</p>
+                <p className="text-[#a8a8a0]">No critical or high (P1 / P2) events.</p>
               )}
             </div>
             <Link to="/control-tower/alert-centre" className="font-semibold text-brand">
@@ -198,5 +203,6 @@ export default function WarRoom() {
         </div>
       </div>
     </div>
+    </>
   )
 }

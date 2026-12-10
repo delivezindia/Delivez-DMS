@@ -34,7 +34,7 @@ export default function UnifiedTracking() {
               <ul className="flex flex-col gap-1.5 border-l-2 border-line pl-4">{r.o.ev.slice(-8).reverse().map((e, i) => <li key={i} className="text-[14px]"><b>{ST[e.s]?.[0] ?? e.s}</b> · <small className="text-muted">{fT(e.t)}</small> · {e.note}</li>)}</ul>
             </>
           ) : r.k === 'job' ? <p>Delivez Specialised · {r.svc} · <b className="font-mono">{r.j.id}</b> · {r.j.st} · current step: <b>{r.step}</b></p>
-            : r.k === 'pickup' ? <p>Pickup · <b className="font-mono">{r.p.id}</b> · {r.p.mer} · {STATIONS[r.p.stn].name} · <Badge>{r.p.st}</Badge></p>
+            : r.k === 'pickup' ? <p>Pickup · <b className="font-mono">{r.p.id}</b> · {r.p.mer} · {STATIONS[r.p.stn]?.name ?? 'No station'} · <Badge>{r.p.st}</Badge></p>
               : r.k === 'return' ? <p>{r.r.type} · <b className="font-mono">{r.r.id}</b> · <Badge>{r.r.st}</Badge></p>
                 : r.k === 'sto' ? <p>Delivez Fulfilment transfer · <b className="font-mono">{r.t.id}</b> · {r.t.from} → {r.t.to} · <Badge>{r.t.st}</Badge></p>
                   : <p className="font-semibold text-accent">Nothing found for that number</p>}

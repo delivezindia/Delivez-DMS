@@ -6,7 +6,7 @@ import { CH_TO_BIZ, HOUR, NETWORK, NOW, fcCity, stationCity } from '@/data/netwo
 import { useStoreVersion } from '@/data/store.js'
 import '@/data/hub.js' // derives bags and trips from the sample orders
 
-function rangeOK(rng, t) {
+export function rangeOK(rng, t) {
   const d0 = new Date(NOW)
   d0.setHours(0, 0, 0, 0)
   const t0 = d0.getTime()
@@ -32,7 +32,8 @@ export function useNetwork() {
       scope,
       cityOK,
       orders,
-      trips: NETWORK.trips.filter((t) => cityOK(t.from) || cityOK(tripTo(t))),
+      // Trips still planned or on the road always count; finished trips only inside the date range.
+      trips: NETWORK.trips.filter((t) => (cityOK(t.from) || cityOK(tripTo(t))) && (t.st !== 'Arrived' || rangeOK(scope.rng, t.arr ?? t.dep ?? 0))),
       drs: NETWORK.drs.filter((d) => d.ids.some((i) => ids.has(i))),
       returns: NETWORK.returns.filter(
         (r) => bizOK(r.ch) && (scope.hub ? r.stn === scope.hub || r.fc === scope.hub : cityOK(stationCity(r.stn)) || cityOK(fcCity(r.fc))),

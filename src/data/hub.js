@@ -15,7 +15,7 @@ export const SCAN = {} // 'i'+mfId → inbound session, 'o'+tripId → outbound 
 export const UNL = {} // tripId → { dock, c: { mfId: condition }, done }
 export const HOVX = {} // tripId → handover extras
 export const ARRLOG = []
-export const SEQ = { mf: 3100, trip: 870, disc: 700, seal: 400000 }
+export const SEQ = { mf: 3100, trip: 1200, disc: 700, seal: 400000 } // trip: clear of network.js (881+) and Delivery Management (UI_STATE.seq.trip 951+)
 
 /* ---------- hub identity ---------- */
 export const HCAT = { fc: 'Fulfilment and sort centre', gw: 'Gateway hub', ds: 'Delivery station' }
@@ -46,7 +46,7 @@ export const HMASTER = Object.fromEntries(
 )
 
 /* ---------- shipment helpers ---------- */
-export const fo = (id) => NETWORK.orders.find((o) => o.id === id || o.awb === id)
+export const fo = (id) => (id ? NETWORK.orders.find((o) => o.id === id || o.awb === id) : undefined)
 export const gm = (id) => MFS.find((m) => m.id === id)
 export const gt = (id) => NETWORK.trips.find((t) => t.id === id)
 export const pkgs = (o) => (o.pcs > 1 ? Array.from({ length: o.pcs }, (_, k) => `${o.awb}-${String(k + 1).padStart(3, '0')}`) : [o.awb])
@@ -151,8 +151,9 @@ function derive() {
 }
 derive()
 
-export function addDisc(ty, hub, o, src) {
-  const d = { id: `HD${++SEQ.disc}`, ty, hub, o: o?.id ?? '', awb: o?.awb ?? '', t: Date.now(), src, st: 'Open', note: '' }
+// extra: { code } the raw barcode scanned, { trip } the trip a seal mismatch belongs to.
+export function addDisc(ty, hub, o, src, extra = {}) {
+  const d = { id: `HD${++SEQ.disc}`, ty, hub, o: o?.id ?? '', awb: o?.awb ?? extra.code ?? '', t: Date.now(), src, st: 'Open', note: '', ...extra }
   DISC.push(d)
   return d
 }

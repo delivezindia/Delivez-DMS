@@ -2,7 +2,11 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CircleUser, LogOut } from 'lucide-react'
-import { APPROVALS, HELP_TOPICS, NOTIFICATIONS, QUICK_CREATE, TASKS } from '@/data/headerData.js'
+import { HELP_TOPICS, QUICK_CREATE } from '@/data/headerData.js'
+import { permOf } from '@/config/permissions.js'
+import { ST } from '@/data/network.js'
+import { useToast } from '@/components/ui/Toast.jsx'
+import { useShipmentDrawer } from '@/components/shipment/ShipmentDrawer.jsx'
 import { findLocation } from '@/config/modules.js'
 import { systemHealth } from '@/data/integrations.js'
 import { useStoreVersion } from '@/data/store.js'
@@ -69,74 +73,120 @@ function Health() {
   )
 }
 
-function Approvals({ close, done, onDecide }) {
-  const list = APPROVALS.filter((a) => !done[a.id])
+// Approvals the signed-in user can decide here; a role with view-only Control Tower access sees them without buttons.
+function Approvals({ close, inbox }) {
+  const { user } = useAuth()
+  const toast = useToast()
+  const canDecide = permOf(user?.role, 'control-tower') === 'edit'
+  const [no, setNo] = useState(null) // id being declined: needs a reason
+  const [why, setWhy] = useState('')
+  const list = inbox.pending
+  const go = async (a, d, reason = '') => {
+    const err = await inbox.decide(a, d, reason)
+    toast(err || `${a.kind}: ${d === 'Approved' ? a.yes : a.no}`, !!err)
+    if (!err) setNo(null)
+  }
   return (
     <>
       <PopTitle count={list.length}>Approval inbox</PopTitle>
       {list.length ? (
-        list.map((a) => (
+        list.slice(0, 8).map((a) => (
           <div key={a.id} className="border-b border-line py-2">
-            <b>{a.kind}</b>
+            <b>{a.kind}</b> <small className="text-muted">· {a.own}</small>
             <p className="mb-2 mt-0.5 text-sm text-muted">{a.text}</p>
-            <div className="flex items-center gap-2">
-              <button onClick={() => onDecide(a.id, 'Approved')} className="h-[34px] rounded-lg bg-ink px-2.5 text-sm font-semibold text-white">
-                Approve
-              </button>
-              <button onClick={() => onDecide(a.id, 'Rejected')} className="h-[34px] rounded-lg border border-line px-2.5 text-sm font-semibold hover:border-ink">
-                Reject
-              </button>
-              <Link to={a.go} onClick={close} className="text-sm font-semibold text-info">
-                Open
-              </Link>
-            </div>
+            {no === a.id ? (
+              <div className="flex items-center gap-2">
+                <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (required)" aria-label="Reason" autoFocus className="h-[34px] min-w-0 flex-1 rounded-lg border border-line px-2 text-sm" />
+                <button disabled={!why.trim()} onClick={() => go(a, 'Rejected', why.trim())} className="h-[34px] rounded-lg bg-ink px-2.5 text-sm font-semibold text-white disabled:opacity-45">
+                  {a.no}
+                </button>
+                <button onClick={() => setNo(null)} className="text-sm font-semibold text-muted">Cancel</button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {canDecide && (
+                  <>
+                    <button onClick={() => go(a, 'Approved')} className="h-[34px] rounded-lg bg-ink px-2.5 text-sm font-semibold text-white">
+                      {a.yes}
+                    </button>
+                    <button onClick={() => { setWhy(''); setNo(a.id) }} className="h-[34px] rounded-lg border border-line px-2.5 text-sm font-semibold hover:border-ink">
+                      {a.no}
+                    </button>
+                  </>
+                )}
+                <Link to={a.to} onClick={close} className="text-sm font-semibold text-info">
+                  Open
+                </Link>
+              </div>
+            )}
           </div>
         ))
       ) : (
         <Empty>Nothing waiting for approval in this scope</Empty>
       )}
+      {!canDecide && list.length > 0 && <p className="mt-2 text-[13px] text-muted">View only: your role cannot decide Control Tower approvals.</p>}
+      <Link to="/control-tower/notifications-and-approvals" onClick={close} className="mt-2 block text-sm font-semibold text-info">
+        {list.length > 8 ? `All ${list.length} approvals` : 'Notifications & approvals'}
+      </Link>
     </>
   )
 }
 
-function Tasks({ close }) {
+function Tasks({ close, inbox }) {
+  const live = inbox.tasks.filter((t) => t.count > 0)
   return (
     <>
-      <PopTitle count={TASKS.reduce((a, t) => a + t.count, 0)}>Task inbox</PopTitle>
-      {TASKS.map((t) => (
-        <Link key={t.text} to={t.go} onClick={close} className={itemCls}>
-          <b>
-            {t.count} · {t.text}
-          </b>
-          <small className="text-muted">Open {findLocation(t.go).mod?.name} › {findLocation(t.go).sub?.name}</small>
-        </Link>
-      ))}
+      <PopTitle count={inbox.tasks.reduce((a, t) => a + t.count, 0)}>Task inbox</PopTitle>
+      {live.length ? (
+        live.map((t) => (
+          <Link key={t.k} to={t.go} onClick={close} className={itemCls}>
+            <b>
+              {t.count} · {t.text}
+            </b>
+            <small className="text-muted">Open {findLocation(t.go).mod?.name} › {findLocation(t.go).sub?.name}</small>
+          </Link>
+        ))
+      ) : (
+        <Empty>No open tasks in this scope</Empty>
+      )}
     </>
   )
 }
 
-function Notifications({ seen, onReadAll }) {
+function Notifications({ close, inbox }) {
+  const open = useShipmentDrawer()
   return (
     <>
       <PopTitle
         action={
-          <button onClick={onReadAll} className="font-sans text-sm font-semibold text-info">
+          <button onClick={inbox.markAllRead} disabled={!inbox.unread} className="font-sans text-sm font-semibold text-info disabled:text-muted">
             Mark all read
           </button>
         }
       >
         Notifications
       </PopTitle>
-      {NOTIFICATIONS.map((n) => (
-        <div key={n.id} className={`flex gap-2.5 border-b border-line px-1 py-2 text-[13.5px] ${n.t > seen ? 'bg-[#fffbe6]' : ''}`}>
-          <Badge tone={n.tone}>{n.status}</Badge>
-          <span>
-            {n.text}
-            <br />
-            <small className="text-muted">{fmtTime(n.t)}</small>
-          </span>
-        </div>
-      ))}
+      {inbox.events.length ? (
+        inbox.events.slice(0, 8).map((e) => (
+          <button
+            key={`${e.o.id}-${e.s}-${e.t}`}
+            onClick={() => { close(); open(e.o.id) }}
+            className={`flex w-full gap-2.5 border-b border-line px-1 py-2 text-left text-[13.5px] ${e.t > inbox.seen ? 'bg-[#fffbe6]' : ''}`}
+          >
+            <Badge tone={ST[e.s][1]}>{ST[e.s][0]}</Badge>
+            <span>
+              {e.o.awb || e.o.id}: {e.note}
+              <br />
+              <small className="text-muted">{fmtTime(e.t)}</small>
+            </span>
+          </button>
+        ))
+      ) : (
+        <Empty>No shipment events in the last 48 hours in this scope</Empty>
+      )}
+      <Link to="/control-tower/notifications-and-approvals" onClick={close} className="mt-2 block text-sm font-semibold text-info">
+        All notifications
+      </Link>
     </>
   )
 }

@@ -4,7 +4,7 @@
 import { STATIONS } from '@/config/scope.js'
 import { CH_TO_BIZ, HUBS, NETWORK, cityName, RIDERS, SLA_H, ST, VCAP, tripKm } from '@/data/network.js'
 import { MFS, tripWt } from '@/data/hub.js'
-import { PICKUPS } from '@/data/pickups.js'
+import { PICKUPS, pkStat } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { codFig, costOf, revOf, allEv } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
 import { RULE, REAS, attOf, crew } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
@@ -92,7 +92,7 @@ export function RLIB(x) {
   excSync()
   return {
     Delivery: [['Volume', `${fmtN(O.length)} shipments`], ['Success rate', closed.length ? `${pc(del.length, closed.length)}%` : '—'], ['First-attempt success', del.length ? `${pc(del.filter((o) => !o.att).length, del.length)}%` : '—'], ['Completion', O.length ? `${pc(closed.length, O.length)}% closed` : '—']],
-    Pickup: [['Pickup success', P.some((p) => ['Picked', 'Failed'].includes(p.st)) ? `${pc(P.filter((p) => p.st === 'Picked').length, P.filter((p) => ['Picked', 'Failed'].includes(p.st)).length)}%` : '—'], ['Open requests', `${P.filter((p) => ['Requested', 'Assigned'].includes(p.st)).length}`], ['Missed pickups', `${P.filter((p) => p.st === 'Failed').length}`]],
+    Pickup: [['Pickup success', P.some((p) => ['Picked', 'Failed'].includes(p.st)) ? `${pc(P.filter((p) => p.st === 'Picked').length, P.filter((p) => ['Picked', 'Failed'].includes(p.st)).length)}%` : '—'], ['Open requests', `${P.filter((p) => ['Requested', 'Assigned'].includes(p.st)).length}`], ['Missed pickups', `${P.filter((p) => pkStat(p) === 'Missed').length}`]],
     SLA: [['Breaches', `${O.filter(breached).length}`], ['At risk (next 6 h)', `${slaOf(O).risk}`], ['On-time delivery', del.length ? `${slaOf(O).sla}%` : '—']],
     Dispatch: [['Reassignment', `${REAS.length} reassignments`], ['Batching efficiency', D.length ? `${(D.reduce((a, d) => a + d.ids.length, 0) / D.length).toFixed(1)} drops per run` : '—'], ['Open run sheets', `${D.filter((d) => d.st === 'Open').length}`]],
     Route: [['Distance', `${fmtN(D.reduce((a, d) => a + routeKm(nnSeq(d.ids.map((i) => NETWORK.orders.find((o) => o.id === i)).filter(Boolean)).map(oxy)), 0))} km planned`], ['Runs', `${D.length}`], ['Stops per run', D.length ? (D.reduce((a, d) => a + d.ids.length, 0) / D.length).toFixed(1) : '—']],

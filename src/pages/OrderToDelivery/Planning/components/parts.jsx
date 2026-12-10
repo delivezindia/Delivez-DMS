@@ -1,37 +1,72 @@
+import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
+import { NETWORK } from '@/data/network.js'
 import { bump } from '@/data/store.js'
-import { Badge } from '@/components/ui'
-import { PLAN_UI, cgCls, i2d, inPlanning, next7, oxy } from '../services/planning.js'
+import { Badge, Empty } from '@/components/ui'
+import { PLAN_UI, cgCls, day0, i2d, inPlanning, next7, oxy } from '../services/planning.js'
 
-// Planning shipments in scope + the shared station/date selection.
+// Planning shipments at the stations in scope + the shared station/date selection.
+// Planning is physical work at a station, so every shipment there counts regardless of the
+// header's business and date-range filters (those only narrow reporting screens).
 export function usePlanning() {
   const net = useNetwork()
-  const L = net.orders.filter(inPlanning)
-  if (!net.stations.includes(PLAN_UI.stn)) PLAN_UI.stn = net.stations.find((k) => L.some((o) => o.stn === k && o.st === 'DS')) || net.stations[0]
+  const L = NETWORK.orders.filter((o) => net.stations.includes(o.stn) && inPlanning(o))
+  if (!net.stations.includes(PLAN_UI.stn)) {
+    PLAN_UI.stn = net.stations.find((k) => L.some((o) => o.stn === k && o.st === 'DS')) || net.stations[0] || ''
+    PLAN_UI.route = ''
+    PLAN_UI.result = null
+  }
+  if (PLAN_UI.date < day0()) PLAN_UI.date = day0()
   return { ...net, L, stn: PLAN_UI.stn, date: PLAN_UI.date }
 }
+
+// Shown instead of a station screen when the header scope has no delivery station (e.g. an FC).
+export const NoStations = () => <Empty>No delivery station in this scope. Pick a city or a delivery station in the header; fulfilment centres do not run last-mile planning.</Empty>
 
 const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px]'
 export function StationSelect({ stations, value, onChange, all }) {
   return (
     <label className="flex flex-col gap-1 text-[13.5px] text-muted">
       Station
-      <select className={selCls} value={value} onChange={(e) => (onChange ? onChange(e.target.value) : ((PLAN_UI.stn = e.target.value), (PLAN_UI.result = null), (PLAN_UI.route = ''), bump()))}>
-        {all && <option value="">All stations</option>}
+      <select className={selCls} value={value ?? ''} disabled={!stations.length} onChange={(e) => (onChange ? onChange(e.target.value) : ((PLAN_UI.stn = e.target.value), (PLAN_UI.result = null), (PLAN_UI.route = ''), bump()))}>
+        {(all || !stations.length) && <option value="">{stations.length ? 'All stations' : 'No station in scope'}</option>}
         {stations.map((k) => <option key={k} value={k}>{STATIONS[k].name}</option>)}
       </select>
     </label>
   )
 }
 export function DateSelect({ value }) {
+  const days = next7()
+  if (!days.includes(value)) days.push(value)
   return (
     <label className="flex min-w-[150px] flex-col gap-1 text-[13.5px] text-muted">
       Date
       <select className={selCls} value={value} onChange={(e) => { PLAN_UI.date = +e.target.value; PLAN_UI.result = null; bump() }}>
-        {next7().map((d) => <option key={d} value={d}>{i2d(d)}</option>)}
+        {days.sort((a, b) => a - b).map((d) => <option key={d} value={d}>{i2d(d)}</option>)}
       </select>
     </label>
+  )
+}
+
+// Number input that lets the user type freely and clamps only on blur or Enter.
+export function NumIn({ value, min, max, onCommit, disabled, className = '' }) {
+  const [txt, setTxt] = useState(null)
+  const commit = () => {
+    if (txt == null) return
+    const n = Math.round(+txt)
+    setTxt(null)
+    if (txt.trim() !== '' && Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n)))
+  }
+  return (
+    <input
+      type="number" min={min} max={max} disabled={disabled}
+      className={`min-h-10 rounded-lg border-[1.5px] border-line px-2 text-ink ${className}`}
+      value={txt ?? value}
+      onChange={(e) => setTxt(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+    />
   )
 }
 

@@ -2,17 +2,17 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Card, Empty, Kpis, PageHead, StatusBadge, Table, Td } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
-import { fT, inr } from '@/utils/format.js'
-import { PLCG, cgOf, plDay, plEst, plSlot, poolOf } from './services/planning.js'
-import { CargoBadge, DateSelect, Head, StationSelect, usePlanning } from './components/parts.jsx'
+import { fT, inr, plural } from '@/utils/format.js'
+import { PLCG, cgOf, plDay, plEst, plSlot, poolOf, readiness } from './services/planning.js'
+import { CargoBadge, DateSelect, Head, NoStations, StationSelect, usePlanning } from './components/parts.jsx'
 
-export default function ShipmentPool() {
+export default function ShipmentPool({ readOnly }) {
   const { L: all, stations, stn, date } = usePlanning()
   const [tab, setTab] = useState('all')
   const L = all.filter((o) => o.stn === stn && plDay(o) === date)
   const pooled = (o) => ['Proposed', 'Approved', 'Routed'].includes(poolOf(o)?.st)
   const TABS = [['all', 'All', () => true], ['ds', 'At station', (o) => o.st === 'DS'], ['np', 'Not pooled', (o) => !pooled(o)], ['p', 'Pooled', pooled], ...PLCG.map((c) => [c, c, (o) => cgOf(o) === c])]
-  const fn = TABS.find((t) => t[0] === tab)[2]
+  const fn = (TABS.find((t) => t[0] === tab) ?? TABS[0])[2]
   const rows = L.filter(fn)
 
   return (
@@ -24,10 +24,11 @@ export default function ShipmentPool() {
           <Head>
             <StationSelect stations={stations} value={stn} />
             <DateSelect value={date} />
-            <Link to="/planning/pooling-engine" className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-brand px-3.5 font-semibold">Run pooling engine</Link>
+            {!readOnly && stations.length > 0 && <Link to="/planning/pooling-engine" className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-brand px-3.5 font-semibold">Run pooling engine</Link>}
           </Head>
         }
       />
+      {!stations.length ? <Card><NoStations /></Card> : <>
       <Kpis
         items={[
           { v: L.length, l: 'In the pool' },
@@ -44,15 +45,16 @@ export default function ShipmentPool() {
           </button>
         ))}
       </div>
-      <Card title={`${rows.length} shipments`}>
+      <Card title={plural(rows.length, 'shipment')}>
         {rows.length ? (
-          <Table cols={['Shipment', 'Stage', 'Slot', 'Weight#', 'Cargo', 'Payment', 'Promised by', 'Pool']}>
+          <Table cols={['Shipment', 'Stage', 'Readiness', 'Slot', 'Weight#', 'Cargo', 'Payment', 'Promised by', 'Pool']}>
             {rows.map((o) => {
               const p = poolOf(o)
               return (
                 <tr key={o.id}>
                   <Td><ShipLink o={o} sub={o.cust} /></Td>
                   <Td><StatusBadge st={o.st} />{plEst(o) && <><br /><small className="text-muted">estimated</small></>}</Td>
+                  <Td><Badge tone={readiness(o)[1]}>{readiness(o)[0]}</Badge></Td>
                   <Td>{plSlot(o)}</Td>
                   <Td num>{o.wt} kg</Td>
                   <Td><CargoBadge cg={cgOf(o)} /></Td>
@@ -67,6 +69,7 @@ export default function ShipmentPool() {
           <Empty>No shipments for this station and day</Empty>
         )}
       </Card>
+      </>}
     </>
   )
 }

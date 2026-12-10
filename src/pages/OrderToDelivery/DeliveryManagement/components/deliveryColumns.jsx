@@ -14,9 +14,19 @@ const VERTICAL = { B2B: 'Biz · B2B', 'E-commerce': 'Express · E-commerce', D2C
 const runOf = (o) => NETWORK.drs.find((d) => d.ids.includes(o.id))
 const tripOf = (o) => o.trip && NETWORK.trips.find((t) => t.id === o.trip)
 export const volWt = (o) => {
-  const [l, w, h] = String(o.dims).split('×').map(Number)
-  return ((l * w * h) / 5000) * o.pcs
+  const [l, w, h] = String(o.dims).split(/[×xX*]/).map(Number)
+  const v = ((l * w * h) / 5000) * Math.max(1, o.pcs || 1)
+  return Number.isFinite(v) ? v : 0
 }
+export const lrOf = (o) => o.lr || `LR/${o.fc.split('-')[0]}/${400 + (+o.id.replace(/\D/g, '') % 500)}`
+// One rider vehicle per rider, with the plate of the station's state (used by every screen).
+export const riderVehicle = (o) => (o.rider ? `${HUBS[o.city]?.state[0] ?? 'KA'} 0${hash(o.rider) % 9 + 1} EV ${1000 + (hash(o.rider) % 8999)}` : '')
+export const vehicleOf = (o) => riderVehicle(o) || tripOf(o)?.veh || '—'
+export const crewIdOf = (o) => (crewOf(o) === '—' ? '—' : `EMP-${1000 + (hash(crewOf(o)) % 9000)}`)
+export const routeIdOf = (o) => (runOf(o) ? `RT-${o.stn.split('-')[1]}-${runOf(o).id.slice(-3)}` : '—')
+export const etaOf = (o) => (isTerminal(o) ? '—' : fT(Math.max(Date.now() + 3600e3, o.sla - 2 * 3600e3)))
+export const wmsStatus = (o) =>
+  o.rdm !== 'WMS' ? 'Merchant pickup' : o.st === 'CXL' ? 'Cancelled' : o.st === 'NEW' ? (o.blk ? 'Inventory block' : o.rd ? RDS.WMS[Math.min(o.rd, RDS.WMS.length) - 1] : 'Awaiting pick') : 'Dispatched'
 export const cargoType = (o) => (o.val > 50000 ? 'High value' : o.ch === 'B2B' ? 'B2B palletised' : o.qc ? 'Serialised electronics' : /HM-|GR-/.test(o.items?.[0]?.sku) ? 'Bulky / grocery' : 'General')
 export const syncState = (o) => {
   const h = hash(o.id + 'sync') % 100
@@ -24,13 +34,14 @@ export const syncState = (o) => {
 }
 export function payState(o) {
   if (o.pay === 'Prepaid') return ['Paid', 'g']
+  if (o.pay === 'COD' && ['RTO', 'CXL', 'CON', 'SPL'].includes(o.st) && !o.pod) return ['Not collected', 'n']
   if (o.pay === 'Credit') return o.bill ? ['Invoiced', 'g'] : ['On account', 'n']
   if (!o.pod) return ['To collect', 'y']
   if (o.pod.pm !== 'Cash') return [`${o.pod.pm} received`, 'g']
   if (o.cls) return ['Settled', 'g']
   return runOf(o)?.st === 'Closed' ? ['Handed in', 'g'] : ['With rider', 'y']
 }
-export const substatus = (o) => (o.hold ? 'On hold' : o.st === 'NDR' ? o.ndr?.r : lcStage(o) > 8 ? (o.st === 'CXL' ? 'Cancelled' : 'Closed') : LC[lcStage(o)][0])
+export const substatus = (o) => (o.blk ? 'Inventory block' : o.hold ? 'On hold' : o.st === 'NDR' ? o.ndr?.r : lcStage(o) > 8 ? ({ CXL: 'Cancelled', CON: 'Consolidated', SPL: 'Split' }[o.st] ?? 'Closed') : LC[lcStage(o)][0])
 export const crewOf = (o) => o.rider || (['MAN', 'LH'].includes(o.st) && tripOf(o)?.drv) || '—'
 
 export const GROUPS = [
@@ -62,21 +73,21 @@ export const GROUPS = [
   ]],
   ['asg', 'Assignment', [
     ['Crew', crewOf, crewOf],
-    ['Crew ID', (o) => (crewOf(o) === '—' ? '—' : `EMP-${1000 + (hash(crewOf(o)) % 9000)}`), (o) => crewOf(o)],
-    ['Vehicle', (o) => (o.rider ? `KA 0${hash(o.rider) % 9} EV ${1000 + (hash(o.rider) % 8999)}` : tripOf(o)?.veh || '—'), () => ''],
+    ['Crew ID', crewIdOf, crewIdOf],
+    ['Vehicle', vehicleOf, vehicleOf],
     ['Trip ID', (o) => tripOf(o)?.id || runOf(o)?.id || '—', (o) => tripOf(o)?.id || runOf(o)?.id || ''],
-    ['Route ID', (o) => (runOf(o) ? `RT-${o.stn.split('-')[1]}-${runOf(o).id.slice(-3)}` : '—'), () => ''],
+    ['Route ID', routeIdOf, routeIdOf],
   ]],
   ['sla', 'SLA', [
     ['Promised pickup', (o) => fT(o.created + 4 * 3600e3), (o) => fT(o.created + 4 * 3600e3)],
     ['Promised delivery', (o) => fT(o.sla), (o) => fT(o.sla)],
-    ['ETA', (o) => (isTerminal(o) ? '—' : fT(Math.max(Date.now() + 3600e3, o.sla - 2 * 3600e3))), () => ''],
+    ['ETA', etaOf, etaOf],
     ['Remaining', (o) => (o.st === 'DEL' ? (o.pod.t <= o.sla ? <Badge tone="g">On time</Badge> : <Badge tone="r">Late</Badge>) : isTerminal(o) ? '—' : <span className={slaLeft(o).late ? 'font-semibold text-accent' : ''}>{slaLeft(o).text}</span>), (o) => (isTerminal(o) ? '' : slaLeft(o).text)],
   ]],
   ['exe', 'Execution', [
     ['Status', (o) => <StatusBadge st={o.st} />, (o) => ST[o.st][0]],
     ['Substatus', substatus, substatus],
-    ['Last scan', (o) => <>{o.ev[o.ev.length - 1].note.slice(0, 48)}<br /><small className="text-muted">{ago(lastEventAt(o))} ago</small></>, (o) => o.ev[o.ev.length - 1].note],
+    ['Last scan', (o) => <><span title={o.ev[o.ev.length - 1].note}>{o.ev[o.ev.length - 1].note.length > 48 ? `${o.ev[o.ev.length - 1].note.slice(0, 47)}…` : o.ev[o.ev.length - 1].note}</span><br /><small className="text-muted">{ago(lastEventAt(o))} ago</small></>, (o) => o.ev[o.ev.length - 1].note],
     ['Last location', (o) => o.ev[o.ev.length - 1].loc, (o) => o.ev[o.ev.length - 1].loc],
   ]],
   ['pay', 'Payment', [
@@ -85,8 +96,8 @@ export const GROUPS = [
     ['Payment status', (o) => <Badge tone={payState(o)[1]}>{payState(o)[0]}</Badge>, (o) => payState(o)[0]],
   ]],
   ['int', 'Integration', [
-    ['OMS status', (o) => (o.st === 'NEW' ? 'Order confirmed' : `${ST[o.st][0]} sent`), (o) => ST[o.st][0]],
-    ['WMS status', (o) => (o.src !== 'WMS' ? '—' : o.st === 'NEW' ? (o.rd ? RDS.WMS[Math.min(o.rd, 5) - 1] : 'Awaiting pick') : 'Dispatched'), () => ''],
+    ['OMS status', (o) => (o.st === 'NEW' ? 'Order confirmed' : `${ST[o.st][0]} sent`), (o) => (o.st === 'NEW' ? 'Order confirmed' : ST[o.st][0])],
+    ['WMS status', wmsStatus, wmsStatus],
     ['Sync', (o) => <Badge tone={syncState(o)[1]}>{syncState(o)[0]}</Badge>, (o) => syncState(o)[0]],
   ]],
   ['aud', 'Audit', [

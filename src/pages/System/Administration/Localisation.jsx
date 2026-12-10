@@ -19,7 +19,7 @@ export default function Localisation({ readOnly }) {
             {LOC_FIXED.map(([l, v]) => <Field key={l} label={l}><input className={inputCls} disabled value={v} /></Field>)}
           </div>
         </Card>
-        <Card title="Preview">
+        <Card title="Preview" sticky>
           <p className="font-mono text-lg">{locPreview()}</p>
           <p className="mt-2 text-[13.5px] text-muted">Dates use the chosen format; amounts use the chosen digit grouping. Pilot languages translate customer messages only; screens stay in English.</p>
         </Card>

@@ -6,6 +6,16 @@ import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { StatusBadge, Chip } from '@/components/ui/Badge.jsx'
 import { fT, inr } from '@/utils/format.js'
 
+// Customer numbers are never shown in full: calls go through the masked number (Customer Experience › Contact masking).
+export const maskPhone = (p) => {
+  const s = String(p || '')
+  const d = s.replace(/\D/g, '')
+  if (d.length < 6) return s ? '••••••' : '—'
+  const cc = s.trim().startsWith('+') && d.length > 10 ? d.slice(0, d.length - 10) : ''
+  const n = d.slice(cc.length)
+  return `${cc ? `+${cc} ` : ''}${n.slice(0, 2)}${'•'.repeat(n.length - 4)}${n.slice(-2)}`
+}
+
 const DrawerContext = createContext(() => {})
 export const useShipmentDrawer = () => useContext(DrawerContext)
 
@@ -48,7 +58,8 @@ export function ShipmentDrawerProvider({ children }) {
               <dd>
                 {o.cust}
                 <br />
-                {o.phone}
+                <span className="font-mono">{maskPhone(o.phone)}</span>{' '}
+                <small className="text-muted">· call via masked number</small>
               </dd>
               <dt className="text-muted">Route</dt>
               <dd>

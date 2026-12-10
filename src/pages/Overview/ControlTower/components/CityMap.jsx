@@ -65,11 +65,12 @@ export default function CityMap({ city, orders, name }) {
       {sts.map((k) => {
         const [x, y] = pos[k]
         const n = orders.filter((o) => o.stn === k && ['INB', 'DS', 'HOLD'].includes(o.st)).length
+        const r = Math.min(40, 14 + n * 1.5) // capped so busy stations never cover their neighbours
         return (
           <g key={k}>
-            <circle cx={x} cy={y} r={14 + n * 1.5} fill="#fff" stroke="#111" strokeWidth="3" />
+            <circle cx={x} cy={y} r={r} fill="#fff" stroke="#111" strokeWidth="3" />
             <text x={x} y={y + 4} textAnchor="middle" className="fill-ink font-display text-[13px] font-extrabold">{n}</text>
-            <text x={x} y={y + 30 + n * 1.5} textAnchor="middle" className={label}>{STATIONS[k].name}</text>
+            <text x={x} y={y + r + 16} textAnchor="middle" className={label}>{STATIONS[k].name}</text>
           </g>
         )
       })}

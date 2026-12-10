@@ -26,7 +26,7 @@ export default function RidersOnRun({ readOnly }) {
         actions={<StationSel stations={stations} k={DSP.lmf} all="All stations" onPick={(v) => (DSP.lmf = v)} />}
       />
       {runs.length ? (
-        <div className="mb-4 grid gap-4 xl:grid-cols-2 [&>section]:mb-0">
+        <div className="mb-4 grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,520px),1fr))] [&>section]:mb-0">
           {runs.map((d) => {
             const os = d.ids.map(fo).filter(Boolean)
             const mine = os.filter((o) => o.drs === d.id)

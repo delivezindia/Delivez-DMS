@@ -183,9 +183,9 @@ export default function ServicePage({ k, readOnly }) {
         { v: J.filter(isLate).length, l: 'Past SLA', tone: 'r' },
         { v: Object.keys(c.caps).length, l: 'Capabilities' },
       ]} />
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] [&>section]:mb-0">
+      <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] [&>section]:mb-0">
         {sel ? <JobCard j={sel} readOnly={readOnly} toast={toast} /> : <Empty>No jobs yet</Empty>}
-        <Card title="Jobs">
+        <Card title="Jobs" sticky>
           <Table cols={['Job', 'Customer', 'Step', 'Status']}>
             {J.map((j) => {
               const St = svSteps(j.svc)

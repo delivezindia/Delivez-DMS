@@ -8,7 +8,7 @@ import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/
 import { merchantOf } from '@/pages/OrderToDelivery/DeliveryManagement/components/deliveryColumns.jsx'
 import { LC, createAwb, lcStage, slaLeft } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { plural } from '@/utils/format.js'
-import { NETPLAN, consGroups, consolidate, fulfilType, moWaiting, multiOrigin, splitCandidates, splitOrder } from './services/networkPlan.js'
+import { NETPLAN, bestFc, consGroups, consolidate, fulfilType, moWaiting, multiOrigin, shipFrom, splitCandidates, splitOrder } from './services/networkPlan.js'
 
 const FT = ['WMS fulfilment', 'Merchant pickup', 'Multi-origin', 'Split', 'Consolidated']
 const BIZN = { B2B: 'Delivez Biz', 'E-commerce': 'Delivez Express', D2C: 'Delivez One' }
@@ -37,10 +37,22 @@ export default function OrderOrchestration({ readOnly }) {
   )
 
   const doCons = (G) => {
-    consolidate(G)
+    if (!consolidate(G)) return toast('These orders can no longer be consolidated', true)
     toast(`${plural(G.length, 'order')} consolidated into ${G[0].id}`)
   }
-  const doSplit = (o) => toast(`Split into ${splitOrder(o).join(', ')}`)
+  const doSplit = (o) => {
+    const kids = splitOrder(o)
+    toast(kids.length ? `Split into ${kids.join(', ')}` : 'This order can no longer be split', !kids.length)
+  }
+  const doMulti = () => {
+    try {
+      const id = multiOrigin(stations)
+      toast(id ? `${id} received · two shipments from two warehouses` : 'No delivery station in this scope', !id)
+    } catch (e) {
+      toast(e.message || 'The order could not be created', true)
+    }
+  }
+  const LIMIT = 60
   const doCreate = (o) => {
     if (lcStage(o) !== 2) return toast('Validate the order and confirm readiness first (Delivery lifecycle)', true)
     createAwb(o)
@@ -51,8 +63,8 @@ export default function OrderOrchestration({ readOnly }) {
     <>
       <PageHead
         title="Order orchestration"
-        sub="Splits orders that should travel separately, consolidates orders going to the same customer, and coordinates orders shipped from more than one warehouse."
-        actions={!readOnly && <Button variant="yellow" onClick={() => toast(`${multiOrigin(stations)} received · two shipments from two warehouses`)}>Receive a multi-origin order</Button>}
+        sub="Chooses the warehouse each order ships from, splits orders that should travel separately, consolidates orders going to the same customer, and coordinates orders shipped from more than one warehouse."
+        actions={!readOnly && stations.length > 0 && <Button variant="yellow" onClick={doMulti}>Receive a multi-origin order</Button>}
       />
       <Card title="Orders">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-x-3">
@@ -63,24 +75,28 @@ export default function OrderOrchestration({ readOnly }) {
           <Field label="SLA"><select className={inputCls} value={f.sla} onChange={set('sla')}>{[['', 'Any'], ['12', 'Due within 12 h'], ['24', 'Due within 24 h'], ['br', 'Breached']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         </div>
         {rows.length ? (
-          <Table cols={['Order', 'Business', 'Merchant', 'Fulfilment', 'SLA', 'Stage', '']}>
-            {rows.slice(0, 60).map((o) => {
+          <Table cols={['Order', 'Business', 'Merchant', 'Fulfilment', 'Ships from', 'SLA', 'Stage', '']}>
+            {rows.slice(0, LIMIT).map((o) => {
               const s = slaLeft(o)
               const st = lcStage(o)
               const g = inGroup(o)
+              const best = bestFc(o)
+              const move = o.st === 'NEW' && !o.par && best !== o.fc
               return (
                 <tr key={o.id}>
                   <Td><ShipLink o={o} sub={o.ref} /></Td>
                   <Td>{BIZN[o.ch]}</Td>
                   <Td>{o.ch === 'B2B' ? o.cust : merchantOf(o)}</Td>
                   <Td>{fulfilType(o)}</Td>
+                  <Td>{FCS[o.fc].name}{move && <><br /><small className="text-muted">Nearer: {FCS[best].name}</small></>}</Td>
                   <Td className={s.late ? 'font-semibold text-accent' : ''}>{s.text}</Td>
                   <Td>{st + 1}. {LC[st]?.[0]}</Td>
                   <Td>
                     {!readOnly && (
                       <div className="flex flex-wrap gap-1.5">
-                        {o.st === 'NEW' && o.items.length > 1 && !o.cons && <Button small onClick={() => doSplit(o)}>Split</Button>}
-                        {g && <Button small onClick={() => { consolidate(g); toast(`${plural(g.length, 'order')} consolidated`) }}>Consolidate</Button>}
+                        {move && <Button small onClick={() => { if (shipFrom(o, best)) toast(`${o.id} now ships from ${FCS[best].name}`) }}>Ship from {FCS[best].city}</Button>}
+                        {o.st === 'NEW' && o.items.length > 1 && <Button small onClick={() => doSplit(o)}>Split</Button>}
+                        {g && <Button small onClick={() => doCons(g)}>Consolidate</Button>}
                         {o.st === 'NEW' && <Button small variant={st === 2 ? 'primary' : 'default'} title={st === 2 ? '' : 'Validate and confirm readiness first'} onClick={() => doCreate(o)}>Create shipment</Button>}
                       </div>
                     )}
@@ -92,7 +108,8 @@ export default function OrderOrchestration({ readOnly }) {
         ) : (
           <Empty>No open orders match these filters</Empty>
         )}
-        <p className="mt-2 text-[13.5px] text-muted">Create shipment generates the AWB and labels. It works once the order is validated and ready.</p>
+        {rows.length > LIMIT && <p className="mt-2 text-[13.5px] text-muted">Showing {LIMIT} of {rows.length}. Narrow the filters to see the rest.</p>}
+        <p className="mt-2 text-[13.5px] text-muted">Create shipment generates the AWB and labels. It works once the order is validated and ready. Orders ship from the FC in the delivery city when there is one, else the nearest.</p>
       </Card>
       <Card title={`Consolidate · ${groups.length} groups`}>
         {groups.length ? (
@@ -110,7 +127,7 @@ export default function OrderOrchestration({ readOnly }) {
         ) : (
           <Empty>No open orders share a customer and station</Empty>
         )}
-        <p className="mt-2 text-[13.5px] text-muted">Open orders for the same customer and station become one shipment: one AWB, one delivery.</p>
+        <p className="mt-2 text-[13.5px] text-muted">Open orders for the same customer and station, shipping from the same warehouse with the same payment type, become one shipment: one AWB, one delivery. Multi-origin orders are never merged and the combined COD stays within ₹50,000.</p>
       </Card>
       <Card title={`Split · ${splits.length} candidates`}>
         {splits.length ? (
@@ -126,7 +143,7 @@ export default function OrderOrchestration({ readOnly }) {
             ))}
           </Table>
         ) : (
-          <Empty>No orders need splitting. Consolidated orders with several items appear here.</Empty>
+          <Empty>No orders need splitting. Open orders with several items that weigh over 20 kg or include a serialised item (for example after consolidation) appear here.</Empty>
         )}
       </Card>
       <Card title={`Multi-origin orders · ${mos.length}`}>
@@ -136,7 +153,7 @@ export default function OrderOrchestration({ readOnly }) {
               <tr key={m.id}>
                 <Td className="font-mono">{m.id}</Td>
                 <Td>{m.cust}<br /><small className="text-muted">{STATIONS[m.stn].name}</small></Td>
-                <Td>{m.kids.map((id) => NETWORK.orders.find((o) => o.id === id)).map((o) => <div key={o.id} className="mb-0.5"><ShipLink o={o} /> · {FCS[o.fc].name} · <StatusBadge st={o.st} /></div>)}</Td>
+                <Td>{m.kids.map((id) => NETWORK.orders.find((o) => o.id === id)).filter(Boolean).map((o) => <div key={o.id} className="mb-0.5"><ShipLink o={o} /> · {FCS[o.fc].name} · <StatusBadge st={o.st} /></div>)}</Td>
                 <Td>{m.tog ? (moWaiting(m) ? <Badge tone="y">Holding until all arrive</Badge> : <Badge tone="g">Deliver together</Badge>) : 'Deliver as they arrive'}</Td>
                 <Td>{!readOnly && <Button small onClick={() => { m.tog = m.tog ? 0 : 1; bump() }}>{m.tog ? 'Deliver separately' : 'Deliver together'}</Button>}</Td>
               </tr>
@@ -145,7 +162,7 @@ export default function OrderOrchestration({ readOnly }) {
         ) : (
           <Empty>No multi-origin orders yet</Empty>
         )}
-        <p className="mt-2 text-[13.5px] text-muted">Shipments from different warehouses wait at the station so the customer gets one delivery.</p>
+        <p className="mt-2 text-[13.5px] text-muted">Shipments from different warehouses wait at the station so the customer gets one delivery: Route builder will not publish a part until every part has arrived.</p>
       </Card>
     </>
   )

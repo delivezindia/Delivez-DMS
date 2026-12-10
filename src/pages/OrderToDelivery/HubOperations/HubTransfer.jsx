@@ -14,15 +14,15 @@ export default function HubTransfer() {
           <Table cols={['Trip', 'Lane', 'Chain of custody', 'Gaps']}>
             {L.map((t) => {
               const bags = (t.mfs || []).map(gm).filter(Boolean)
-              const allRec = bags.every((m) => m.bscan || m.xd || m.rec)
+              const allRec = bags.every((m) => m.bscan || m.xd || m.rec || m.deb)
               const arr = t.st === 'Arrived'
-              const gaps = [t.sealOk === false && 'Seal mismatch', arr && !allRec && Date.now() - t.arr > 6 * 3600e3 && 'Bags unscanned over 6 h'].filter(Boolean)
+              const gaps = [t.sealOk === false && 'Seal mismatch', !arr && t.eta < Date.now() && 'Overdue', arr && !allRec && Date.now() - t.arr > 6 * 3600e3 && 'Bags unscanned over 6 h'].filter(Boolean)
               const steps = [
-                ['Warehouse handover', t.hov?.ok ? `${fT(t.hov.ok)} · ${crewId(t)}` : 'Before tracking · seal applied', true],
+                ['Warehouse handover', t.hov?.ok ? `${fT(t.hov.ok)} · ${crewId(t)}` : 'Not recorded in DMS (origin system)', !!t.hov?.ok],
                 ['Departed', `${fT(t.dep)} · seal ${t.seal}`, !!t.dep],
-                ['In transit', arr ? 'Tracked end to end' : `GPS ping ${2 + (+t.id.replace(/\D/g, '') % 6)} min ago`, true],
+                ['In transit', arr ? `${fT(t.dep)} → ${fT(t.arr)}` : t.eta < Date.now() ? `Overdue · ETA was ${fT(t.eta)}` : `ETA ${fT(t.eta)}`, !!t.dep],
                 ['Arrived', arr ? `${fT(t.arr)} · seal ${t.sealOk === false ? 'MISMATCH' : 'matched'}` : 'Not yet', arr],
-                ['Bags received', allRec ? 'All bags scanned or reconciled' : 'Bag scans pending', arr && allRec],
+                ['Bags received', !bags.length ? 'No bag details on the trip sheet' : allRec ? 'All bags scanned or reconciled' : 'Bag scans pending', arr && bags.length > 0 && allRec],
               ]
               return (
                 <tr key={t.id} className={gaps.length ? '[&>td]:bg-[#fde8ea]' : ''}>

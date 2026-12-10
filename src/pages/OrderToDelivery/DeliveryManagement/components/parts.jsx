@@ -25,7 +25,8 @@ export function ServiceChips({ o }) {
   const red = 'border-accent text-accent'
   return (
     <span className="inline-flex flex-wrap gap-0.5">
-      {o.hold && <span className={`rounded-md border px-1.5 text-xs font-semibold ${red}`}>On hold</span>}
+      {o.hold && <span className={`rounded-md border px-1.5 text-xs font-semibold ${red}`} title={String(o.hold)}>On hold</span>}
+      {o.blk && <span className={`rounded-md border px-1.5 text-xs font-semibold ${red}`} title={o.blk}>Inventory block</span>}
       {o.icp && <span className={`rounded-md border px-1.5 text-xs font-semibold ${red}`}>Intercept</span>}
       <Chip dark>{SVC[o.opt] ?? o.opt.toUpperCase()}</Chip>
       {o.slot && <Chip>{o.slot}</Chip>}
@@ -80,7 +81,7 @@ export function StageBar({ o, children, checks }) {
         ))}
       </div>
       <p className="mt-1.5">
-        <b>{s > 8 ? (o.st === 'CXL' ? 'Cancelled' : 'Closed · all 9 stages complete') : `Stage ${s + 1} of 9 · ${LC[s][0]}`}</b>
+        <b>{s > 8 ? ({ CXL: 'Cancelled', CON: 'Consolidated into another shipment', SPL: 'Split into child shipments' }[o.st] ?? 'Closed · all 9 stages complete') : `Stage ${s + 1} of 9 · ${LC[s][0]}`}</b>
         {s <= 8 && (
           <>
             <br />

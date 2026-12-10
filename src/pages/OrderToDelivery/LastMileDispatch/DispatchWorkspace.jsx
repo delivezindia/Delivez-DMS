@@ -84,8 +84,8 @@ export default function DispatchWorkspace({ readOnly }) {
         { v: `${disp} of ${R.length}`, l: 'Crew dispatchable' },
         { v: os.length, l: 'Selected', tone: os.length ? 'k' : undefined },
       ]} />
-      <div className="mb-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)] [&>section]:mb-0">
-        <Card title="Assignment queue" action={os.length > 0 && <Button small onClick={() => set({ sel: [] })}>Clear {os.length}</Button>}>
+      <div className="mb-4 grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)] [&>section]:mb-0">
+        <Card title="Assignment queue" scroll action={os.length > 0 && <Button small onClick={() => set({ sel: [] })}>Clear {os.length}</Button>}>
           {Q.length ? (
             <Table cols={['', 'Shipment', 'Urgency', 'Cargo', 'SLA']}>
               {Q.map((o) => {
@@ -105,7 +105,7 @@ export default function DispatchWorkspace({ readOnly }) {
           ) : <Empty>Nothing waiting at this station</Empty>}
         </Card>
 
-        <Card title="Crew">
+        <Card title="Crew" scroll>
           <div className="flex flex-col gap-2">
             {R.map((r) => {
               const [st, tone] = crewSt(r, k)
@@ -135,7 +135,7 @@ export default function DispatchWorkspace({ readOnly }) {
           </div>
         </Card>
 
-        <Card title="Recommendation">
+        <Card title="Recommendation" sticky>
           {os.length ? (
             <>
               <p className="mb-2 text-[13.5px] text-muted">{plural(os.length, 'shipment')} · {add} kg · scored with <Link to="/routing-engine/routing-rule-studio" className="font-semibold text-info">{profName(prof)}</Link> rules v{rAct(prof).v}</p>

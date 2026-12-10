@@ -16,7 +16,7 @@ export default function HubQc({ readOnly }) {
   return (
     <>
       <PageHead title="Hub QC" sub="Facility inspections against a fixed checklist. Tick each item on the floor; failures raise a nonconformance report." />
-      <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3">
+      <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,290px),1fr))] gap-3">
         {stations.map((k) => {
           const q = qScore(k, QHUB.length)
           return (
