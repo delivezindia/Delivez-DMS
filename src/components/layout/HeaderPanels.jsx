@@ -13,7 +13,7 @@ import { PopTitle } from './Popover.jsx'
 const fmtTime = (t) =>
   new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
-const itemCls = 'mb-1.5 flex w-full flex-col gap-0.5 rounded-[10px] border border-line px-3 py-2.5 text-left hover:border-ink'
+const itemCls = 'mb-1.5 flex w-full flex-col gap-0.5 rounded-lg border border-line px-3 py-2.5 text-left hover:border-ink'
 const TONE = { g: 'bg-[#e1f4ea] text-ok', r: 'bg-[#fde8ea] text-accent', b: 'bg-[#e7edff] text-info', y: 'bg-brand-soft' }
 
 export const Badge = ({ tone, children }) => (
@@ -233,7 +233,7 @@ function Profile({ close }) {
 }
 
 const Empty = ({ children }) => (
-  <div className="rounded-[10px] border-[1.5px] border-dashed border-line p-5 text-center text-muted">{children}</div>
+  <div className="rounded-lg border-[1.5px] border-dashed border-line p-5 text-center text-muted">{children}</div>
 )
 
 export const PANELS = {

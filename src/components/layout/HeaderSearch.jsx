@@ -132,7 +132,7 @@ export default function HeaderSearch() {
         aria-controls="dms-search-list"
         aria-activedescendant={show && results[active] ? `dms-sr-${active}` : undefined}
         aria-label="Universal search"
-        className="h-10 w-full rounded-[10px] border border-[#33343a] bg-shell-2 pl-[38px] pr-9 text-[15px] text-[#f2f2ee] outline-none placeholder:text-[#8f8f88] focus:border-brand"
+        className="h-10 w-full rounded-lg border border-[#33343a] bg-shell-2 pl-[38px] pr-9 text-[15px] text-[#f2f2ee] outline-none placeholder:text-[#8f8f88] focus:border-brand"
       />
       {q ? (
         <button
@@ -157,7 +157,7 @@ export default function HeaderSearch() {
           ref={listRef}
           id="dms-search-list"
           role="listbox"
-          className="absolute inset-x-0 top-[46px] z-50 max-h-[70vh] overflow-auto rounded-xl border border-line bg-white p-1.5 text-ink shadow-[0_14px_40px_rgba(0,0,0,.3)]"
+          className="absolute inset-x-0 top-[46px] z-50 max-h-[70vh] overflow-auto rounded-lg border border-line bg-white p-1.5 text-ink shadow-[0_14px_40px_rgba(0,0,0,.3)]"
         >
           {results.length ? (
             <>

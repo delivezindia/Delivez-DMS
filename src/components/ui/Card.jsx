@@ -1,9 +1,9 @@
 export default function Card({ title, action, children, className = '' }) {
   return (
-    <section className={`mb-4 rounded-xl border border-line bg-panel p-[18px] ${className}`}>
+    <section className={`mb-4 rounded-lg border border-line bg-panel p-[18px] ${className}`}>
       {(title || action) && (
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          {title && <h2 className="font-display text-[22px] font-bold leading-tight">{title}</h2>}
+          {title && <h2 className="min-w-0 truncate font-display text-[19px] font-bold leading-tight" title={typeof title === 'string' ? title : undefined}>{title}</h2>}
           {action}
         </div>
       )}
@@ -21,7 +21,7 @@ const GRID = {
 export const Grid = ({ cols = 'g2', children }) => <div className={`mb-4 grid items-start gap-4 [&>section]:mb-0 ${GRID[cols]}`}>{children}</div>
 
 export const Empty = ({ children }) => (
-  <div className="rounded-[10px] border-[1.5px] border-dashed border-line p-[22px] text-center text-muted">{children}</div>
+  <div className="rounded-lg border-[1.5px] border-dashed border-line p-[22px] text-center text-muted">{children}</div>
 )
 
 export const Note = ({ children }) => <p className="mt-6 text-[13px] text-muted">{children}</p>

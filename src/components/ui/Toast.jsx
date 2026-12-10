@@ -16,7 +16,7 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={toast}>
       {children}
       {t && (
-        <div role="status" className={`fixed bottom-[18px] left-1/2 z-[95] max-w-[90vw] -translate-x-1/2 rounded-[10px] px-[18px] py-3 font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,.3)] ${t.error ? 'bg-accent' : 'bg-ink'}`}>
+        <div role="status" className={`fixed bottom-[18px] left-1/2 z-[95] max-w-[90vw] -translate-x-1/2 rounded-lg px-[18px] py-3 font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,.3)] ${t.error ? 'bg-accent' : 'bg-ink'}`}>
           {t.msg}
         </div>
       )}

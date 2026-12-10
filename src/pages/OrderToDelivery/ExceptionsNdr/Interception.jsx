@@ -35,7 +35,7 @@ export default function Interception({ readOnly }) {
         </Field>
         <p className="text-[13.5px] text-muted">In transit now: {C.map((x, i) => <span key={x.id}>{i > 0 && ', '}<LinkBtn className="font-mono text-[13px]" onClick={() => pick(x.awb)}>{x.awb}</LinkBtn></span>)}</p>
         {EX_UI.icq && (o ? (
-          <div className="mt-3 rounded-xl border border-line p-3">
+          <div className="mt-3 rounded-lg border border-line p-3">
             <div className="flex flex-wrap items-center gap-2"><AwbLink o={o} /><StatusBadge st={o.st} /><ServiceChips o={o} /></div>
             <p className="my-2 text-[14px]">{o.cust} · {o.addr}</p>
             {!readOnly && (

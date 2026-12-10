@@ -38,7 +38,7 @@ export default function DockManagement({ readOnly }) {
   return (
     <>
       <PageHead title="Dock management" sub="Loading and unloading appointments per dock, booked in 15-minute steps without overlaps." actions={<FacSelect cityOK={cityOK} value={f} />} />
-      <div className="mb-3.5 rounded-2xl bg-[#111214] p-4 text-[#f1f1ee]">
+      <div className="mb-3.5 rounded-[10px] bg-[#111214] p-4 text-[#f1f1ee]">
         <h3 className="font-display text-lg font-bold">Dock scheduling board</h3>
         <small className="text-[#b9b9b2]">{hubName(f)} · today · {String(h0).padStart(2, '0')}:00–{String(h0 + 5).padStart(2, '0')}:00</small>
         <div className="my-3.5 grid grid-cols-[80px_1fr] items-center gap-2.5">

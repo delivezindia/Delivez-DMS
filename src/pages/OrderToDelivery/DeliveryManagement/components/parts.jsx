@@ -39,7 +39,7 @@ export function ServiceChips({ o }) {
 
 // Dark bar above a table for bulk actions.
 export const BulkBar = ({ children }) => (
-  <div className="sticky top-16 z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-[10px] bg-ink px-3 py-2 text-white [&_button]:border-[#444] [&_button]:bg-[#222] [&_button]:text-white">
+  <div className="sticky top-16 z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-ink px-3 py-2 text-white [&_button]:border-[#444] [&_button]:bg-[#222] [&_button]:text-white">
     {children}
   </div>
 )
@@ -73,7 +73,7 @@ export function CheckList({ items }) {
 export function StageBar({ o, children, checks }) {
   const s = lcStage(o)
   return (
-    <div className="mt-3 rounded-xl border-[1.5px] border-line bg-panel p-3">
+    <div className="mt-3 rounded-lg border-[1.5px] border-line bg-panel p-3">
       <div className="grid grid-cols-9 gap-[3px]">
         {LC.map((x, i) => (
           <i key={i} title={`${i + 1}. ${x[0]}`} className={`h-[7px] rounded ${i < s ? 'bg-ink' : i === s ? 'bg-brand outline-[1.5px] outline-ink' : 'bg-panel-2'}`} />

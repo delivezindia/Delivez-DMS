@@ -26,7 +26,7 @@ export default function CityMap({ city, orders, name }) {
   const label = 'fill-ink text-[12px] font-semibold [paint-order:stroke] stroke-panel [stroke-width:3px]'
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full rounded-[10px] border border-line" role="img" aria-label={`Schematic live map of ${name}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full rounded-lg border border-line" role="img" aria-label={`Schematic live map of ${name}`}>
       <rect width={W} height={H} fill="#f6f6f2" />
       <g stroke="#e2e1d9" strokeWidth="10" fill="none" strokeLinecap="round">
         <path d={`M0 ${H * 0.62} C${W * 0.3} ${H * 0.5} ${W * 0.62} ${H * 0.78} ${W} ${H * 0.55}`} />

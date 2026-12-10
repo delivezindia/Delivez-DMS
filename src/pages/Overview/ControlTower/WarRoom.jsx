@@ -1,4 +1,5 @@
-// Full-screen dark operations wall: KPI strip, national map, critical events and response teams.
+// Dark operations wall: KPI strip, national map, critical events and response teams.
+// Opens inside the panel (sidebar + header); "Wall mode" fills the screen for a TV / big display.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
@@ -72,6 +73,30 @@ export default function WarRoom() {
     return () => clearInterval(id)
   }, [])
 
+  // Wall mode: covers the whole screen (and asks the browser for full screen). Esc or the button leaves it.
+  const [wall, setWall] = useState(false)
+  const enterWall = () => {
+    setWall(true)
+    document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+  const exitWall = () => {
+    setWall(false)
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+  }
+  useEffect(() => {
+    if (!wall) return
+    const key = (e) => e.key === 'Escape' && setWall(false)
+    // leaving browser full screen (F11 / Esc) also leaves wall mode
+    const fs = () => !document.fullscreenElement && setWall(false)
+    document.addEventListener('keydown', key)
+    document.addEventListener('fullscreenchange', fs)
+    return () => {
+      document.removeEventListener('keydown', key)
+      document.removeEventListener('fullscreenchange', fs)
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    }
+  }, [wall])
+
   const open = alerts.filter((a) => a.st !== 'Resolved')
   const crit = open.filter((a) => ['P1', 'P2'].includes(a.sev))
   const m = metrics(orders)
@@ -87,11 +112,19 @@ export default function WarRoom() {
     [crit.length, 'P1 / P2 open', crit.length],
     [open.filter((a) => a.due < NOW).length, 'Overdue alerts', open.some((a) => a.due < NOW)],
   ]
-  const goAlert = (a) => (a.go?.order ? openDrawer(a.go.order) : navigate(a.go?.to ?? '/control-tower/alert-centre'))
+  const goAlert = (a) => {
+    if (a.go?.order) return openDrawer(a.go.order) // drawer (z-85) sits above the wall
+    setWall(false)
+    navigate(a.go?.to ?? '/control-tower/alert-centre')
+  }
   const btn = 'inline-flex min-h-[34px] items-center rounded-lg border-[1.5px] border-[#34363c] bg-[#1c1d22] px-2.5 text-sm font-semibold text-[#f2f2ee]'
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col gap-3.5 overflow-auto bg-[#0d0e11] px-[max(1.6vw,14px)] pb-6 pt-4 text-[#f2f2ee]">
+    <div
+      className={`flex flex-col gap-3.5 bg-[#0d0e11] text-[#f2f2ee] ${
+        wall ? 'fixed inset-0 z-[70] overflow-auto px-[max(1.6vw,14px)] pb-6 pt-4' : 'rounded-[10px] px-[max(1.2vw,14px)] pb-5 pt-4'
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <b className="mr-3.5 font-display text-[28px] font-extrabold tracking-wider text-brand">OPERATIONS WAR ROOM</b>
@@ -100,18 +133,21 @@ export default function WarRoom() {
           </span>
         </div>
         <div className="flex gap-2">
-          <button className={btn} onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>
-            Full screen
-          </button>
-          <Link className={btn} to="/control-tower/national-dashboard">
-            Exit war room
-          </Link>
+          {wall ? (
+            <button className={btn} onClick={exitWall} title="Back to the panel (Esc)">
+              Exit wall mode
+            </button>
+          ) : (
+            <button className={btn} onClick={enterWall} title="Fill the screen, for a TV or big display">
+              Wall mode
+            </button>
+          )}
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2.5 lg:grid-cols-6">
         {strip.map(([v, l, hot]) => (
-          <div key={l} className="rounded-xl border border-shell-line bg-[#16171b] px-3.5 py-2.5">
+          <div key={l} className="rounded-lg border border-shell-line bg-[#16171b] px-3.5 py-2.5">
             <b className={`block font-display text-[clamp(26px,3vw,40px)] font-extrabold leading-none ${hot ? 'text-[#ff5a5f]' : ''}`}>{v}</b>
             <span className="text-[13.5px] text-[#a8a8a0]">{l}</span>
           </div>
@@ -119,16 +155,16 @@ export default function WarRoom() {
       </div>
 
       <div className="grid flex-1 gap-3.5 lg:grid-cols-[minmax(0,1.8fr)_minmax(300px,1fr)]">
-        <div className="rounded-[14px] border border-shell-line bg-[#16171b] p-3.5">
+        <div className="rounded-[10px] border border-shell-line bg-[#16171b] p-3.5">
           <WarMap orders={orders} trips={trips} alerts={open} />
         </div>
         <div className="flex flex-col gap-3.5">
-          <div className="rounded-[14px] border border-shell-line bg-[#16171b] p-3.5">
+          <div className="rounded-[10px] border border-shell-line bg-[#16171b] p-3.5">
             <h3 className="mb-2.5 font-display text-lg font-bold">Critical events</h3>
             <div className="mb-2 flex max-h-[46vh] flex-col gap-1.5 overflow-auto">
               {crit.length ? (
                 crit.slice(0, 12).map((a) => (
-                  <button key={a.id} onClick={() => goAlert(a)} className="flex items-start gap-2.5 rounded-[10px] border border-[#2e3036] bg-[#1d1f24] px-2.5 py-2 text-left">
+                  <button key={a.id} onClick={() => goAlert(a)} className="flex items-start gap-2.5 rounded-lg border border-[#2e3036] bg-[#1d1f24] px-2.5 py-2 text-left">
                     <SevBadge sev={a.sev} />
                     <span>
                       <b>{a.title}</b>
@@ -147,7 +183,7 @@ export default function WarRoom() {
               All alerts
             </Link>
           </div>
-          <div className="rounded-[14px] border border-shell-line bg-[#16171b] p-3.5">
+          <div className="rounded-[10px] border border-shell-line bg-[#16171b] p-3.5">
             <h3 className="mb-2.5 font-display text-lg font-bold">Response teams</h3>
             {teams.map(([t, n, c]) => (
               <div key={t} className="flex justify-between gap-2 border-b border-shell-line py-2 text-[14.5px]">

@@ -113,7 +113,7 @@ function CapPanel({ j, ci, cp, live, toast }) {
     body = <p className="text-[14px]">{dn.machine} down for {hrs.toFixed(1)} h · loss {inr(dn.loss)}/h · so far <b className="text-accent">{inr(dn.loss * hrs)}</b>{dn.end ? ' · line restarted' : ''}</p>
   }
   return (
-    <section className="rounded-xl border border-line p-3">
+    <section className="rounded-lg border border-line p-3">
       <div className="mb-1 flex items-center justify-between gap-2"><b>{cp.l}</b><Badge tone={ok ? 'g' : 'y'}>{ok ? 'Done' : 'Open'}</Badge></div>
       {msg && <p className={`mb-2 text-[13px] ${ok ? 'text-muted' : 'text-[#b06000]'}`}>{msg}</p>}
       {body}

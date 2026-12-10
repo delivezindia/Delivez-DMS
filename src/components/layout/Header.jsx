@@ -22,7 +22,7 @@ function IconBtn({ id, pop, onPop, label, icon: Icon, count, className = '', chi
       aria-label={count ? `${label}, ${count}` : label}
       aria-expanded={on}
       title={label}
-      className={`relative grid size-9 shrink-0 place-items-center rounded-[10px] text-[#e9e9e4] hover:bg-[#24252b] md:size-10 ${on ? 'bg-[#24252b]' : ''} ${className}`}
+      className={`relative grid size-9 shrink-0 place-items-center rounded-lg text-[#e9e9e4] hover:bg-[#24252b] md:size-10 ${on ? 'bg-[#24252b]' : ''} ${className}`}
     >
       <Icon className="size-5" strokeWidth={1.9} />
       {count > 0 && (
@@ -77,7 +77,7 @@ export default function Header({ onToggleSidebar, railHidden, drawerOpen }) {
           aria-expanded={railShown}
           aria-label="Collapse or expand the sidebar"
           title={window.innerWidth >= 1024 ? (railShown ? 'Collapse sidebar to icons' : 'Expand sidebar') : railShown ? 'Close menu' : 'Open menu'}
-          className={`grid size-9 shrink-0 place-items-center rounded-[10px] text-[#e9e9e4] hover:bg-[#24252b] md:size-10 ${drawerOpen ? 'bg-[#24252b]' : ''} ${railHidden ? 'lg:text-[#8f8f88]' : 'lg:bg-[#24252b]'}`}
+          className={`grid size-9 shrink-0 place-items-center rounded-lg text-[#e9e9e4] hover:bg-[#24252b] md:size-10 ${drawerOpen ? 'bg-[#24252b]' : ''} ${railHidden ? 'lg:text-[#8f8f88]' : 'lg:bg-[#24252b]'}`}
         >
           <PanelLeft className="size-5" strokeWidth={1.9} />
         </button>

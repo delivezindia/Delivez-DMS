@@ -49,10 +49,10 @@ export default function NetworkOverview() {
         <Card title="Network now">
           <NetworkMap load={load} activeTrips={trips.filter((t) => t.st === 'Departed' && t.kind === 'Line-haul')} />
           <p className="mt-2 text-[13.5px] text-muted">Yellow lanes have trucks on the road. Circle size shows shipments sitting at each gateway's stations.</p>
-        </Card>
+        </Card>~
         <Card title="Shipment pipeline">
           <Bars rows={PIPELINE.map((s) => [ST[s][0], c[s] || 0, null, s === 'NDR' || s === 'RTO' ? '#D40511' : s === 'DEL' ? '#111' : undefined])} />
-          <h2 className="mb-2 mt-[18px] font-display text-[22px] font-bold">Needs attention</h2>
+          <h2 className="mb-2 mt-[18px] font-display text-[19px] font-bold">Needs attention</h2>
           <Row label="Undelivered, waiting on customer or ops action">
             <Link to="/exceptions-ndr/failed-deliveries" className="font-semibold text-info">{c.NDR || 0}</Link>
           </Row>

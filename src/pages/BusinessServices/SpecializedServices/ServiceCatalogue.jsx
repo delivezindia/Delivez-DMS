@@ -11,7 +11,7 @@ export default function ServiceCatalogue() {
           const c = SVX[k]
           const cfg = svCfg(k)
           return (
-            <Link key={k} to={svPath(k)} className={`flex flex-col gap-1 rounded-xl border p-4 hover:border-ink ${cfg.on ? 'border-line bg-panel' : 'border-dashed border-line bg-panel-2 opacity-70'}`}>
+            <Link key={k} to={svPath(k)} className={`flex flex-col gap-1 rounded-lg border p-4 hover:border-ink ${cfg.on ? 'border-line bg-panel' : 'border-dashed border-line bg-panel-2 opacity-70'}`}>
               <b className="text-[17px]"><span aria-hidden="true">{SVS[k][0]}</span> {c.n}</b>
               <small className="text-muted">{c.d}</small>
               <span className="text-[13.5px]">{jobsOf(k).filter((j) => j.st === 'Active').length} active · {svSteps(k).length} steps · SLA {cfg.sla} h{cfg.on ? '' : ' · disabled'}</span>

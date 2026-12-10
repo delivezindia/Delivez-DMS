@@ -24,7 +24,7 @@ export default function Popover({ label, onClose, children }) {
       ref={ref}
       role="dialog"
       aria-label={label}
-      className="fixed right-3 top-[62px] z-60 max-h-[calc(100vh-80px)] w-[min(400px,calc(100vw-24px))] overflow-auto rounded-2xl border border-line bg-white p-3.5 text-ink shadow-[0_18px_50px_rgba(0,0,0,.35)] lg:right-[1.6vw]"
+      className="fixed right-3 top-[62px] z-60 max-h-[calc(100vh-80px)] w-[min(400px,calc(100vw-24px))] overflow-auto rounded-[10px] border border-line bg-white p-3.5 text-ink shadow-[0_18px_50px_rgba(0,0,0,.35)] lg:right-[1.6vw]"
     >
       {children}
     </div>

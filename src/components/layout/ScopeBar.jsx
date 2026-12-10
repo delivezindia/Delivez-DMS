@@ -52,7 +52,7 @@ export function ScopeButton({ open, onToggle }) {
       aria-expanded={open}
       aria-controls="dms-scope"
       title="Filters: business, region, city, hub and date range"
-      className={`relative flex h-9 shrink-0 items-center gap-2 rounded-[10px] border px-2.5 text-[14px] font-semibold md:h-10 ${
+      className={`relative flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 text-[14px] font-semibold md:h-10 ${
         open ? 'border-brand bg-brand text-ink' : 'border-brand/60 text-brand hover:bg-brand/10'
       }`}
     >
@@ -96,7 +96,7 @@ export default function ScopeBar({ onClose }) {
               Reset
             </button>
           )}
-          <button onClick={onClose} aria-label="Close filters" className="grid size-9 place-items-center rounded-[10px] hover:bg-panel-2">
+          <button onClick={onClose} aria-label="Close filters" className="grid size-9 place-items-center rounded-lg hover:bg-panel-2">
             <X className="size-5" />
           </button>
         </span>

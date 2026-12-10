@@ -98,7 +98,7 @@ export default function LoadSimulator() {
           <div className="mt-4"><Checks rows={c.checks} /></div>
           <p className={`mt-3 font-semibold ${ok ? 'text-ok' : 'text-accent'}`}>{ok ? 'Load can be planned' : 'Fix the failed checks before this load is planned'}</p>
           {trip && c.seq && (
-            <div className="mt-3 rounded-xl border border-line p-3">
+            <div className="mt-3 rounded-lg border border-line p-3">
               <h3 className="mb-2 font-display text-lg font-bold">Loading order</h3>
               <Table cols={['Bag', 'Destination', 'Weight#', 'Position']}>
                 {c.seq.map(([m, pos]) => <tr key={m.id}><Td className="font-mono">{bagOf(m)}</Td><Td>{dest(m.to)}</Td><Td num>{m.wt} kg</Td><Td>{pos}</Td></tr>)}

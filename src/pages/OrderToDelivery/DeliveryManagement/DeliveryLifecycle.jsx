@@ -490,7 +490,7 @@ export default function DeliveryLifecycle({ readOnly }) {
           const oldest = L0.length ? Math.min(...L0.map((o) => L.lastEventAt(o))) : 0
           const on = i === stage
           return (
-            <button key={name} onClick={() => go(i)} className={`snap-start rounded-xl border-[1.5px] p-2.5 text-left ${on ? 'border-ink bg-brand text-ink' : 'border-line bg-panel hover:border-ink'}`}>
+            <button key={name} onClick={() => go(i)} className={`snap-start rounded-lg border-[1.5px] p-2.5 text-left ${on ? 'border-ink bg-brand text-ink' : 'border-line bg-panel hover:border-ink'}`}>
               <i className={`font-mono text-[11.5px] font-bold not-italic ${on ? 'text-[#333]' : 'text-muted'}`}>{String(i + 1).padStart(2, '0')}</i>
               <b className="my-1.5 block font-display text-[32px] font-extrabold leading-none">{L0.length}</b>
               <span className="block text-[13.5px] font-bold leading-tight">{name}</span>

@@ -25,7 +25,7 @@ export default function WorkflowSimulator() {
         <Card title="Workflow">
           <ol className="flex flex-col gap-2">
             {e.steps.map((s, i) => (
-              <li key={s} className={`flex items-center gap-3 rounded-xl border p-3 ${i === 0 ? 'border-ink bg-brand/10' : 'border-line'}`}>
+              <li key={s} className={`flex items-center gap-3 rounded-lg border p-3 ${i === 0 ? 'border-ink bg-brand/10' : 'border-line'}`}>
                 <b className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm text-brand">{i + 1}</b>{s}
               </li>
             ))}

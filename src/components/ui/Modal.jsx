@@ -10,7 +10,7 @@ export default function Modal({ title, onClose, footer, children }) {
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-3.5" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[92vh] w-[min(640px,100%)] flex-col overflow-hidden rounded-[14px] bg-white">
+      <div role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[92vh] w-[min(640px,100%)] flex-col overflow-hidden rounded-[10px] bg-white">
         <header className="flex items-center justify-between gap-2.5 border-b border-line px-[18px] py-3.5">
           <h3 className="font-display text-lg font-bold">{title}</h3>
           <button onClick={onClose} aria-label="Close" className="grid size-11 place-items-center">

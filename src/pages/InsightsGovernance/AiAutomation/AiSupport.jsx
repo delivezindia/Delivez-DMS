@@ -19,7 +19,7 @@ export default function AiSupport({ readOnly }) {
       <Kpis items={[{ v: CHAT.filter((m) => m.w === 'u').length, l: 'Questions' }, { v: CHAT.filter((m) => m.esc).length, l: 'Handed to an agent', tone: 'r' }, { v: AILOG.filter((l) => l.eng === 'support').length, l: 'Actions taken' }]} />
       <Card title="Assistant">
         <div className="mb-3 flex max-h-[420px] flex-col gap-2 overflow-y-auto">
-          {CHAT.slice(-14).map((m, i) => <div key={i} className={`max-w-[80%] rounded-xl px-3 py-2 text-[14.5px] ${m.w === 'u' ? 'self-end bg-brand/30' : 'self-start bg-panel'}`}>{m.m}{m.esc && <> <Badge tone="r">Agent</Badge></>}<br /><small className="text-muted">{fT(m.t)}</small></div>)}
+          {CHAT.slice(-14).map((m, i) => <div key={i} className={`max-w-[80%] rounded-lg px-3 py-2 text-[14.5px] ${m.w === 'u' ? 'self-end bg-brand/30' : 'self-start bg-panel'}`}>{m.m}{m.esc && <> <Badge tone="r">Agent</Badge></>}<br /><small className="text-muted">{fT(m.t)}</small></div>)}
         </div>
         {!readOnly && (
           <>

@@ -70,7 +70,7 @@ function RailIcons({ groups, activeId, activeSlug }) {
                 onFocus={(e) => show(m, e.currentTarget)}
                 onBlur={hide}
                 onClick={() => setFly(null)}
-                className={`relative grid size-11 place-items-center rounded-[10px] ${on ? 'bg-brand text-ink' : 'text-[#e6e6e0] hover:bg-[#232326]'} ${fly?.m.id === m.id && !on ? 'bg-[#232326]' : ''}`}
+                className={`relative grid size-11 place-items-center rounded-lg ${on ? 'bg-brand text-ink' : 'text-[#e6e6e0] hover:bg-[#232326]'} ${fly?.m.id === m.id && !on ? 'bg-[#232326]' : ''}`}
               >
                 <Icon className="size-5" strokeWidth={1.8} />
                 {total > 0 && <i className={`absolute right-1.5 top-1.5 size-2 rounded-full ${on ? 'bg-ink' : 'bg-brand'}`} />}
@@ -88,7 +88,7 @@ function RailIcons({ groups, activeId, activeSlug }) {
           onMouseEnter={() => clearTimeout(timer.current)}
           onMouseLeave={hide}
           style={{ top: fly.top }}
-          className="fixed left-[74px] z-[85] max-h-[calc(100vh-78px)] w-64 overflow-y-auto rounded-xl border border-[#2c2c2c] bg-rail p-2 text-[#eee] shadow-[8px_10px_30px_rgba(0,0,0,.45)]"
+          className="fixed left-[74px] z-[85] max-h-[calc(100vh-78px)] w-64 overflow-y-auto rounded-lg border border-[#2c2c2c] bg-rail p-2 text-[#eee] shadow-[8px_10px_30px_rgba(0,0,0,.45)]"
         >
           <div className={`px-2.5 pb-1.5 pt-1 text-[14.5px] font-semibold ${fly.m.id === activeId ? 'text-brand' : 'text-[#e6e6e0]'}`}>{fly.m.name}</div>
           {fly.m.subs.map((s) => {
@@ -168,7 +168,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
       >
         <div className="sticky -top-3 z-10 -mx-2 -mt-3 mb-1 flex items-center justify-between bg-rail px-4 py-2 lg:hidden">
           <span className="font-display text-[22px] font-extrabold italic tracking-wide text-brand">DELIVEZ</span>
-          <button onClick={onCloseMobile} aria-label="Close sidebar" className="grid size-10 place-items-center rounded-[10px] text-[#e9e9e4] hover:bg-[#232326]">
+          <button onClick={onCloseMobile} aria-label="Close sidebar" className="grid size-10 place-items-center rounded-lg text-[#e9e9e4] hover:bg-[#232326]">
             <X className="size-5" />
           </button>
         </div>
@@ -188,7 +188,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
                 const total = m.subs.reduce((a, s) => a + (MENU_COUNTS[s.path] || 0), 0)
                 const Icon = m.icon
                 return (
-                  <div key={m.id} data-active={active} className={`mb-0.5 rounded-[10px] ${active ? 'bg-[#1b1b1d]' : ''}`}>
+                  <div key={m.id} data-active={active} className={`mb-0.5 rounded-lg ${active ? 'bg-[#1b1b1d]' : ''}`}>
                     <button
                       onClick={() => toggle(m.id, isOpen)}
                       aria-expanded={isOpen}

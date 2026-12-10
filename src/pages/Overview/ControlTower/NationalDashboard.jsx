@@ -113,7 +113,7 @@ export default function NationalDashboard() {
             ['Riders out', drs.filter((d) => d.st === 'Open').length],
             ['Line-haul km', fmtN(T.reduce((a, t) => a + tripKm(t), 0))],
           ].map(([l, v]) => (
-            <div key={l} className="rounded-[10px] border border-line bg-white px-3 py-2.5">
+            <div key={l} className="rounded-lg border border-line bg-white px-3 py-2.5">
               <small className="block text-[13px] text-muted">{l}</small>
               <b className="font-display text-2xl font-extrabold leading-tight">{v}</b>
             </div>

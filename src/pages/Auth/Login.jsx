@@ -140,7 +140,7 @@ export default function Login() {
           </form>
 
           {/* Demo accounts */}
-          <div className="mt-8 rounded-xl border border-gray-200 bg-white p-4">
+          <div className="mt-8 rounded-lg border border-gray-200 bg-white p-4">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">Demo accounts</p>
               <p className="text-xs text-gray-400">

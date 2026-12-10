@@ -14,7 +14,7 @@ const resetSess = (id) => {
   bump()
 }
 
-const panel = 'rounded-2xl bg-[#16171a] p-4 text-[#f1f1ee]'
+const panel = 'rounded-[10px] bg-[#16171a] p-4 text-[#f1f1ee]'
 const scin = 'mb-2 w-full rounded-full border-2 border-[#4a4b52] bg-[#0f1012] px-[18px] py-3.5 text-xl text-white outline-none focus:border-brand'
 const dark = 'min-h-10 rounded-lg border border-[#3a3b40] bg-[#222327] px-2.5 text-white'
 
@@ -129,7 +129,7 @@ export default function Scanning({ readOnly }) {
               <Button variant="yellow" className="w-full !rounded-full" onClick={doScan}>Scan package</Button>
             </>
           )}
-          {S.err && <p className="mt-2 rounded-[10px] bg-[#4a1518] px-3 py-2.5 font-bold text-[#ffd5d5]">{S.err}</p>}
+          {S.err && <p className="mt-2 rounded-lg bg-[#4a1518] px-3 py-2.5 font-bold text-[#ffd5d5]">{S.err}</p>}
           {!S.err && S.last && <p className="mt-2 font-bold text-[#43d18f]">✓ {S.last}</p>}
           <h4 className="mb-1 mt-4 font-bold">Ready to scan</h4>
           <div className="grid max-h-[360px] gap-0.5 overflow-auto">
@@ -172,7 +172,7 @@ export default function Scanning({ readOnly }) {
             <Button variant="yellow" className="w-full !rounded-full" onClick={doScan}>Scan</Button>
           </>
         )}
-        {S.err && <p className="mt-2 rounded-[10px] bg-[#4a1518] px-3 py-2.5 font-bold text-[#ffd5d5]">{S.err}</p>}
+        {S.err && <p className="mt-2 rounded-lg bg-[#4a1518] px-3 py-2.5 font-bold text-[#ffd5d5]">{S.err}</p>}
         {!S.err && S.last && <p className="mt-2 font-bold text-[#43d18f]">✓ {S.last}</p>}
         <div className="mt-3 grid gap-0.5">
           {bags.map((b) => {

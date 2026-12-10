@@ -110,7 +110,7 @@ export function FailModal({ p, onClose }) {
       <Field label="Next availability">
         <select className={inputCls} value={f.nx} onChange={(e) => setF({ ...f, nx: e.target.value })}>{PKNX.map((x) => <option key={x}>{x}</option>)}</select>
       </Field>
-      <fieldset className="rounded-[10px] border-[1.5px] border-line px-3 py-2">
+      <fieldset className="rounded-lg border-[1.5px] border-line px-3 py-2">
         <legend className="px-1.5 font-bold">Evidence</legend>
         {EVIDENCE.map((x) => (
           <label key={x} className="flex cursor-pointer items-center gap-2.5 py-1">

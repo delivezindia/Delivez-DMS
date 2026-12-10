@@ -111,7 +111,7 @@ export default function DispatchWorkspace({ readOnly }) {
               const [st, tone] = crewSt(r, k)
               const sk = Object.entries(RSK(r)).filter(([, v]) => v).map(([x]) => SKN[x])
               return (
-                <button key={r} onClick={() => set({ r })} className={`rounded-xl border p-2.5 text-left ${chosen === r ? 'border-ink bg-brand/10' : 'border-line bg-white hover:border-ink'}`}>
+                <button key={r} onClick={() => set({ r })} className={`rounded-lg border p-2.5 text-left ${chosen === r ? 'border-ink bg-brand/10' : 'border-line bg-white hover:border-ink'}`}>
                   <div className="flex items-center justify-between gap-2"><b>{r}</b><Badge tone={tone}>{st}</Badge></div>
                   <small className="block text-muted">{shiftOfR(r, k)} · {crewLoc(r, k)}</small>
                   <small className="block">{plural(rLoad(r, k), 'active job')} · {sk.join(', ') || 'No extra skills'}</small>
@@ -145,7 +145,7 @@ export default function DispatchWorkspace({ readOnly }) {
                 {C.map((c) => {
                   const own = FLEET.find((x) => x.who === c.r)
                   return (
-                    <div key={c.r} className={`rounded-xl border p-2.5 text-[13.5px] ${c === best ? 'border-ok bg-[#e1f4ea]' : 'border-line'}`}>
+                    <div key={c.r} className={`rounded-lg border p-2.5 text-[13.5px] ${c === best ? 'border-ok bg-[#e1f4ea]' : 'border-line'}`}>
                       <div className="flex items-center justify-between gap-2"><b className="text-[15px]">{c.r} {c === best && <Badge tone="g">Recommended</Badge>}</b><b className="font-display text-2xl">{c.hard.length ? '—' : c.score}</b></div>
                       <div>{c.v || 'No vehicle'}{c.fv && own?.id !== c.v ? ` · station ${c.fv.t}` : ''}</div>
                       <div className="text-muted">ETA {fT(c.eta)} · +{c.km.toFixed(1)} km · est. cost {inr(c.cost)}{c.late ? ` · ${c.late} late` : ''}</div>

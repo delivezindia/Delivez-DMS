@@ -57,7 +57,7 @@ export function Chain({ cells, note }) {
         {CHAIN.map(([l, d, to], i) => {
           const c = cells[i] || {}
           return (
-            <Link key={l} to={to} className={`flex flex-col gap-0.5 rounded-xl border p-3 hover:border-ink ${tone[c.cls] ?? 'border-line bg-panel-2'}`}>
+            <Link key={l} to={to} className={`flex flex-col gap-0.5 rounded-lg border p-3 hover:border-ink ${tone[c.cls] ?? 'border-line bg-panel-2'}`}>
               <span className="font-mono text-xs text-muted">{String(i + 1).padStart(2, '0')}</span>
               <b className="text-[15px]">{l}</b>
               <small className="text-[12.5px] text-muted">{c.sub || d}</small>

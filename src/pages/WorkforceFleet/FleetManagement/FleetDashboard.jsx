@@ -22,7 +22,7 @@ export default function FleetDashboard({ readOnly }) {
       ]} />
       <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
         {[['', 'All', 'Every vehicle'], ...VCLS].map(([k, l, d]) => (
-          <button key={k || 'all'} onClick={() => { FLEET_UI.cls = k; bump() }} className={`rounded-xl border p-2.5 text-left ${FLEET_UI.cls === k ? 'border-ink bg-brand/15' : 'border-line bg-panel hover:border-ink'}`}>
+          <button key={k || 'all'} onClick={() => { FLEET_UI.cls = k; bump() }} className={`rounded-lg border p-2.5 text-left ${FLEET_UI.cls === k ? 'border-ink bg-brand/15' : 'border-line bg-panel hover:border-ink'}`}>
             <b className="font-display text-2xl">{k ? ALL.filter((f) => clsOf(f) === k).length : ALL.length}</b><br /><b className="text-[13.5px]">{l}</b><br /><small className="text-muted">{d}</small>
           </button>
         ))}

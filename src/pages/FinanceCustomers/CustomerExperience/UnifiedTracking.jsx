@@ -19,7 +19,7 @@ export default function UnifiedTracking() {
     <>
       <PageHead title="Unified tracking" sub="One tracking search for every Delivez business: shipments, specialised jobs, pickups, returns and stock transfers." />
       <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
-        {BUS6.map(([k, n]) => <div key={k} className="rounded-xl border border-line bg-panel p-2.5"><b className="font-display text-2xl">{count(k)}</b><br /><small className="text-muted">{n}</small></div>)}
+        {BUS6.map(([k, n]) => <div key={k} className="rounded-lg border border-line bg-panel p-2.5"><b className="font-display text-2xl">{count(k)}</b><br /><small className="text-muted">{n}</small></div>)}
       </div>
       <Card title="Track anything">
         <label className="flex max-w-md flex-col gap-1 text-[13px] text-muted">AWB, order, job, pickup, return or transfer number<input className={`${inputCls} font-mono`} defaultValue={CX_UI.q} key={CX_UI.q} onKeyDown={(e) => { if (e.key === 'Enter') { CX_UI.q = e.target.value; bump() } }} /></label>

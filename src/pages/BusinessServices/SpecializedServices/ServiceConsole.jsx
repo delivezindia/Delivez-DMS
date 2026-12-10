@@ -37,12 +37,12 @@ export default function ServiceConsole({ readOnly }) {
         </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {LISTS.map(([i, l, ic]) => (
-            <section key={l} className="rounded-xl border border-line p-3">
+            <section key={l} className="rounded-lg border border-line p-3">
               <h3 className="mb-1.5 font-semibold">{l}</h3>
               <ul className="text-[14px]">{s[i].map((x) => <li key={x}><span className="mr-1.5 text-muted" aria-hidden="true">{ic}</span>{x}</li>)}</ul>
             </section>
           ))}
-          <section className="rounded-xl border border-ink bg-brand/10 p-3">
+          <section className="rounded-lg border border-ink bg-brand/10 p-3">
             <h3 className="mb-1.5 font-semibold">Service-specific actions{act.length ? ` · on ${act.at(-1).id}` : ''}</h3>
             <div className="flex flex-col items-start gap-1.5">{s[6].map((a) => <Button key={a} small disabled={readOnly} onClick={() => run(a)}>› {a}</Button>)}</div>
           </section>

@@ -18,7 +18,7 @@ export default function AutomationCentre({ readOnly }) {
           const L = R[k]
           const off = L && modeOf(k) === 'off'
           return (
-            <Link key={k} to={engPath(k)} className={`flex flex-col gap-1 rounded-xl border-[1.5px] border-line bg-panel p-3 hover:border-ink ${off ? 'opacity-55' : ''}`}>
+            <Link key={k} to={engPath(k)} className={`flex flex-col gap-1 rounded-lg border-[1.5px] border-line bg-panel p-3 hover:border-ink ${off ? 'opacity-55' : ''}`}>
               <b>{n}</b><small className="text-muted">{d}</small>
               <span className="text-[13.5px]">{L ? `${L.length} recommendation${L.length === 1 ? '' : 's'}${L.some((r) => r.risk === 'High') ? ` · ${L.filter((r) => r.risk === 'High').length} high risk` : ''} · ${MODES.find((y) => y[0] === modeOf(k))[1]}` : 'Interactive'}</span>
               <em className="text-[13px] text-muted">{m}</em>

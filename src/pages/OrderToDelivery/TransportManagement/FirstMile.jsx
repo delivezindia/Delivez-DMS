@@ -28,7 +28,7 @@ export default function FirstMile({ readOnly }) {
             {wins.map((w) => {
               const L = today.filter((p) => (p.win || p.slot) === w)
               return (
-                <div key={w} className="rounded-xl border border-line bg-panel-2 p-3">
+                <div key={w} className="rounded-lg border border-line bg-panel-2 p-3">
                   <b className="font-mono">{w}</b>
                   <p className="text-[14px]">{plural(L.length, 'pickup')} · {L.reduce((a, p) => a + p.pk, 0)} packages</p>
                   <small className="text-muted">{L.filter((p) => p.st === 'Picked').length} done, {L.filter((p) => p.st === 'Assigned').length} on the way, {L.filter((p) => p.st === 'Requested').length} unassigned</small>

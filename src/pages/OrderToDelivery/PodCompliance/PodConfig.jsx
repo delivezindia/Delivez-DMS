@@ -34,7 +34,7 @@ export default function PodConfig({ readOnly }) {
           <h3 className="mb-2 border-l-4 pl-2 font-display text-lg font-bold" style={{ borderColor: col }}>{g}</h3>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-2">
             {items.map(([k, l, d]) => (
-              <label key={k} className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 ${c[k] ? 'border-ink bg-brand/10' : 'border-line bg-panel'}`}>
+              <label key={k} className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3 ${c[k] ? 'border-ink bg-brand/10' : 'border-line bg-panel'}`}>
                 <span><b className="block">{l}</b><small className="text-muted">{d}</small></span>
                 <input type="checkbox" role="switch" className="size-5 accent-[#111]" checked={!!c[k]} onChange={(e) => flip(k, e.target.checked)} />
               </label>

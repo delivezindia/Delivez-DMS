@@ -41,7 +41,7 @@ export default function ColdChainMonitor({ readOnly }) {
         </>}
       />
       <Grid>
-        <section className="rounded-xl bg-[#111316] p-5 text-white">
+        <section className="rounded-lg bg-[#111316] p-5 text-white">
           <h2 className="font-display text-xl font-bold">Cold Chain Monitor ❄️</h2>
           <p className="text-[13px] text-[#b9b9b2]">{j.id} · {c.prod} · sensor {c.sensor} · {c.sim.length && last === c.sim.at(-1) ? 'simulated reading' : 'logger reading'}</p>
           <b className={`my-2 block font-display text-6xl font-extrabold ${bad ? 'text-[#ff6b6b]' : 'text-[#8ccdf0]'}`}>{v.toFixed(1)}°C</b>

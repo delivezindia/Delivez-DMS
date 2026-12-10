@@ -113,7 +113,7 @@ export default function HubDashboard() {
       <Grid>
         <Card title="Pending workload by age">
           <Bars rows={[['Under 2 h', ages[0]], ['2–6 h', ages[1]], ['6–12 h', ages[2]], ['Over 12 h', ages[3], null, '#D40511']]} labelW={100} />
-          <h2 className="mb-2 mt-4 font-display text-[22px] font-bold">Waiting to sort</h2>
+          <h2 className="mb-2 mt-4 font-display text-[19px] font-bold">Waiting to sort</h2>
           {sort.length ? (
             sort.slice(0, 8).map((o) => (
               <div key={o.id} className="flex justify-between gap-2.5 border-b border-line py-2 text-[14.5px]">

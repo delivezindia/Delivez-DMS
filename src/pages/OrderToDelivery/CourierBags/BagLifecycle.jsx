@@ -6,7 +6,7 @@ import { useBags } from './components/parts.jsx'
 
 const BOX = { y: 'border-[#c9a227] bg-brand', g: 'border-[#2a9d4b] bg-[#e3f4e8]', r: 'border-[#d64545] bg-[#fbe7e7]', '': 'border-[#c9a227] bg-[#fbf6dd]' }
 const Box = ({ n, t, s, to, c = '' }) => (
-  <Link to={`/courier-bags/${to}`} className={`block w-full max-w-[380px] rounded-xl border-2 px-4 py-2.5 text-center text-ink ${BOX[c]}`}>
+  <Link to={`/courier-bags/${to}`} className={`block w-full max-w-[380px] rounded-lg border-2 px-4 py-2.5 text-center text-ink ${BOX[c]}`}>
     <b className="block font-display text-[26px] font-extrabold leading-none">{n}</b><span className="block font-bold">{t}</span><small className="text-[#444]">{s}</small>
   </Link>
 )

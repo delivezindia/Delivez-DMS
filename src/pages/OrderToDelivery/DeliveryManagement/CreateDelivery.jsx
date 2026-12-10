@@ -369,7 +369,7 @@ export default function CreateDelivery({ readOnly }) {
             const passed = i < w.step
             const bad = passed && errs[i].length > 0
             return (
-              <button key={s} onClick={() => setW((x) => ({ ...x, step: i }))} className={`flex shrink-0 items-center gap-2.5 rounded-[10px] border-[1.5px] px-2.5 py-2 text-left ${on ? 'border-ink bg-brand' : 'border-transparent hover:bg-panel-2'}`}>
+              <button key={s} onClick={() => setW((x) => ({ ...x, step: i }))} className={`flex shrink-0 items-center gap-2.5 rounded-lg border-[1.5px] px-2.5 py-2 text-left ${on ? 'border-ink bg-brand' : 'border-transparent hover:bg-panel-2'}`}>
                 <i className={`grid size-[26px] shrink-0 place-items-center rounded-full text-[13px] font-bold not-italic ${on ? 'bg-ink text-brand' : passed && !bad ? 'bg-ink text-white' : 'bg-panel-2'}`}>
                   {passed && !bad ? '✓' : i + 1}
                 </i>

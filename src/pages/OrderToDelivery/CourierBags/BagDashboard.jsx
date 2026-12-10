@@ -24,13 +24,13 @@ export default function BagDashboard() {
       ]} />
       <Grid>
         {m ? (
-          <div className="rounded-2xl bg-[#111214] p-4 text-[#f1f1ee]">
+          <div className="rounded-[10px] bg-[#111214] p-4 text-[#f1f1ee]">
             <small className="block text-[#b9b9b2]">BAG MANAGEMENT / ACTIVE BAG</small>
             <h2 className="mb-3 mt-0.5 font-display text-2xl font-bold text-white">{bagOf(m)}</h2>
             <div className="mb-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
               {[['Origin hub', FCS[m.fc].name], ['Destination hub', dest(m.to)], ['Bag status', bagS2(m), true], ['Seal number', m.seal || 'Not sealed']].map(([l, v, y]) => <div key={l}><small className="block text-[#b9b9b2]">{l}</small><b className={y ? 'text-brand' : 'text-white'}>{v}</b></div>)}
             </div>
-            <div className="rounded-xl bg-[#222327] p-2.5 text-center">
+            <div className="rounded-lg bg-[#222327] p-2.5 text-center">
               <BagSvg id={bagOf(m)} sealed={!!m.seal} />
               <small className="text-[#b9b9b2]">{btOf(m)} bag · reusable asset {assetOf(m)}{m.trip ? ` · trip ${m.trip}` : ''}</small>
             </div>

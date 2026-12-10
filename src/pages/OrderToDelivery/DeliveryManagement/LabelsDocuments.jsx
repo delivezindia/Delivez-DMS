@@ -76,7 +76,7 @@ const Head = ({ title, code, sub }) => (
   <div className={`mb-2.5 flex items-start justify-between gap-3.5 border-b-[2.5px] border-black pb-2.5`}>
     <div>
       <b className="font-display text-[22px] font-extrabold italic">DELIVEZ</b>
-      <h3 className="font-display text-[22px] font-bold">{title}</h3>
+      <h3 className="font-display text-[19px] font-bold">{title}</h3>
       <div>{sub}</div>
     </div>
     <div className="w-60">
@@ -207,7 +207,7 @@ export default function LabelsDocuments() {
         <Button variant="primary" disabled={!rec} onClick={() => window.print()}>Print</Button>
       </div>
       <p className="-mt-1 mb-3 text-[13.5px] text-muted">Print opens your browser dialog. Labels are sized 4 × 6 inches.</p>
-      <div className="overflow-x-auto rounded-xl bg-panel-2 p-[18px]">
+      <div className="overflow-x-auto rounded-lg bg-panel-2 p-[18px]">
         <div id="print-area" className="flex flex-wrap justify-center gap-[18px]">{preview}</div>
       </div>
     </>

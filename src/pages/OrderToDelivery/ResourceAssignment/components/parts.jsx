@@ -39,7 +39,7 @@ export function Pipeline({ T, cur }) {
         {steps.map(([n, l, v, to], i) => (
           <span key={n} className="contents">
             {i > 0 && <i className="self-center text-xl not-italic text-muted">→</i>}
-            <Link to={`/resource-assignment/${to}`} className={`flex min-w-[160px] flex-1 flex-col gap-0.5 rounded-xl border p-3 ${to === cur ? 'border-brand bg-brand/10' : 'border-line bg-panel-2'}`}>
+            <Link to={`/resource-assignment/${to}`} className={`flex min-w-[160px] flex-1 flex-col gap-0.5 rounded-lg border p-3 ${to === cur ? 'border-brand bg-brand/10' : 'border-line bg-panel-2'}`}>
               <small className="text-muted">{n}</small><b className="text-[15px]">{l}</b><span className="text-[13px]">{v}</span>
             </Link>
           </span>

@@ -62,7 +62,7 @@ function RowMenu({ o, onRun }) {
         <MoreHorizontal className="size-4" />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-20 flex min-w-[210px] flex-col rounded-[10px] border-[1.5px] border-line bg-white p-1.5 shadow-[0_10px_30px_rgba(0,0,0,.18)]">
+        <div className="absolute right-0 top-full z-20 flex min-w-[210px] flex-col rounded-lg border-[1.5px] border-line bg-white p-1.5 shadow-[0_10px_30px_rgba(0,0,0,.18)]">
           {actionsFor(o).map(([k, l]) => (
             <button key={k} onClick={() => { setOpen(false); onRun(k, o) }} className="rounded-md px-2.5 py-2 text-left hover:bg-panel-2">
               {l}
@@ -206,7 +206,7 @@ function DeliveryList({ readOnly }) {
       </Card>
 
       {sel.size > 0 && (
-        <div className="sticky top-16 z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-[10px] bg-ink px-3 py-2 text-white">
+        <div className="sticky top-16 z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-ink px-3 py-2 text-white">
           <b>{sel.size} selected</b>
           {!readOnly && (
             <>
@@ -222,7 +222,7 @@ function DeliveryList({ readOnly }) {
       )}
 
       {shown.length ? (
-        <div className="overflow-auto rounded-xl border border-line pb-44 -mb-40">
+        <div className="overflow-auto rounded-lg border border-line pb-44 -mb-40">
           <table className="w-full border-collapse whitespace-nowrap text-[13.5px]">
             <thead>
               <tr>
