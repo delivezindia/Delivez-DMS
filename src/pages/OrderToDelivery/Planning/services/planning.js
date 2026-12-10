@@ -8,7 +8,7 @@ import { UI_STATE, bump } from '@/data/store.js'
 const log = (o, loc, note) => (o.ev ??= []).push({ t: Date.now(), s: o.st, loc, note })
 
 export const SLOTS = ['10:00–13:00', '13:00–16:00', '16:00–19:00', '19:00–21:00']
-export const PLCG = ['General', 'Fragile', 'High value', 'Food', 'Cold chain', 'Pharma', 'Dangerous goods']
+export const PLCG = ['General', 'Fragile', 'High value', 'Cold chain', 'Pharma', 'Dangerous goods']
 export const PLST = ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS']
 export const MAX_DROPS = 18
 export const DG_MAX = 6
@@ -19,8 +19,6 @@ export const VEH = {
   '3W': { n: 'Three-wheeler', cap: 150, v: 15, ck: 9, co: 0.06 },
   Van: { n: 'Mini van', cap: 600, v: 14, ck: 16, co: 0.21 },
 }
-// Cargo that may only travel on the (insulated, DG-certified) mini van.
-export const VEH_NEED = { 'Dangerous goods': 'Van', 'Cold chain': 'Van', Pharma: 'Van' }
 export const OBJ = [['distance', 'Shortest distance'], ['time', 'Fastest completion'], ['cost', 'Lowest cost'], ['windows', 'Meet delivery slots first'], ['balanced', 'Balance work across riders']]
 
 const DAY = 864e5
@@ -50,7 +48,7 @@ const nextOn = (m, d) => {
   if (new Date(y, m - 1, d).getTime() < t) y++
   return ymd(new Date(y, m - 1, d).getTime())
 }
-export const HOLIDAYS = [[nextOn(12, 25), 'Christmas'], [nextOn(1, 1), "New Year's Day"], [nextOn(1, 26), 'Republic Day']].sort((a, b) => a[0].localeCompare(b[0]))
+export const HOLIDAYS = [[nextOn(12, 25), 'Christmas'], [nextOn(1, 1), "New Year's Day"]].sort((a, b) => a[0].localeCompare(b[0]))
 export const holidayOf = (d) => HOLIDAYS.find((h) => h[0] === ymd(d))?.[1]
 export const B2B_OPT = ['Appointment', 'Dock delivery']
 // Why nothing can be delivered on day d for service `opt` ('' when it is a working day).
@@ -61,9 +59,11 @@ export const PLAN_UI = { stn: '', date: day0(), route: '', result: null, obj: 'd
 export const POOLS = []
 export const ROUTES = []
 export const PLOG = []
-export const CFG = { maxStops: MAX_DROPS, sectors: 6, sameSlot: 1, sepTemp: 1, hvMax: 2 }
-// Hooks set by Network planning (loaded lazily): reason an order must wait (multi-origin hold).
-export const PLAN_HOOKS = { held: () => '' }
+export const CFG = { maxStops: MAX_DROPS, sectors: 6, sameSlot: 1, sepTemp: 1, sepDG: 1, hvMax: 2 }
+// Allowed range of each numeric pooling setting.
+export const CFG_LIM = { maxStops: [4, 30], sectors: [1, 12], hvMax: [1, 6] }
+// Hook set by Network planning: the station's daily delivery capacity (Capacity planning's figure).
+export const PLAN_HOOKS = { cap: null }
 let poolSeq = 100
 let routeSeq = 200
 let drsSeq = 700
@@ -76,8 +76,9 @@ export const relieversOf = (k, d) => CAPX.reps[kd(k, d)] ?? []
 export const shiftedOut = (k, d) => CAPX.out[kd(k, d)] ?? []
 export const ridersOn = (k, d = day0()) => Math.max(0, (RIDERS[k] || []).length - shiftedOut(k, d).length + relieversOf(k, d).length)
 export const reservedOn = (k, d) => CAPX.res.filter((r) => r.k === k && r.d === ymd(d)).reduce((a, r) => a + r.n, 0)
-// Station capacity for a day: riders × maximum drops per run; nothing on holidays.
-export const plCap = (k, d = day0()) => (holidayOf(d) ? 0 : ridersOn(k, d) * MAX_DROPS)
+// Station capacity for a day: riders × maximum drops per run, limited by vehicles, routes and hub
+// space (the same figure as Network planning › Capacity planning).
+export const plCap = (k, d = day0()) => (PLAN_HOOKS.cap ? PLAN_HOOKS.cap(k, d) : ridersOn(k, d) * MAX_DROPS)
 
 /* ---------- geometry (fake positions around the station at 0,0, in km) ---------- */
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
@@ -119,73 +120,53 @@ const angDiff = (a, b) => {
 
 /* ---------- shipments ---------- */
 export const fo = (id) => NETWORK.orders.find((o) => o.id === id)
-export const cgOf = (o) => {
-  if (o.cg && o.cg !== 'General') return o.cg
-  if (o.val > HV_VALUE) return 'High value'
-  if (o.cg) return o.cg
-  return h01(o.id + 'cg') < 0.06 ? 'Fragile' : h01(o.id + 'cg') > 0.975 ? 'Cold chain' : 'General'
-}
+export const cgOf = (o) => o.cg || (o.val > HV_VALUE ? 'High value' : h01(o.id + 'cg') < 0.06 ? 'Fragile' : h01(o.id + 'cg') > 0.975 ? 'Cold chain' : 'General')
 export const cgCls = (c) => (c === 'Cold chain' || c === 'Pharma' ? 'TEMP' : c === 'Dangerous goods' ? 'DG' : 'GEN')
 export const plDay = (o) => (o.plan ? o.plan.d : o.st === 'DS' || o.st === 'INB' ? day0() : o.st === 'LH' ? day0(1) : o.st === 'NEW' ? day0(3) : day0(2))
 export const plEst = (o) => !o.plan && o.st !== 'DS'
 export const plSlot = (o) => o.plan?.slot || o.slot || 'Any time'
 export const promisedDay = (o) => dayOf(o.sla)
 export const inPlanning = (o) => PLST.includes(o.st) && !o.drs
-export const readiness = (o) =>
-  o.st === 'DS' ? ['At station', 'g'] : ['INB', 'LH', 'MAN'].includes(o.st) ? ['In transit', 'b'] : o.st === 'RTD' ? ['Packed · AWB ready', 'y'] : o.vld ? ['Validated · not packed', 'n'] : ['Awaiting validation', 'r']
 export const slotWin = (s) => {
   const m = String(s || '').match(/(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2})/)
   return m ? [+m[1] + m[2] / 60, +m[3] + m[4] / 60] : null
 }
 const pad = (n) => String(n).padStart(2, '0')
-// Hours → 'HH:MM' (wraps at midnight; use hmDay to show the day roll-over).
+// Hours → 'HH:MM'.
 export const hm2 = (h) => {
   const m = Math.round(h * 60)
   return `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`
 }
-export const hmDay = (h) => `${hm2(h)}${Math.round(h * 60) >= 1440 ? ' (+1 day)' : ''}`
 export const vehFor = (wt) => (wt <= 20 ? '2W' : wt <= 150 ? '3W' : wt <= 600 ? 'Van' : '')
-const VRANK = ['2W', '3W', 'Van']
 export const poolOf = (o) => POOLS.find((p) => p.ids.includes(o.id) && p.st !== 'Rejected')
-export const lockedInPool = (o) => ['Approved', 'Routed'].includes(poolOf(o)?.st)
 
 /* ---------- planner ---------- */
-// plannedCount(k, d): shipments (and reserved capacity) already on day d at station k.
-// First working day with room, from the earliest sensible day (never later than the promise
-// unless every day up to it is full or closed). Returns null when nothing fits in 14 days.
-export function suggestDay(o, plannedCount) {
-  const est = plDay(o)
-  const start = Math.max(day0(), Math.min(est, promisedDay(o)))
-  for (let i = 0; i < 14; i++) {
+// Shipments at station k whose (planned or estimated) day is d.
+export const dayCount = (k, d) => NETWORK.orders.filter((x) => x.stn === k && inPlanning(x) && plDay(x) === d).length
+// First non-holiday day within a week, from the estimated day, with room at the station.
+export function suggestDay(o) {
+  const start = Math.max(plDay(o), day0())
+  for (let i = 0; i < 7; i++) {
     const d = start + i * DAY
-    const n = plannedCount(o.stn, d) - (est === d ? 1 : 0)
-    if (!offDay(d, o.opt) && n < plCap(o.stn, d)) return d
+    if (dayCount(o.stn, d) < plCap(o.stn, d) && !holidayOf(d)) return d
   }
-  return null
+  return start
 }
 export const planShipment = (o, d, slot, by) => {
   o.plan = { d, slot, by, t: Date.now() }
   bump()
 }
 export const unplan = (o) => {
-  if (lockedInPool(o)) return false
   delete o.plan
   bump()
-  return true
 }
 
 /* ---------- pooling ---------- */
-const stopLimit = (cl) => (cl === 'DG' ? DG_MAX : Math.min(CFG.maxStops, MAX_DROPS))
-const needVeh = (os) => os.reduce((v, o) => {
-  const n = VEH_NEED[cgOf(o)]
-  return n && VRANK.indexOf(n) > VRANK.indexOf(v) ? n : v
-}, '2W')
+const stopLimit = (cl) => (cl === 'DG' ? DG_MAX : CFG.maxStops)
 export function poolStats(ids) {
   const os = ids.map(fo).filter(Boolean)
   const wt = +os.reduce((a, o) => a + o.wt, 0).toFixed(1)
-  const byWt = vehFor(wt) || 'Van'
-  const nv = needVeh(os)
-  const veh = VRANK.indexOf(nv) > VRANK.indexOf(byWt) ? nv : byWt
+  const veh = vehFor(wt) || 'Van'
   return {
     wt, veh,
     solo: +os.reduce((a, o) => a + dkm([0, 0], oxy(o)) * 2, 0).toFixed(1),
@@ -211,8 +192,7 @@ export function runPool(k, d, L) {
   cand.forEach((o) => {
     const cg = cgOf(o)
     if (o.wt > 600) return excluded.push([o.id, 'Over 600 kg: plan it through Transport as a dedicated vehicle'])
-    // Dangerous goods always travel alone (never with food, pharma or any other cargo).
-    const cl = cg === 'Dangerous goods' ? 'DG' : CFG.sepTemp && cgCls(cg) === 'TEMP' ? 'TEMP' : 'GEN'
+    const cl = CFG.sepDG && cg === 'Dangerous goods' ? 'DG' : CFG.sepTemp && cgCls(cg) === 'TEMP' ? 'TEMP' : 'GEN'
     const sl = CFG.sameSlot && slotWin(plSlot(o)) ? plSlot(o) : 'flex'
     const sec = Math.min(CFG.sectors - 1, Math.floor((ang(o) / TAU) * CFG.sectors))
     ;(groups[[cl, sl, sec].join('|')] ??= []).push(o)
@@ -315,23 +295,13 @@ export function rMet(r, seq = r.seq) {
   }
 }
 
-// Riders already committed at station k on day d (other routes; open run sheets today).
-export function riderLoad(k, d, except) {
-  const routes = ROUTES.filter((x) => x.stn === k && x.d === d && x.id !== except?.id)
-  const drs = d === day0() ? NETWORK.drs.filter((x) => x.stn === k && x.st === 'Open' && x.id !== except?.drs) : []
-  return { routes, drs }
-}
-
 export function buildRoute(pool, by) {
-  const { routes, drs } = riderLoad(pool.stn, pool.d)
-  const all = RIDERS[pool.stn] || []
-  const used = new Set(routes.map((x) => x.rider))
-  const onRun = new Set(drs.map((x) => x.rider))
-  const rider = all.find((x) => !used.has(x) && !onRun.has(x)) ?? all.find((x) => !used.has(x)) ?? all[routes.length % Math.max(1, all.length)] ?? ''
+  const all = RIDERS[pool.stn] || ['—']
+  const n = ROUTES.filter((x) => x.stn === pool.stn && x.d === pool.d).length
   const w = slotWin(pool.sl)
   const r = {
-    id: `RT-${++routeSeq}`, pool: pool.id, stn: pool.stn, d: pool.d, veh: pool.veh, rider,
-    start: w ? hm2(w[0] - 0.5) : '09:30', seq: nnSeq(pool.ids.map(fo).filter(Boolean)).map((o) => o.id), st: 'Draft', hist: [`Built from ${pool.id} by ${by}`], t: Date.now(),
+    id: `RT-${++routeSeq}`, pool: pool.id, stn: pool.stn, d: pool.d, veh: pool.veh, rider: all[n % Math.max(1, all.length)],
+    start: pool.sl !== 'flex' && w ? hm2(w[0] - 0.5) : '09:30', seq: nnSeq(pool.ids.map(fo).filter(Boolean)).map((o) => o.id), st: 'Draft', hist: [`Built from ${pool.id} by ${by}`], t: Date.now(),
   }
   ROUTES.push(r)
   pool.st = 'Routed'
@@ -339,51 +309,18 @@ export function buildRoute(pool, by) {
   return r
 }
 
-// Stops that can no longer be delivered on this route (cancelled, merged, dispatched elsewhere).
-export const routeIssues = (r) => r.seq.filter((id) => {
-  const o = fo(id)
-  return !o || (r.st === 'Published' ? false : !inPlanning(o))
-})
 export const routeReady = (r) => r.d === day0() && r.seq.length > 0 && r.seq.every((id) => fo(id)?.st === 'DS')
 
-// Everything that stops a route being scheduled or published: [blocking[], warnings[]].
-export function routeChecks(r) {
-  const m = rMet(r)
-  const V = VEH[r.veh] || VEH['2W']
-  const os = r.seq.map(fo).filter(Boolean)
-  const block = []
-  const warn = []
-  if (!r.seq.length) block.push('The route has no stops')
-  if (m.wt > V.cap) block.push(`Load is ${m.wt} kg: over ${V.n} capacity (${V.cap} kg)`)
-  const bad = routeIssues(r)
-  if (bad.length) block.push(`${bad.join(', ')} ${bad.length === 1 ? 'is' : 'are'} cancelled, merged or already dispatched: remove ${bad.length === 1 ? 'it' : 'them'}`)
-  const lim = os.some((o) => cgOf(o) === 'Dangerous goods') ? DG_MAX : MAX_DROPS
-  if (os.length > lim) block.push(`${os.length} stops: more than the ${lim} a rider can carry`)
-  const hv = os.filter((o) => cgOf(o) === 'High value').length
-  if (hv > CFG.hvMax) block.push(`${hv} high-value shipments: the limit is ${CFG.hvMax} per load`)
-  if (os.some((o) => cgOf(o) === 'Dangerous goods') && os.some((o) => cgOf(o) !== 'Dangerous goods')) block.push('Dangerous goods cannot share a route with other cargo')
-  const need = [...new Set(os.map(cgOf).filter((c) => VEH_NEED[c] && VEH_NEED[c] !== r.veh))]
-  if (need.length) block.push(`${need.join(', ')} must travel on the ${VEH[VEH_NEED[need[0]]].n}`)
-  const held = os.map((o) => PLAN_HOOKS.held(o)).filter(Boolean)
-  if (held.length) block.push(held[0])
-  const { routes, drs } = riderLoad(r.stn, r.d, r)
-  const clash = routes.filter((x) => x.rider === r.rider).find((x) => {
-    const y = rMet(x)
-    return y.start < m.end && m.start < y.end
-  })
-  if (clash) block.push(`${r.rider} is already on ${clash.id} at the same time: pick another rider or start time`)
-  const run = drs.find((x) => x.rider === r.rider)
-  if (run) warn.push(`${r.rider} is still out on ${run.id}; this run starts when it is closed`)
-  return [block, warn]
-}
-
+// Publishes a route that is today and fully at the station as a run sheet; otherwise schedules it.
+// Returns { err } | { drs } | { scheduled: true }.
 export function publishRoute(r, by) {
-  if (routeChecks(r)[0].length) return null
+  if (rMet(r).fill > 100) return { err: 'Over vehicle capacity' }
+  if (!r.seq.length) return { err: 'The route has no stops' }
   if (!routeReady(r)) {
     r.st = 'Scheduled'
     r.hist.push(`Scheduled for ${i2d(r.d)} by ${by}`)
     bump()
-    return null
+    return { scheduled: true }
   }
   const id = `DRS${++drsSeq}`
   NETWORK.drs.push({ id, stn: r.stn, rider: r.rider, ids: [...r.seq], st: 'Open', t: Date.now(), ct: 0, cashExp: 0, cash: 0 })
@@ -398,7 +335,7 @@ export function publishRoute(r, by) {
   r.hist.push(`Published to dispatch as ${id} by ${by}`)
   UI_STATE.lastDrs = id
   bump()
-  return id
+  return { drs: id }
 }
 
 /* ---------- optimisation ---------- */
@@ -442,36 +379,18 @@ export function runOptimisation(R, obj, k, d) {
   let note = ''
   let moved = false
   if (obj === 'balanced' && R.length > 1) {
-    const segregated = R.some((r) => r.seq.some((id) => cgCls(cgOf(fo(id))) !== 'GEN'))
-    const slots = new Set(R.map((r) => POOLS.find((p) => p.id === r.pool)?.sl ?? 'flex').filter((s) => s !== 'flex'))
-    if (segregated) note = 'Routes carry segregated cargo, so stops were only re-ordered, not moved between riders'
-    else if (slots.size > 1) note = 'Routes serve different delivery slots, so stops were only re-ordered, not moved between riders'
+    const all = R.flatMap((r) => r.seq).map(fo).filter(Boolean).sort((a, b) => ang(a) - ang(b))
+    const per = Math.ceil(all.length / R.length)
+    const split = R.map((_, i) => all.slice(i * per, (i + 1) * per).map((o) => o.id))
+    // Cargo separation: dangerous goods and temperature-controlled stay on their own routes.
+    const sep = R.some((r) => r.seq.some((id) => cgCls(cgOf(fo(id))) !== 'GEN'))
+    const over = R.some((r, i) => rMet(r, split[i]).fill > 100)
+    if (sep) note = 'Routes carry segregated cargo, so stops were only re-ordered, not moved between riders'
+    else if (over) note = 'Moving stops would overload a vehicle, so stops were only re-ordered'
+    else if (split.some((x) => !x.length)) note = 'Too few stops to share between riders, so stops were only re-ordered'
     else {
-      const all = R.flatMap((r) => r.seq).map(fo).filter(Boolean).sort((a, b) => ang(a) - ang(b))
-      const base = Math.floor(all.length / R.length)
-      const extra = all.length % R.length
-      let at = 0
-      const split = R.map((_, i) => {
-        const n = base + (i < extra ? 1 : 0)
-        const s = all.slice(at, at + n).map((o) => o.id)
-        at += n
-        return s
-      })
-      const lim = Math.min(CFG.maxStops, MAX_DROPS)
-      const why = split.some((s) => !s.length)
-        ? 'a route would be left with no stops'
-        : R.some((r, i) => split[i].map(fo).reduce((a, o) => a + o.wt, 0) > VEH[r.veh].cap)
-          ? 'moving stops would overload a vehicle'
-          : split.some((s) => s.length > lim)
-            ? `a route would have more than ${lim} stops`
-            : split.some((s) => s.filter((id) => cgOf(fo(id)) === 'High value').length > CFG.hvMax)
-              ? `a route would carry more than ${CFG.hvMax} high-value shipments`
-              : ''
-      if (why) note = `Stops were only re-ordered: ${why}`
-      else {
-        seqs = split
-        moved = true
-      }
+      seqs = split
+      moved = true
     }
   }
   const rows = R.map((r, i) => ({ id: r.id, s: optSeq(r, seqs[i], obj), a: rMet(r) }))

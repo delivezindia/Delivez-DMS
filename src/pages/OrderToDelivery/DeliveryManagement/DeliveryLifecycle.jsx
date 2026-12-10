@@ -1,39 +1,47 @@
 // Delivery lifecycle: every shipment in scope placed at one of 9 stages, with the action that moves it on.
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, NETWORK, VCAP, fcCity } from '@/data/network.js'
-import { Button, Card, Chip, Empty, Field, Kpis, Meter, Modal, PageHead, StatusBadge, Table, Td, inputCls, useToast } from '@/components/ui'
+import { MFS, loadOk, tripWt } from '@/data/hub.js'
+import { Button, Card, Chip, Empty, Kpis, Meter, PageHead, StatusBadge, Table, Td, useToast } from '@/components/ui'
 import { fT, inr, plural } from '@/utils/format.js'
 import * as L from './services/lifecycle.js'
-import { BulkBar, Check, ServiceChips, ShipLink } from './components/parts.jsx'
+import { hovChecks } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
+import { AttemptModal } from '@/pages/OrderToDelivery/LastMileDispatch/components/parts.jsx'
+import { BulkBar, Check, CheckList, ServiceChips, ShipLink } from './components/parts.jsx'
 import { merchantOf } from './components/deliveryColumns.jsx'
 
 const NAMES = ['Aditi Sharma', 'Karan Malhotra', 'Pooja Hegde', 'Varun Iyer', 'Sneha Kapoor', 'Manish Gowda', 'Leela Thomas']
 const ITEMS = ['EL-HP-220', 'AP-TS-M', 'FW-RN-08', 'BT-SK-05', 'EL-SW-02', 'HM-BS-QN']
 const B2B_NAMES = ['Kaveri Retail · Store 214', 'Nilgiri Electronics', 'Banyan Home Store']
-const BLOCKS = ['QC failed: outer carton damaged · repack requested', 'Bin count short by 1 unit · cycle count raised', 'Serial number mismatch at packing']
-const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
-// Functions from other modules may return true/false or [ok, message].
-const outcome = (r, okMsg, badMsg) => (Array.isArray(r) ? [!!r[0], r[1] || (r[0] ? okMsg : badMsg)] : [!!r, r ? okMsg : badMsg])
+const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
+const hovOk = (t) => !!t?.hov?.ok
+const gt = (id) => id && NETWORK.trips.find((t) => t.id === id)
+// The trip a shipment is on: directly, or through its bag.
+const tripOf = (o) => gt(o.trip) || gt(o.mf && MFS.find((m) => m.id === o.mf)?.trip) || null
+const dest = (k) => STATIONS[k]?.name ?? HUBS[k]?.name ?? FCS[k]?.name ?? k
+const gps = (t) => 1 + Math.floor(h01(t.id + Math.floor(Date.now() / 6e5)) * 9)
+const devi = (t) => h01(t.id + 'dv') < 0.18
 
 const Sla = ({ o }) => {
   const s = L.slaLeft(o)
   return <span className={s.late ? 'font-semibold text-accent' : ''}>{s.text}</span>
 }
-const SubHead = ({ children }) => <h3 className="mb-1.5 mt-4 font-display text-lg font-bold first:mt-0">{children}</h3>
-const BlockNote = ({ o }) => {
-  const b = L.blockOf(o)
-  return b ? <small className="block font-semibold text-accent">{b}</small> : null
-}
+const SubHead = ({ children }) => <h3 className="mb-2 mt-4 font-display text-lg font-bold first:mt-1.5">{children}</h3>
+const sm = (t) => <small className="text-muted">{t}</small>
+const od = '[&>td]:bg-[#fde8ea]'
+// Empty table body, as every stage table shows it.
+const none = (n) => <tr><td colSpan={n}><Empty>Nothing to show in this scope</Empty></td></tr>
 
 export default function DeliveryLifecycle({ readOnly }) {
   const net = useNetwork()
   const toast = useToast()
+  const navigate = useNavigate()
   const [stage, setStage] = useState(0)
   const [sel, setSel] = useState(() => new Set())
-  const [arrive, setArrive] = useState(null) // { t, seal }
+  const [att, setAtt] = useState(null)
   const now = Date.now()
 
   const by = Array.from({ length: 9 }, () => [])
@@ -42,16 +50,16 @@ export default function DeliveryLifecycle({ readOnly }) {
     if (s < 9) by[s].push(o)
   })
   const rows = by[stage]
-  const picked = rows.filter((o) => sel.has(o.id))
-  const target = picked.length ? picked : rows
+  const pick = (list) => {
+    const s = list.filter((o) => sel.has(o.id))
+    return s.length ? s : list
+  }
   const toggle = (id, on) => setSel((p) => {
     const n = new Set(p)
     if (on) n.add(id)
     else n.delete(id)
     return n
   })
-  const allOn = rows.length > 0 && rows.every((o) => sel.has(o.id))
-  const toggleAll = (on) => setSel(on ? new Set(rows.map((o) => o.id)) : new Set())
   const go = (i) => {
     setStage(i)
     setSel(new Set())
@@ -78,39 +86,63 @@ export default function DeliveryLifecycle({ readOnly }) {
       o.ev[0].note = `Order pushed from ${o.src} (${o.ch})`
     }
     go(0)
-    const hidden = scope.rng === 'yday' ? ' · not shown under the Yesterday date filter' : ''
-    toast(`${plural(n, 'new order')} received from OMS and WMS${hidden}`)
+    toast(`${n} new orders received from OMS and WMS`)
+  }
+
+  /* ---- selection ---- */
+  const cbx = (o) => <Td><Check checked={sel.has(o.id)} onChange={(on) => toggle(o.id, on)} label={`Select ${o.awb || o.id}`} /></Td>
+  const cbxA = (list) => (
+    <Check
+      key="all"
+      checked={list.length > 0 && list.every((o) => sel.has(o.id))}
+      onChange={(on) => setSel((p) => {
+        const n = new Set(p)
+        list.forEach((o) => (on ? n.add(o.id) : n.delete(o.id)))
+        return n
+      })}
+      label="Select all"
+    />
+  )
+  const selCols = (list) => (readOnly ? [] : [cbxA(list)])
+  const bulkBar = (list, acts) => {
+    const n = list.filter((o) => sel.has(o.id)).length
+    return (
+      !readOnly && list.length > 0 && (
+        <BulkBar>
+          <span>{n ? `${n} selected` : `${list.length} in this stage`}</span>
+          {acts.map(([l, fn]) => <Button key={l} small variant="yellow" onClick={fn}>{l} {n ? 'selected' : 'all'}</Button>)}
+        </BulkBar>
+      )
+    )
   }
 
   /* ---- stage actions ---- */
   const validateMany = () => {
     let a = 0
     let b = 0
-    target.forEach((o) => (L.validate(o) ? a++ : b++))
+    pick(rows).forEach((o) => (L.validate(o) ? a++ : b++))
     setSel(new Set())
-    toast(`${plural(a, 'order')} validated${b ? ` · ${b} failed and need a fix` : ''}`, a === 0 && b > 0)
+    toast(`${a} validated${b ? ` · ${b} failed and need a fix` : ''}`, !!b && !a)
   }
   const readyMany = () => {
-    const moved = target.filter((o) => L.readyStep(o)).length
-    const blocked = target.length - moved
+    const list = pick(rows)
+    list.forEach((o) => L.readyStep(o))
     setSel(new Set())
-    toast(`${plural(moved, 'order')} moved one readiness step${blocked ? ` · ${blocked} blocked by inventory` : ''}`, !moved)
+    toast(`${plural(list.length, 'order')} moved one readiness step`)
   }
   const createMany = () => {
-    const n = target.filter((o) => L.createAwb(o)).length
-    const blocked = target.length - n
+    const n = pick(rows).filter((o) => L.createAwb(o)).length
     setSel(new Set())
-    toast(`${n} ${n === 1 ? 'delivery' : 'deliveries'} created · AWBs and labels ready${blocked ? ` · ${blocked} on hold` : ''}`, !n)
+    toast(`${n} deliveries created · AWBs and labels ready`)
   }
   const allocMany = () => {
-    const ids = target.map((o) => L.manifest(o))
-    const mfs = new Set(ids.filter(Boolean))
-    const done = ids.filter(Boolean).length
+    const list = pick(rows)
+    const mfs = new Set(list.map((o) => L.manifest(o)).filter(Boolean))
     setSel(new Set())
-    toast(`${plural(done, 'shipment')} routed into ${plural(mfs.size, 'manifest')}${done < target.length ? ` · ${target.length - done} on hold` : ''}`, !done)
+    toast(`${plural(list.length, 'shipment')} routed into ${plural(mfs.size, 'manifest')}`)
   }
-  const podMany = () => {
-    const L7 = target.filter((o) => o.st !== 'NDR')
+  const podMany = (list) => {
+    const L7 = pick(list)
     L7.forEach((o) => L.recordPod(o))
     setSel(new Set())
     toast(`${plural(L7.length, 'shipment')} delivered with POD`)
@@ -118,33 +150,55 @@ export default function DeliveryLifecycle({ readOnly }) {
   const closeMany = () => {
     let a = 0
     let b = 0
-    target.forEach((o) => (L.closeOrder(o) ? a++ : b++))
+    pick(rows).forEach((o) => (L.closeOrder(o) ? a++ : b++))
     setSel(new Set())
-    toast(`${a} closed${b ? ` · ${b} blocked by open checks` : ''}`, !a)
+    toast(`${a} closed${b ? ` · ${b} blocked by open checks` : ''}`, !!b && !a)
   }
 
-  /* ---- stage 4/5/6 data ---- */
+  /* ---- stage 4: lanes waiting for a vehicle, shipments waiting for a rider ---- */
   const lanes = {}
-  const heldMan = by[4].filter((o) => o.st === 'MAN' && !o.trip && L.blockOf(o))
-  by[4].filter((o) => o.st === 'MAN' && !o.trip && !L.blockOf(o)).forEach((o) => (lanes[L.laneOf(o)] ??= []).push(o))
+  by[4].filter((o) => o.st === 'MAN' && !o.trip).forEach((o) => (lanes[L.laneOf(o)] ??= []).push(o))
   const laneList = Object.entries(lanes)
   const atStation = by[4].filter((o) => o.st === 'DS')
-  const plannedTrips = [...new Set(by[5].map((o) => o.trip))].map((id) => net.trips.find((t) => t.id === id)).filter(Boolean)
-  const roadTrips = net.trips.filter((t) => t.st === 'Departed')
-  const looseLH = by[6].filter((o) => o.st === 'LH' && !roadTrips.some((t) => t.id === o.trip))
-  const arrived = by[6].filter((o) => o.st === 'INB')
-  const tripOf = (o) => o.trip && NETWORK.trips.find((t) => t.id === o.trip)
-
+  const ex = {}
+  const plan = atStation.map((o) => {
+    const b = L.bestRiderFor(o, ex)
+    if (b) {
+      ex[b.r] = (ex[b.r] || 0) + 1
+      ex[b.r + '$'] = (ex[b.r + '$'] || 0) + (o.cod || 0)
+    }
+    return [o, b]
+  })
   const assignAll = () => {
-    const trips = laneList.map(([, g]) => L.assignVehicle(g, L.nextDriver()))
-    const riders = atStation.filter((o) => L.assignRider(o, L.bestRider(o)[0])).length
-    toast(`${plural(trips.length, 'trip')} created · ${plural(riders, 'shipment')} assigned to riders${riders < atStation.length ? ` · ${atStation.length - riders} on hold` : ''}`)
+    const trips = laneList.map(([, g], i) => L.assignVehicle(g, L.nextDriver(i)))
+    const done = {}
+    const r = atStation.filter((o) => {
+      const b = L.bestRiderFor(o, done)
+      if (!b || !L.assignRider(o, b.r)) return false
+      done[b.r] = (done[b.r] || 0) + 1
+      return true
+    }).length
+    toast(`${plural(trips.length, 'trip')} created · ${plural(r, 'shipment')} assigned to riders`)
   }
 
-  const runTrip = (fn, t, okMsg, badMsg) => {
-    const [ok, msg] = outcome(fn(t), okMsg, badMsg)
-    toast(msg, !ok)
-    return ok
+  /* ---- stage 5/6: trips ---- */
+  const tripsOf = (list) => {
+    const T = {}
+    list.forEach((o) => {
+      const t = tripOf(o)
+      if (t) (T[t.id] ??= { t, os: [] }).os.push(o)
+    })
+    return Object.values(T)
+  }
+  // Start a trip: the warehouse handover must be complete and the load within the vehicle's capacity.
+  const departTrip = (t, quiet) => {
+    if (!t || t.st !== 'Planned') return false
+    const why = !hovOk(t) ? 'finish warehouse handover scans and checks first' : !loadOk(t) ? `load ${tripWt(t)} kg exceeds ${t.vt} capacity` : ''
+    if (why) {
+      if (!quiet) toast(`${t.id}: dispatch blocked · ${why}`, true)
+      return false
+    }
+    return L.startTrip(t) !== false
   }
 
   const tiles = [
@@ -155,48 +209,30 @@ export default function DeliveryLifecycle({ readOnly }) {
     { v: net.orders.filter((o) => o.cls).length, l: 'Closed' },
   ]
 
-  const selectable = !readOnly && rows.length > 0
-  const selCol = selectable ? [<Check key="all" checked={allOn} onChange={toggleAll} label="Select all" />] : []
-  const selTd = (o) =>
-    selectable && (
-      <Td>
-        <Check checked={sel.has(o.id)} onChange={(on) => toggle(o.id, on)} label={`Select ${o.id}`} />
-      </Td>
-    )
-  const bulk = (label, onClick) =>
-    !readOnly && rows.length > 0 && (
-      <BulkBar>
-        <b>{picked.length ? `${picked.length} selected` : `${plural(rows.length, 'shipment')} in this stage`}</b>
-        <Button small onClick={onClick}>
-          {label} {picked.length ? 'selected' : 'all'}
-        </Button>
-      </BulkBar>
-    )
-
   let body
-  if (stage === 0)
+  if (stage === 0) {
+    const cols = [...selCols(rows), 'Order', 'Source', 'Service', 'Payment', 'Checks', 'Waiting', '']
     body = (
       <>
-        {bulk('Validate', validateMany)}
-        <Table cols={[...selCol, 'Order', 'Source', 'Service', 'Payment', 'Checks', 'Waiting', '']}>
-          {rows.map((o) => {
+        {bulkBar(rows, [['Validate', validateMany]])}
+        <Table cols={cols}>
+          {rows.length ? rows.map((o) => {
             const bad = L.valChecks(o).filter((c) => !c[1])
+            const fx = o.vErr ? L.valFixes(o) : []
             return (
-              <tr key={o.id} className={o.vErr ? '[&>td]:bg-[#fde8ea]' : ''}>
-                {selTd(o)}
+              <tr key={o.id} className={o.vErr ? od : ''}>
+                {!readOnly && cbx(o)}
                 <Td><ShipLink o={o} sub={o.cust} /></Td>
-                <Td>{o.src} · {o.ch}<br /><small className="text-muted">{o.ref}</small></Td>
+                <Td>{o.src} · {o.ch}<br />{sm(o.ref)}</Td>
                 <Td><ServiceChips o={o} /></Td>
-                <Td>{o.pay}{o.cod > 0 && <><br /><small>{inr(o.cod)}</small></>}</Td>
+                <Td>{o.pay}{o.cod > 0 && <><br />{sm(inr(o.cod))}</>}</Td>
                 <Td>
-                  {o.vErr && bad.length ? (
+                  {o.vErr ? (
                     <>
-                      {bad.map((c) => <span key={c[0]} className="mr-0.5 inline-block rounded-md bg-[#fde8ea] px-1.5 text-xs font-semibold text-accent">{c[0]}</span>)}
+                      {bad.map((c) => <span key={c[0]} title={c[2]} className="mr-0.5 inline-block rounded-md bg-[#fde8ea] px-1.5 text-xs font-semibold text-accent">{c[0]}</span>)}
                       <br />
-                      <small className="text-accent">{bad.map((c) => c[2]).join('; ')}</small>
+                      {sm(bad.map((c) => c[2]).join('; '))}
                     </>
-                  ) : o.vErr ? (
-                    <small className="font-semibold text-ok">Issues fixed · validate again</small>
                   ) : (
                     <small className="text-muted">Not yet checked</small>
                   )}
@@ -204,31 +240,33 @@ export default function DeliveryLifecycle({ readOnly }) {
                 <Td>{L.ago(o.created)}</Td>
                 <Td>
                   {!readOnly && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {o.vErr && L.valFixes(o).map(([k, l]) => (
+                    <div className="flex flex-nowrap gap-1.5">
+                      {fx.length ? fx.map(([k, l]) => (
                         <Button key={k} small onClick={() => { const ok = L.applyFix(o, k); toast(ok ? `${o.id} fixed and validated` : `${o.id} still has issues`, !ok) }}>{l}</Button>
-                      ))}
-                      <Button small variant="primary" onClick={() => toast(L.validate(o) ? `${o.id} validated` : `${o.id} failed validation`, !o.vld)}>Validate</Button>
+                      )) : (
+                        <Button small variant="primary" onClick={() => { const ok = L.validate(o); toast(ok ? `${o.id} validated` : `${o.id} failed validation`, !ok) }}>Validate</Button>
+                      )}
                     </div>
                   )}
                 </Td>
               </tr>
             )
-          })}
+          }) : none(cols.length)}
         </Table>
       </>
     )
-  else if (stage === 1)
+  } else if (stage === 1) {
+    const cols = [...selCols(rows), 'Order', 'Readiness from', 'Progress', 'Waiting', '']
     body = (
       <>
-        {bulk('Confirm next step for', readyMany)}
-        <Table cols={[...selCol, 'Order', 'Readiness from', 'Progress', 'Waiting', '']}>
-          {rows.map((o) => {
+        {bulkBar(rows, [['Confirm next step for', readyMany]])}
+        <Table cols={cols}>
+          {rows.length ? rows.map((o) => {
             const steps = L.RDS[o.rdm]
             const rd = Math.min(o.rd ?? 0, steps.length)
             return (
-              <tr key={o.id} className={o.blk ? '[&>td]:bg-[#fde8ea]' : ''}>
-                {selTd(o)}
+              <tr key={o.id}>
+                {!readOnly && cbx(o)}
                 <Td><ShipLink o={o} sub={o.cust} /></Td>
                 <Td>{o.rdm === 'WMS' ? `WMS · ${FCS[o.fc].name}` : `Merchant pickup · ${merchantOf(o)}`}</Td>
                 <Td>
@@ -237,353 +275,294 @@ export default function DeliveryLifecycle({ readOnly }) {
                       {k < rd ? '✓ ' : ''}{s}
                     </span>
                   ))}
-                  <BlockNote o={o} />
                 </Td>
                 <Td>{L.ago(L.lastEventAt(o))}</Td>
                 <Td>
-                  {!readOnly && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {o.blk ? (
-                        <Button small variant="primary" onClick={() => { L.releaseHold(o, 'Ops user'); toast(`${o.id}: inventory block released`) }}>Release block</Button>
-                      ) : (
-                        <>
-                          {rd < steps.length && <Button small variant="primary" onClick={() => toast(`${o.id}: ${L.readyStep(o)}`)}>Confirm: {steps[rd]}</Button>}
-                          {o.rdm === 'WMS' && <Button small onClick={() => { L.reportBlock(o, BLOCKS[hash(o.id) % BLOCKS.length]); toast(`${o.id} held at readiness: inventory block`, true) }}>Report QC / stock issue</Button>}
-                        </>
-                      )}
-                    </div>
+                  {!readOnly && rd < steps.length && (
+                    <Button small variant="primary" onClick={() => { const n = L.readyStep(o); toast(`${o.id}: ${n || o.ev[o.ev.length - 1].note}`) }}>Confirm: {steps[rd]}</Button>
                   )}
                 </Td>
               </tr>
             )
-          })}
+          }) : none(cols.length)}
         </Table>
       </>
     )
-  else if (stage === 2)
+  } else if (stage === 2) {
+    const cols = [...selCols(rows), 'Order', 'Delivery tasks to create', 'Service', 'SLA', '']
     body = (
       <>
-        {bulk('Create delivery for', createMany)}
-        <Table cols={[...selCol, 'Order', 'Delivery tasks to create', 'Service', 'SLA', '']}>
-          {rows.map((o) => {
-            const blocked = L.blockOf(o)
-            return (
-              <tr key={o.id}>
-                {selTd(o)}
-                <Td><ShipLink o={o} sub={`${o.pcs} pcs · ${o.wt} kg`} /></Td>
-                <Td>{L.lcTasks(o).map((t) => <Chip key={t}>{t}</Chip>)}<BlockNote o={o} /></Td>
-                <Td><ServiceChips o={o} /></Td>
-                <Td><Sla o={o} /></Td>
-                <Td>
-                  {!readOnly && (blocked ? (
-                    <Button small onClick={() => { L.releaseHold(o, 'Ops user'); toast(`${o.id}: hold released`) }}>Release hold</Button>
-                  ) : (
-                    <Button small variant="yellow" onClick={() => { const ok = L.createAwb(o); toast(ok ? `${o.awb} created · label ready` : `${o.id}: AWB not created`, !ok) }}>Create AWB & labels</Button>
-                  ))}
-                </Td>
-              </tr>
-            )
-          })}
-        </Table>
-      </>
-    )
-  else if (stage === 3)
-    body = (
-      <>
-        {bulk('Allocate & manifest', allocMany)}
-        <Table cols={[...selCol, 'Shipment', 'Origin hub → destination hub', 'Movement legs', 'SLA', '']}>
-          {rows.map((o) => (
+        {bulkBar(rows, [['Create delivery for', createMany]])}
+        <Table cols={cols}>
+          {rows.length ? rows.map((o) => (
             <tr key={o.id}>
-              {selTd(o)}
-              <Td><ShipLink o={o} sub={o.cust} /><BlockNote o={o} /></Td>
-              <Td>{HUBS[fcCity(o.fc)].name} → {HUBS[o.city].name}</Td>
-              <Td>{L.legs(o).map(([a, b, k], i) => <div key={k} className="text-[13.5px]">{i + 1}. {k}: {a} → {b}</div>)}</Td>
+              {!readOnly && cbx(o)}
+              <Td><ShipLink o={o} sub={`${o.pcs} pcs · ${o.wt} kg`} /></Td>
+              <Td>{L.lcTasks(o).map((t) => <Chip key={t}>{t}</Chip>)}</Td>
+              <Td><ServiceChips o={o} /></Td>
               <Td><Sla o={o} /></Td>
               <Td>
-                {!readOnly && (L.blockOf(o) && (o.hold || o.blk) ? (
-                  <Button small onClick={() => { L.releaseHold(o, 'Ops user'); toast(`${o.awb}: hold released`) }}>Release hold</Button>
-                ) : (
-                  <Button small variant="primary" onClick={() => { const m = L.manifest(o); toast(m ? `${o.awb} manifested in ${m}` : `${o.awb} is held · resolve it in Hub Operations › Hub discrepancies`, !m) }}>Allocate & manifest</Button>
-                ))}
+                {!readOnly && <Button small variant="yellow" onClick={() => (L.createAwb(o) ? toast(`${o.awb} created · AWB and labels ready`) : toast('Validate the order and confirm fulfilment readiness first', true))}>Create AWB & labels</Button>}
               </Td>
             </tr>
-          ))}
+          )) : none(cols.length)}
         </Table>
       </>
     )
-  else if (stage === 4)
+  } else if (stage === 3) {
+    const cols = [...selCols(rows), 'Shipment', 'Origin hub → destination hub', 'Movement legs', 'SLA', '']
+    body = (
+      <>
+        {bulkBar(rows, [['Allocate & manifest', allocMany]])}
+        <Table cols={cols}>
+          {rows.length ? rows.map((o) => (
+            <tr key={o.id}>
+              {!readOnly && cbx(o)}
+              <Td><ShipLink o={o} sub={o.cust} /></Td>
+              <Td><b>{HUBS[fcCity(o.fc)].name}</b> → <b>{HUBS[o.city].name}</b></Td>
+              <Td>{L.legs(o).map(([a, b, k], i) => <small key={k} className="block">{i + 1}. {k}: {a} → {b}</small>)}</Td>
+              <Td><Sla o={o} /></Td>
+              <Td>
+                {!readOnly && <Button small variant="primary" onClick={() => { const m = L.manifest(o); toast(m ? `${o.awb} bagged in ${m}` : `${o.awb} could not be manifested`, !m) }}>Allocate & manifest</Button>}
+              </Td>
+            </tr>
+          )) : none(cols.length)}
+        </Table>
+      </>
+    )
+  } else if (stage === 4) {
+    const rCols = [...selCols(atStation), 'Shipment', 'Station', 'Skills needed', 'Suggested rider', 'SLA', '']
     body = (
       <>
         {!readOnly && (laneList.length > 0 || atStation.length > 0) && (
           <BulkBar>
-            <b>{plural(laneList.length, 'lane')} need a vehicle · {plural(atStation.length, 'shipment')} need a rider</b>
-            <Button small onClick={assignAll}>Assign all by capacity, skills and SLA</Button>
+            <span>{plural(laneList.length, 'lane')} need a vehicle · {plural(atStation.length, 'shipment')} need a rider</span>
+            <Button small variant="yellow" onClick={assignAll}>Assign all by capacity, skills and SLA</Button>
           </BulkBar>
         )}
         <SubHead>Vehicles for line-haul and feeder</SubHead>
-        {laneList.length ? (
-          <Table cols={['Lane', 'Manifests', 'Load#', 'Suggested vehicle', 'Capacity used', 'Driver', '']}>
-            {laneList.map(([k, g], i) => {
-              const [kind, a, b] = k.split('|')
-              const wt = g.reduce((s, o) => s + o.wt, 0)
-              const vt = L.suggestVehicle(wt, kind === 'F')
-              const over = wt > VCAP[vt]
-              const drv = L.nextDriver(i)
-              return (
-                <tr key={k}>
-                  <Td><b>{kind === 'F' ? `Feeder · ${FCS[a].name} → ${STATIONS[b].name}` : `${CITIES[a]} → ${CITIES[b]} line-haul`}</b></Td>
-                  <Td>{[...new Set(g.map((o) => o.mf).filter(Boolean))].map((m) => <Chip key={m}>{m}</Chip>)}</Td>
-                  <Td num>{wt.toFixed(1)} kg<br /><small>{plural(g.length, 'shipment')}</small></Td>
-                  <Td>{vt}{over && <><br /><small className="font-semibold text-accent">Over capacity · split the load</small></>}</Td>
-                  <Td className="min-w-[120px]"><Meter value={Math.max(1, Math.round((wt / VCAP[vt]) * 100))} warn={over} /></Td>
-                  <Td>{drv}<br /><small className="text-muted">Available · licence valid</small></Td>
-                  <Td>{!readOnly && <Button small variant="primary" onClick={() => { const t = L.assignVehicle(g, drv); toast(`${t.id}: ${t.vt} with ${t.drv} for ${plural(g.length, 'shipment')}`) }}>Assign vehicle</Button>}</Td>
-                </tr>
-              )
-            })}
-          </Table>
-        ) : (
-          <Empty>No manifests waiting for a vehicle</Empty>
-        )}
-        {heldMan.length > 0 && <p className="mt-2 text-[13.5px] text-accent">{plural(heldMan.length, 'manifested shipment')} held by a hub discrepancy or exception: {heldMan.map((o) => o.awb).join(', ')}</p>}
+        <Table cols={['Lane', 'Manifests', 'Load#', 'Suggested vehicle', 'Capacity used', 'Driver', '']}>
+          {laneList.length ? laneList.map(([k, g], i) => {
+            const [kind, a, b] = k.split('|')
+            const feeder = kind === 'F'
+            const wt = g.reduce((s, o) => s + o.wt, 0)
+            const vt = L.suggestVehicle(wt, feeder)
+            const u = Math.round((wt / VCAP[vt]) * 100)
+            const drv = L.nextDriver(i)
+            return (
+              <tr key={k}>
+                <Td><b>{HUBS[feeder ? fcCity(a) : a].name}</b> → {feeder ? dest(b) : HUBS[b].name}<br />{sm(feeder ? 'Feeder' : 'Line-haul')}</Td>
+                <Td><span className="font-mono">{[...new Set(g.map((o) => o.mf).filter(Boolean))].join(', ')}</span><br />{sm(plural(g.length, 'shipment'))}</Td>
+                <Td num>{wt.toFixed(0)} kg</Td>
+                <Td>{vt}<br />{sm(`${VCAP[vt].toLocaleString('en-IN')} kg capacity`)}</Td>
+                <Td className="min-w-[120px]"><Meter value={u} warn={u > 85} /></Td>
+                <Td className="whitespace-nowrap">{drv}<br />{sm('Available · licence valid')}</Td>
+                <Td>{!readOnly && <Button small variant="primary" onClick={() => { const t = L.assignVehicle(g, drv); toast(`${t.id}: ${t.vt} assigned for ${plural(g.length, 'shipment')}`) }}>Assign vehicle</Button>}</Td>
+              </tr>
+            )
+          }) : none(7)}
+        </Table>
         <SubHead>Riders for last mile</SubHead>
-        {atStation.length ? (
-          <Table cols={['Shipment', 'Station', 'Skills needed', 'Suggested rider', 'SLA', '']}>
-            {atStation.map((o) => {
-              const [r, load, gap] = L.bestRider(o)
-              const blocked = L.blockOf(o)
-              return (
-                <tr key={o.id}>
-                  <Td><ShipLink o={o} sub={o.cust} /><BlockNote o={o} /></Td>
-                  <Td>{STATIONS[o.stn].name}<br /><small className="font-mono">Bay B{String((+o.pin.slice(-2) % 12) + 1).padStart(2, '0')}</small></Td>
-                  <Td>
-                    {[o.ob && 'Open box', o.qc && 'Doorstep QC', o.ch === 'B2B' && 'B2B dock'].filter(Boolean).map((s) => <Chip key={s}>{s}</Chip>)}
-                    {!o.ob && !o.qc && o.ch !== 'B2B' && <Chip>Standard</Chip>}
-                    {o.pay === 'COD' && <Chip>COD {inr(o.cod)}</Chip>}
-                  </Td>
-                  <Td><b>{r}</b><br /><small className={gap ? 'text-accent' : 'text-muted'}>{gap || `${load} on run · at station · vehicle ready`}</small></Td>
-                  <Td><Sla o={o} /></Td>
-                  <Td>
-                    {!readOnly && (blocked ? (
-                      <small className="text-muted">Held</small>
-                    ) : (
-                      <Button small variant="primary" onClick={() => { const ok = L.assignRider(o, r); toast(ok ? `${o.awb} assigned to ${r}` : `${o.awb} is held`, !ok) }}>Assign {r.split(' ')[0]}</Button>
-                    ))}
-                  </Td>
-                </tr>
-              )
-            })}
-          </Table>
-        ) : (
-          <Empty>No shipments waiting for a rider</Empty>
-        )}
+        <Table cols={rCols}>
+          {plan.length ? plan.map(([o, b]) => (
+            <tr key={o.id} className={b ? '' : od}>
+              {!readOnly && cbx(o)}
+              <Td><ShipLink o={o} sub={o.pin} /></Td>
+              <Td>{STATIONS[o.stn].name}<br />{sm(`Bay B${String((+o.pin.slice(-2) % 12) + 1).padStart(2, '0')}`)}</Td>
+              <Td>
+                {L.needSk(o).map((k) => <Chip key={k}>{L.SKN[k]}</Chip>)}
+                {!L.needSk(o).length && sm('Standard')}
+                {o.cod > 0 && <><br />{sm(`COD ${inr(o.cod)}`)}</>}
+              </Td>
+              <Td>
+                {b ? (
+                  <>{b.r}<br />{sm(`${b.load} on run · at station · vehicle ready`)}</>
+                ) : (
+                  <>
+                    <span className="font-semibold text-accent">No qualified rider free</span>
+                    <br />
+                    {sm(L.riderOpts(o).map((c) => `${c.r}: ${!c.av ? 'vehicle in workshop or licence expired' : c.miss.length ? `no ${c.miss.map((k) => L.SKN[k]).join(', ')}` : c.load >= L.MAX_DROPS ? 'at drop cap' : 'COD cap'}`).join(' · '))}
+                  </>
+                )}
+              </Td>
+              <Td><Sla o={o} /></Td>
+              <Td>
+                {!readOnly && b && (
+                  <Button small variant="primary" onClick={() => { const ok = L.assignRider(o, b.r); toast(ok ? `${o.awb} → ${b.r}` : `${o.awb} is on hold`, !ok) }}>Assign {b.r.split(' ')[0]}</Button>
+                )}
+              </Td>
+            </tr>
+          )) : none(rCols.length)}
+        </Table>
       </>
     )
-  else if (stage === 5)
+  } else if (stage === 5) {
+    const V = tripsOf(rows)
+    const startAll = () => {
+      const n = V.filter(({ t }) => hovOk(t) && departTrip(t, true)).length
+      toast(`${plural(n, 'trip')} departed${V.length - n ? ` · ${V.length - n} blocked until warehouse handover is complete` : ''}`, !n && V.length > 0)
+    }
     body = (
       <>
-        {!readOnly && plannedTrips.length > 0 && (
+        {!readOnly && V.length > 0 && (
           <BulkBar>
-            <b>{plural(plannedTrips.length, 'trip')} loaded and waiting</b>
-            <Button
-              small
-              onClick={() => {
-                const ok = plannedTrips.filter((t) => t.handover && outcome(L.startTrip(t))[0]).length
-                const blocked = plannedTrips.length - ok
-                toast(`${plural(ok, 'trip')} departed${blocked ? ` · ${blocked} blocked until warehouse handover is complete` : ''}`, !ok)
-              }}
-            >
-              Start all handed-over trips
-            </Button>
+            <span>{plural(V.length, 'trip')} loaded and waiting</span>
+            <Button small variant="yellow" onClick={startAll}>Start all handed-over trips</Button>
           </BulkBar>
         )}
-        {plannedTrips.length ? (
-          <Table cols={['Trip', 'Lane', 'Vehicle & driver', 'Handover checks', 'ETD', '']}>
-            {plannedTrips.map((t) => (
-              <tr key={t.id}>
-                <Td className="font-mono">{t.id}<br /><small className="font-sans">{t.kind}</small></Td>
-                <Td>{t.kind === 'Feeder' ? `${CITIES[t.from]} → ${STATIONS[t.to]?.name}` : `${CITIES[t.from]} → ${CITIES[t.to]}`}</Td>
-                <Td><span className="font-mono">{t.veh}</span><br /><small>{t.vt} · {t.drv}</small></Td>
-                <Td>
-                  <L_Checks
-                    items={[
-                      ['Bags loaded', t.handover ? true : null, plural(t.bags, 'bag')],
-                      ['Seal applied', t.handover ? true : null, t.seal],
-                      ['Handover', !!t.handover, t.handover ? `Confirmed ${fT(t.handover)}` : 'Not confirmed'],
-                    ]}
-                  />
-                </Td>
-                <Td>{fT(t.etd)}</Td>
-                <Td>
-                  {!readOnly &&
-                    (t.handover ? (
-                      <Button small variant="primary" onClick={() => runTrip(L.startTrip, t, `${t.id} scanned and departed`, `${t.id} cannot depart yet`)}>Start trip</Button>
-                    ) : (
-                      <Button small onClick={() => runTrip(L.confirmHandover, t, `${t.id}: warehouse handover confirmed`, `${t.id}: handover checks are not complete · see Outbound Dispatch › Dispatch readiness`)}>Confirm handover</Button>
-                    ))}
-                </Td>
-              </tr>
-            ))}
-          </Table>
-        ) : (
-          <Empty>No trips loaded and waiting</Empty>
-        )}
+        <Table cols={['Trip', 'Lane', 'Vehicle & driver', 'Handover checks', 'ETD', '']}>
+          {V.length ? V.map(({ t }) => (
+            <tr key={t.id}>
+              <Td className="font-mono">{t.id}<br /><small className="font-sans text-muted">{t.kind}</small></Td>
+              <Td>{HUBS[t.from]?.name ?? dest(t.from)} → {dest(t.to)}</Td>
+              <Td>{t.veh} · {t.vt}<br />{sm(`${t.drv}${t.ph ? ` · ${t.ph}` : ''}`)}</Td>
+              <Td><CheckList items={[...hovChecks(t).slice(0, 2), ['Handover', hovOk(t), hovOk(t) ? `Confirmed ${fT(t.hov.ok)}` : 'Not confirmed']]} /></Td>
+              <Td>{fT(t.etd)}</Td>
+              <Td>
+                {!readOnly && (hovOk(t) ? (
+                  <Button small variant="yellow" onClick={() => departTrip(t) && toast(`${t.id} scanned and departed`)}>Start trip</Button>
+                ) : (
+                  <Button small variant="primary" onClick={() => navigate(`/hub-operations/warehouse-handover?trip=${t.id}`)}>Open handover</Button>
+                ))}
+              </Td>
+            </tr>
+          )) : none(6)}
+        </Table>
       </>
     )
-  else if (stage === 6)
+  } else if (stage === 6) {
+    const V = tripsOf(rows.filter((o) => o.st === 'LH'))
+    const I = rows.filter((o) => o.st === 'INB')
+    const arriveAll = () => {
+      V.forEach(({ t }) => L.arriveTrip(t, t.seal))
+      const n = net.orders.filter((o) => o.st === 'INB' && L.lcStage(o) === 6).filter((o) => L.inboundScan(o)[0]).length
+      toast(`${plural(V.length, 'trip')} arrived · ${n} station scans`)
+    }
     body = (
       <>
-        {!readOnly && (roadTrips.length > 0 || arrived.length > 0 || looseLH.length > 0) && (
+        {!readOnly && (V.length > 0 || I.length > 0) && (
           <BulkBar>
-            <b>{plural(roadTrips.length, 'trip')} moving · {plural(arrived.length, 'shipment')} awaiting station scan</b>
-            <Button
-              small
-              onClick={() => {
-                roadTrips.forEach((t) => L.arriveTrip(t, t.seal)) // gate scanner reads each seal
-                looseLH.forEach((o) => L.arriveOrder(o))
-                const bad = roadTrips.filter((t) => t.sealOk === false).length
-                const scans = net.orders.filter((o) => o.st === 'INB').filter((o) => L.inboundScan(o)).length
-                toast(`${plural(roadTrips.length, 'trip')} arrived · ${plural(scans, 'station scan')}${bad ? ` · ${bad} seal mismatch` : ''}`, bad > 0)
-              }}
-            >
-              Record arrivals and scans
-            </Button>
+            <span>{plural(V.length, 'trip')} moving · {plural(I.length, 'shipment')} awaiting station scan</span>
+            <Button small variant="yellow" onClick={arriveAll}>Record arrivals and scans</Button>
           </BulkBar>
         )}
         <SubHead>Trips on the road</SubHead>
-        {roadTrips.length ? (
-          <Table cols={['Trip', 'Lane', 'GPS', 'ETA', 'Exceptions', 'Shipments#', '']}>
-            {roadTrips.map((t) => {
-              const late = t.eta < now
-              const h = hash(t.id)
-              const dev = h % 4 === 1
-              return (
-                <tr key={t.id}>
-                  <Td className="font-mono">{t.id}</Td>
-                  <Td>{CITIES[t.from] ?? t.from} → {STATIONS[t.to]?.name ?? CITIES[t.to] ?? t.to}</Td>
-                  <Td>Ping {2 + (h % 5)} min ago<br /><small className="text-muted">{dev ? 'Off planned route by 3.4 km' : 'On planned route'}</small></Td>
-                  <Td className={late ? 'font-semibold text-accent' : ''}>{fT(t.eta)}{late && <><br /><small>overdue {Math.round((now - t.eta) / 60e3)} min</small></>}</Td>
-                  <Td>{late && <Chip>ETA breach</Chip>}{dev && <Chip>Route deviation</Chip>}{!late && !dev && <small className="text-muted">None</small>}</Td>
-                  <Td num>{t.shp}</Td>
-                  <Td>{!readOnly && <Button small onClick={() => setArrive({ t, seal: '' })}>Mark arrived</Button>}</Td>
-                </tr>
-              )
-            })}
-          </Table>
-        ) : (
-          <Empty>No trips on the road</Empty>
-        )}
-        {looseLH.length > 0 && (
-          <>
-            <SubHead>Shipments in line-haul</SubHead>
-            <Table cols={['Shipment', 'Lane', 'Last scan', 'SLA', '']}>
-              {looseLH.map((o) => (
-                <tr key={o.id}>
-                  <Td><ShipLink o={o} sub={o.cust} /></Td>
-                  <Td>{CITIES[fcCity(o.fc)]} → {CITIES[o.city]}</Td>
-                  <Td>{L.ago(L.lastEventAt(o))} ago</Td>
-                  <Td><Sla o={o} /></Td>
-                  <Td>{!readOnly && <Button small onClick={() => { L.arriveOrder(o); toast(`${o.awb} arrived at ${HUBS[o.city].name}`) }}>Mark arrived</Button>}</Td>
-                </tr>
-              ))}
-            </Table>
-          </>
-        )}
+        <Table cols={['Trip', 'Lane', 'GPS', 'ETA', 'Exceptions', 'Shipments#', '']}>
+          {V.length ? V.map(({ t, os }) => {
+            const late = now > t.eta
+            const dv = devi(t)
+            return (
+              <tr key={t.id} className={late || dv ? od : ''}>
+                <Td className="font-mono">{t.id}<br /><small className="font-sans text-muted">{t.veh}</small></Td>
+                <Td>{HUBS[t.from]?.name ?? dest(t.from)} → {dest(t.to)}</Td>
+                <Td>Ping {gps(t)} min ago<br />{sm(dv ? `Off planned route by ${(2 + h01(t.id) * 6).toFixed(1)} km` : 'On planned route')}</Td>
+                <Td className={late ? 'font-semibold text-accent' : ''}>{fT(t.eta)}{late && <><br /><small>overdue {L.ago(t.eta)}</small></>}</Td>
+                <Td>{late && <Chip>ETA breach</Chip>}{dv && <Chip>Route deviation</Chip>}{!late && !dv && sm('None')}</Td>
+                <Td num>{os.length}</Td>
+                <Td>{!readOnly && <Button small variant="primary" onClick={() => { L.arriveTrip(t, t.seal); toast(`${t.id} arrived · seal intact`) }}>Mark arrived</Button>}</Td>
+              </tr>
+            )
+          }) : none(7)}
+        </Table>
         <SubHead>Arrived, waiting for station inbound scan</SubHead>
-        {arrived.length ? (
-          <Table cols={['Shipment', 'Last scan', 'Station', 'Seal', '']}>
-            {arrived.map((o) => {
-              const t = tripOf(o)
-              return (
-                <tr key={o.id}>
-                  <Td><ShipLink o={o} sub={o.cust} /></Td>
-                  <Td>{o.ev[o.ev.length - 1].note}<br /><small className="text-muted">{L.ago(L.lastEventAt(o))} ago</small></Td>
-                  <Td>{STATIONS[o.stn].name}</Td>
-                  <Td>{t?.sealOk === false ? <b className="text-accent">Seal mismatch</b> : t?.sealOk ? 'Intact' : <small className="text-muted">Not checked</small>}</Td>
-                  <Td>{!readOnly && <Button small variant="primary" onClick={() => { const ok = L.inboundScan(o); toast(ok ? `${o.awb}: received at ${STATIONS[o.stn].name}` : `${o.awb}: not scanned`, !ok) }}>Inbound scan</Button>}</Td>
-                </tr>
-              )
-            })}
-          </Table>
-        ) : (
-          <Empty>Nothing waiting for an inbound scan</Empty>
-        )}
+        <Table cols={['Shipment', 'Last scan', 'Station', 'Seal', '']}>
+          {I.length ? I.map((o) => {
+            const t = tripOf(o)
+            const e = o.ev[o.ev.length - 1]
+            return (
+              <tr key={o.id} className={t?.sealOk === false ? od : ''}>
+                <Td><ShipLink o={o} /></Td>
+                <Td>{e.loc}<br />{sm(`${L.ago(e.t)} ago`)}</Td>
+                <Td>{STATIONS[o.stn].name}</Td>
+                <Td>{t?.sealOk === false ? <span className="inline-block rounded-md bg-[#fde8ea] px-1.5 text-xs font-semibold text-accent">Seal exception</span> : 'Intact'}</Td>
+                <Td>{!readOnly && <Button small variant="primary" onClick={() => { const [ok, msg] = L.inboundScan(o); toast(msg, !ok) }}>Inbound scan</Button>}</Td>
+              </tr>
+            )
+          }) : none(5)}
+        </Table>
       </>
     )
-  else if (stage === 7)
+  } else if (stage === 7) {
+    const A2 = rows.filter((o) => o.st !== 'NDR')
+    const cols = [...selCols(A2), 'Shipment', 'Status', 'With', 'POD required', 'Attempts', '']
     body = (
       <>
-        {bulk('Complete POD (demo) for', podMany)}
-        <Table cols={[...selCol, 'Shipment', 'Status', 'With', 'POD required', 'Attempts', '']}>
-          {rows.map((o) => (
-            <tr key={o.id}>
-              {selTd(o)}
+        {bulkBar(A2, [['Complete POD (demo) for', () => podMany(A2)]])}
+        <Table cols={cols}>
+          {rows.length ? rows.map((o) => (
+            <tr key={o.id} className={o.st === 'NDR' ? od : ''}>
+              {!readOnly && (o.st === 'NDR' ? <Td /> : cbx(o))}
               <Td><ShipLink o={o} sub={o.cust} /></Td>
-              <Td><StatusBadge st={o.st} /></Td>
-              <Td>{o.st === 'HOLD' ? 'Station counter' : o.rider}<br /><small className="text-muted">{STATIONS[o.stn].name}</small></Td>
+              <Td><StatusBadge st={o.st} />{o.st === 'NDR' && o.ndr?.r && <><br />{sm(o.ndr.r)}</>}</Td>
+              <Td>{o.st === 'HOLD' ? 'Station counter' : o.rider || '—'}<br />{sm(STATIONS[o.stn].name)}</Td>
               <Td>{L.podReq(o).map((p) => <Chip key={p}>{p}</Chip>)}</Td>
-              <Td>{o.att} of {L.MAX_ATT}</Td>
+              <Td num>{o.att || 0}</Td>
               <Td>
                 {o.st === 'NDR' ? (
-                  <Link to="/exceptions-ndr/failed-deliveries" className="font-semibold text-info">Resolve NDR</Link>
+                  <Link to="/exceptions-ndr/failed-deliveries" className="inline-flex items-center rounded-lg border-[1.5px] border-line px-2.5 py-1 text-sm font-semibold">Resolve NDR</Link>
                 ) : (
-                  !readOnly && <Button small variant="yellow" onClick={() => { L.recordPod(o); toast(`${o.awb} delivered`) }}>{o.st === 'HOLD' ? 'Hand over' : 'Record POD'}</Button>
+                  !readOnly && <Button small variant="yellow" onClick={() => setAtt(o)}>{o.st === 'HOLD' ? 'Hand over' : 'Record POD'}</Button>
                 )}
               </Td>
             </tr>
-          ))}
+          )) : none(cols.length)}
         </Table>
       </>
     )
-  else
+  } else {
+    const cols = [...selCols(rows), 'Shipment', 'Outcome', 'Reconciliation checks', '']
     body = (
       <>
-        {bulk('Reconcile & close', closeMany)}
-        <Table cols={[...selCol, 'Shipment', 'Outcome', 'Reconciliation checks', '']}>
-          {rows.map((o) => (
-            <tr key={o.id}>
-              {selTd(o)}
-              <Td><ShipLink o={o} sub={o.cust} /></Td>
-              <Td><StatusBadge st={o.st} /></Td>
-              <Td><L_Checks items={L.clChecks(o)} /></Td>
-              <Td>
-                {L.clOk(o) ? (
-                  !readOnly && <Button small variant="primary" onClick={() => { const b = L.closeOrder(o); toast(b ? `${o.awb} closed · ${b}` : 'Reconciliation checks are not complete', !b) }}>Close</Button>
-                ) : o.st === 'RTO' ? (
-                  <Link to="/returns-rto/wms-handover" className="font-semibold text-info">Warehouse handover</Link>
-                ) : (
-                  <Link to="/lastmile-dispatch/riders-on-run" className="font-semibold text-info">Close run sheet</Link>
-                )}
-              </Td>
-            </tr>
-          ))}
+        {bulkBar(rows, [['Reconcile & close', closeMany]])}
+        <Table cols={cols}>
+          {rows.length ? rows.map((o) => {
+            const ok = L.clOk(o)
+            return (
+              <tr key={o.id} className={ok ? '' : od}>
+                {!readOnly && cbx(o)}
+                <Td><ShipLink o={o} sub={`${o.src} · ${o.pay}`} /></Td>
+                <Td><StatusBadge st={o.st} /><br />{sm(`${L.ago(L.lastEventAt(o))} ago`)}</Td>
+                <Td><CheckList items={L.clChecks(o)} /></Td>
+                <Td>
+                  {ok ? (
+                    !readOnly && <Button small variant="primary" onClick={() => { const b = L.closeOrder(o); toast(b ? `${o.awb} closed · ${b}` : 'Reconciliation checks are not complete', !b) }}>Close</Button>
+                  ) : o.st === 'RTO' ? (
+                    <Link to="/returns-rto/wms-handover" className="font-semibold text-info">Warehouse handover</Link>
+                  ) : (
+                    <Link to="/lastmile-dispatch/riders-on-run" className="font-semibold text-info">Close run sheet</Link>
+                  )}
+                </Td>
+              </tr>
+            )
+          }) : none(cols.length)}
         </Table>
       </>
     )
+  }
 
   return (
     <>
       <PageHead
         title="Delivery lifecycle"
         sub="Every shipment in scope, placed at its stage from OMS order to closure. Each stage checks what it needs before a shipment can move on."
-        actions={!readOnly && <Button variant="yellow" onClick={pull}>Receive new orders from OMS / WMS</Button>}
+        actions={!readOnly && <Button onClick={pull}>Receive new orders from OMS / WMS</Button>}
       />
       <Kpis items={tiles} />
 
-      <div className="mb-3 grid snap-x grid-cols-[repeat(9,minmax(112px,1fr))] gap-2 overflow-x-auto pb-2">
+      <div className="mb-3 grid snap-x grid-cols-[repeat(9,minmax(112px,1fr))] gap-2 overflow-x-auto pb-2" role="list">
         {L.LC.map(([name], i) => {
           const L0 = by[i]
-          // Stage 8 shipments are already delivered or returned: their SLA is settled, not running.
+          // Stage 9 shipments are already delivered or returned: their SLA is settled, not running.
           const late = i < 8 ? L0.filter((o) => o.sla < now).length : 0
           const oldest = L0.length ? Math.min(...L0.map((o) => L.lastEventAt(o))) : 0
           const on = i === stage
           return (
-            <button key={name} onClick={() => go(i)} className={`snap-start rounded-lg border-[1.5px] p-2.5 text-left ${on ? 'border-ink bg-brand text-ink' : 'border-line bg-panel hover:border-ink'}`}>
+            <button key={name} role="listitem" onClick={() => go(i)} className={`flex snap-start flex-col items-start justify-start rounded-lg border-[1.5px] p-2.5 text-left ${on ? 'border-ink bg-brand text-ink' : 'border-line bg-panel hover:border-ink'}`}>
               <i className={`font-mono text-[11.5px] font-bold not-italic ${on ? 'text-[#333]' : 'text-muted'}`}>{String(i + 1).padStart(2, '0')}</i>
               <b className="my-1.5 block font-display text-[32px] font-extrabold leading-none">{L0.length}</b>
               <span className="block text-[13.5px] font-bold leading-tight">{name}</span>
               <small className={`mt-1 block text-xs ${on ? 'text-[#333]' : 'text-muted'}`}>
-                {L0.length ? <>oldest {L.ago(oldest)}{late > 0 && <span className="font-bold text-accent"> · {late} past SLA</span>}</> : 'clear'}
+                {L0.length ? <>oldest {L.ago(oldest)}{late > 0 && <em className="font-bold not-italic text-accent"> · {late} past SLA</em>}</> : 'clear'}
               </small>
             </button>
           )
@@ -592,50 +571,10 @@ export default function DeliveryLifecycle({ readOnly }) {
 
       <Card title={`${stage + 1}. ${L.LC[stage][0]} · ${plural(rows.length, 'shipment')}`}>
         <p className="-mt-1.5 mb-3 text-[13.5px] text-muted">{L.LC[stage][1]}</p>
-        {rows.length || stage === 6 || stage === 5 ? body : <Empty>No shipments at this stage in the current scope</Empty>}
+        {body}
       </Card>
 
-      {arrive && (
-        <Modal
-          title={`Arrival of ${arrive.t.id}`}
-          onClose={() => setArrive(null)}
-          footer={
-            <>
-              <Button onClick={() => setArrive(null)}>Cancel</Button>
-              <Button
-                variant="primary"
-                disabled={!arrive.seal.trim()}
-                onClick={() => {
-                  const { t, seal } = arrive
-                  L.arriveTrip(t, seal)
-                  setArrive(null)
-                  toast(t.sealOk === false ? `${t.id} arrived · seal mismatch (read ${seal.trim().toUpperCase()}, expected ${t.seal})` : `${t.id} arrived · seal intact`, t.sealOk === false)
-                }}
-              >
-                Record arrival
-              </Button>
-            </>
-          }
-        >
-          <p className="mb-3 text-sm text-muted">{arrive.t.vt} · <span className="font-mono">{arrive.t.veh}</span> · {plural(arrive.t.shp, 'shipment')}</p>
-          <Field label="Seal number read at the gate">
-            <input className={`${inputCls} font-mono`} value={arrive.seal} onChange={(e) => setArrive({ ...arrive, seal: e.target.value })} placeholder={`Expected ${arrive.t.seal}`} autoFocus />
-          </Field>
-        </Modal>
-      )}
+      {att && <AttemptModal o={att} onClose={() => setAtt(null)} toast={toast} />}
     </>
-  )
-}
-
-function L_Checks({ items }) {
-  return (
-    <ul className="text-[13px]">
-      {items.map(([l, ok, note]) => (
-        <li key={l} className="flex gap-1.5">
-          <b className={ok === true ? 'text-ok' : ok === false ? 'text-accent' : 'text-muted'}>{ok === true ? '✓' : ok === false ? '✕' : '–'}</b>
-          <span>{l}{note && <span className="text-muted"> · {note}</span>}</span>
-        </li>
-      ))}
-    </ul>
   )
 }

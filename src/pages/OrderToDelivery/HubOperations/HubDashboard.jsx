@@ -1,30 +1,27 @@
 import { Link } from 'react-router-dom'
-import { STATIONS } from '@/config/scope.js'
 import { BUS6, BRULE, HMASTER, hubKind, hubName } from '@/data/hub.js'
-import { CH_TO_BIZ } from '@/data/network.js'
+import { CH_TO_BIZ, NETWORK } from '@/data/network.js'
 import { Badge, Card, PageHead, Table, Td } from '@/components/ui'
 import { hubBars, hubStats } from './services/hubOps.js'
-import { HubSelect, useHub } from './components/parts.jsx'
+import { HubSelect, Sub, useHub } from './components/parts.jsx'
 
 const DESC = { biz: 'B2B and enterprise freight', exp: 'E-commerce and consumer courier', one: 'D2C personal courier', now: 'Hyperlocal in minutes', ful: 'Warehouse stock transfers', spc: 'Cold chain, high value and special handling' }
 
 export default function HubDashboard() {
-  const { hub: k, cityOK, orders, returns } = useHub()
+  const { hub: k, cityOK } = useHub()
   const hm = HMASTER[k]
-  const s = hubStats(k, orders, returns)
+  const s = hubStats(k)
   const kd = hubKind(k)
-  const at = (o) => (kd === 'fc' ? o.fc === k : kd === 'gw' ? STATIONS[o.stn]?.city === k : o.stn === k)
-  // Only B2B, e-commerce and D2C shipments carry a business on the sample orders; the rest have no count yet.
-  const tracked = new Set(Object.values(CH_TO_BIZ))
-  const bizCount = (b) => (tracked.has(b) ? orders.filter((o) => at(o) && CH_TO_BIZ[o.ch] === b && !['DEL', 'RTO', 'CXL'].includes(o.st)).length : null)
+  const at = (o) => (kd === 'fc' ? o.fc === k : kd === 'gw' ? o.city === k : o.stn === k)
+  const bizCount = (b) => NETWORK.orders.filter((o) => at(o) && CH_TO_BIZ[o.ch] === b && !['DEL', 'RTO', 'CXL'].includes(o.st)).length
   const tiles = [['Inbound', s.in, 'inbound-and-outbound-scanning'], ['Sorting', s.sort, 'sorting'], ['Staged', s.stg, 'staging'], ['Outbound', s.out, 'outbound'], ['Returns', s.ret, 'returns'], ['Discrepancies', s.dis, 'hub-discrepancies', s.dis > 0]]
   const zones = [
     ['Inbound', 'Receiving', s.in, 'inbound-and-outbound-scanning'],
     ['Sorting', 'Zone A–D', s.sort, 'sorting'],
     ['Staging', 'Dispatch ready', s.stg, 'staging'],
     ['Returns', 'Reverse flow', s.ret, 'returns'],
-    ['Secure zone', hm.secure ? 'Restricted access' : 'Not at this hub', hm.secure ? 'Open' : '—', '/specialized-services'],
-    ['Cold chain', hm.cold ? 'Temperature controlled' : 'Not at this hub', hm.cold ? 'Open' : '—', '/specialized-services', hm.cold],
+    ['Secure zone', hm.secure ? 'Restricted' : 'Not at this hub', hm.secure ? 0 : '—', '/specialized-services'],
+    ['Cold chain', hm.cold ? 'Controlled' : 'Not at this hub', hm.cold ? 0 : '—', '/specialized-services', hm.cold],
   ]
   const to = (x) => (x.startsWith('/') ? x : `/hub-operations/${x}`)
 
@@ -69,20 +66,20 @@ export default function HubDashboard() {
         </div>
       </div>
       <Card title="Businesses served here">
+        <Sub>One shared facility: the same docks, crew and scanners handle every business, while sorting, documents and custody follow each business’s own rules. Change the businesses served in Hub master.</Sub>
         <Table cols={['Business', 'Shipments here#', 'Handling rules', 'Status']}>
           {BUS6.map(([b, n]) => {
             const on = hm.biz.includes(b)
             return (
               <tr key={b}>
                 <Td><b>{n}</b><br /><small className="text-muted">{DESC[b]}</small></Td>
-                <Td num>{on ? bizCount(b) ?? <small className="text-muted">not tracked</small> : '—'}</Td>
+                <Td num>{on ? bizCount(b) : '—'}</Td>
                 <Td><small>{BRULE[b]}</small></Td>
                 <Td><Badge tone={on ? 'g' : 'n'}>{on ? 'Served' : 'Not served'}</Badge></Td>
               </tr>
             )
           })}
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">One shared facility: the same docks, crew and scanners handle every business, while sorting, documents and custody follow each business’s own rules. Change the businesses served in Hub master.</p>
       </Card>
     </>
   )

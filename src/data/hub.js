@@ -1,11 +1,10 @@
-// Hub data: bags/manifests (MF) and the trips that carry them, derived from the sample orders,
+// Hub data: bags/manifests (MF) and the trips that carry them, from the artifact seed,
 // plus hub master, discrepancies and per-hub session state. Imported once by useNetwork().
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, NETWORK, VCAP, hubDist } from './network.js'
+import { HUBS, NETWORK, SEED_MFS, VCAP, hubDist } from './network.js'
+import { UI_STATE } from './store.js'
 
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
-const NOW = Date.now()
-const HOUR = 3600e3
 const DRIVERS = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Sukhwinder Gill', 'Anil Pawar', 'Venkatesh R', 'Shaikh Javed', 'Ramesh Bhat']
 const PLATE = { BLR: 'KA', BOM: 'MH', DEL: 'HR', HYD: 'TS', MAA: 'TN', CCU: 'WB', NAG: 'MH' }
 
@@ -15,7 +14,8 @@ export const SCAN = {} // 'i'+mfId → inbound session, 'o'+tripId → outbound 
 export const UNL = {} // tripId → { dock, c: { mfId: condition }, done }
 export const HOVX = {} // tripId → handover extras
 export const ARRLOG = []
-export const SEQ = { mf: 3100, trip: 1200, disc: 700, seal: 400000 } // trip: clear of network.js (881+) and Delivery Management (UI_STATE.seq.trip 951+)
+// One counter set with Delivery Management (UI_STATE.seq), continuing from the artifact seed: MF3130, LH905, ...
+export const SEQ = Object.assign(UI_STATE.seq, { disc: 700, seal: 400000 })
 
 /* ---------- hub identity ---------- */
 export const HCAT = { fc: 'Fulfilment and sort centre', gw: 'Gateway hub', ds: 'Delivery station' }
@@ -105,38 +105,10 @@ export function newTrip(bags, st, extra = {}) {
   return t
 }
 
-/* ---------- derive bags and trips from the seed orders (runs once) ---------- */
+/* ---------- seed bags and discrepancies (runs once) ---------- */
+// Bags and their trips come from the artifact seed (network.js); discrepancies follow the artifact discSeed().
 function derive() {
-  const chunk = (L, n) => Array.from({ length: Math.ceil(L.length / n) }, (_, i) => L.slice(i * n, i * n + n))
-  const groups = (st, keyFn) => {
-    const g = {}
-    NETWORK.orders.filter((o) => o.st === st && o.awb).forEach((o) => (g[keyFn(o)] ??= []).push(o))
-    return Object.values(g)
-  }
-  // MAN: sealed bags at the FC; the first few lanes get a planned trip.
-  let planned = 0
-  groups('MAN', (o) => `${o.fc}>${mfDest(o)}`).forEach((os) => {
-    const bags = chunk(os, 6).map((L) => newBag(L[0].fc, mfDest(L[0]), L, 'Closed', L[0].ev.at(-1).t))
-    if (planned < 3) {
-      planned++
-      newTrip(bags, 'Planned', { etd: NOW + (40 + planned * 50) * 60e3, eta: NOW + (40 + planned * 50) * 60e3 + 6 * HOUR })
-    }
-  })
-  // LH: bags in transit on departed trips.
-  groups('LH', (o) => `${o.fc}>${mfDest(o)}`).forEach((os) => {
-    const bags = chunk(os, 6).map((L) => newBag(L[0].fc, mfDest(L[0]), L, 'In transit', L[0].ev.at(-1).t))
-    const dep = Math.min(...os.map((o) => o.ev.at(-1).t))
-    const t = newTrip(bags, 'Departed', { dep, etd: dep })
-    t.eta = dep + t.hrs * HOUR
-  })
-  // INB: same-city shipments arrived on a feeder at the station; cross-city ones on line-haul at the gateway.
-  groups('INB', (o) => `${o.fc}>${mfDest(o)}>${o.stn}`).forEach((os) => {
-    const bags = chunk(os, 6).map((L) => newBag(L[0].fc, mfDest(L[0]), L, 'Received', L[0].ev.at(-2)?.t ?? NOW))
-    const arr = Math.max(...os.map((o) => o.ev.at(-1).t))
-    const t = newTrip(bags, 'Arrived', { arr })
-    t.dep = t.etd = arr - t.hrs * HOUR
-    t.eta = arr
-  })
+  MFS.push(...SEED_MFS)
   // Discrepancy seed
   const L = NETWORK.orders.filter((o) => ['INB', 'DS', 'RTD', 'MAN'].includes(o.st)).slice(-160)
   ;[['Missing', 0.03], ['Extra', 0.015], ['Damaged', 0.03], ['Misrouted', 0.02]].forEach(([ty, p]) =>

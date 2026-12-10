@@ -2,15 +2,16 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Grid, Kpis, LinkBtn, Meter, PageHead, Table, Td, useToast } from '@/components/ui'
+import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { plural } from '@/utils/format.js'
-import { CFG, DG_MAX, MAX_DROPS, PLAN_UI, POOLS, ROUTES, VEH, buildRoute, fo, inPlanning, recalcPool, runPool } from './services/planning.js'
+import { CFG, CFG_LIM, PLAN_UI, POOLS, ROUTES, VEH, buildRoute, fo, inPlanning, recalcPool, runPool } from './services/planning.js'
 import { CLASS_LABEL, DateSelect, Head, NoStations, NumIn, StationSelect, usePlanning } from './components/parts.jsx'
 
 const TUNE = [
-  ['maxStops', 'Maximum stops per load', 4, MAX_DROPS],
-  ['sectors', 'Zones around the station', 1, 12],
+  ['maxStops', 'Maximum stops per load'],
+  ['sectors', 'Zones around the station'],
+  ['hvMax', 'High-value shipments per load'],
 ]
-const cfgKey = () => JSON.stringify(CFG)
 
 export default function PoolingEngine({ readOnly }) {
   const { L, stations, stn, date } = usePlanning()
@@ -20,28 +21,21 @@ export default function PoolingEngine({ readOnly }) {
   const who = user?.roleLabel ?? 'Ops user'
   const P = POOLS.filter((p) => p.stn === stn && p.d === date && p.st !== 'Rejected')
   const ex = PLAN_UI.excluded?.k === stn && PLAN_UI.excluded?.d === date ? PLAN_UI.excluded.ex : []
-  const stale = P.some((p) => p.st === 'Proposed') && PLAN_UI.poolCfg && PLAN_UI.poolCfg !== cfgKey()
 
   const run = () => {
     const n = runPool(stn, date, L)
-    PLAN_UI.poolCfg = cfgKey()
     toast(n ? `${plural(n, 'pool')} proposed` : 'Nothing to pool for this station and day', !n)
   }
   const approve = (p) => {
+    // Shipments cancelled, merged or dispatched since the run leave the load first.
     const gone = p.ids.filter((id) => !fo(id) || !inPlanning(fo(id)))
     if (gone.length) {
       p.ids = p.ids.filter((id) => !gone.includes(id))
       recalcPool(p)
     }
-    if (!p.ids.length) {
-      p.st = 'Rejected'
-      bump()
-      return toast(`${p.id} has no shipments left to deliver`, true)
-    }
-    p.st = 'Approved'
+    p.st = p.ids.length ? 'Approved' : 'Rejected'
     p.by = who
     bump()
-    toast(gone.length ? `${p.id} approved without ${gone.join(', ')} (cancelled, merged or dispatched)` : `${p.id} approved`)
   }
   const route = (p) => {
     const r = buildRoute(p, who)
@@ -69,19 +63,18 @@ export default function PoolingEngine({ readOnly }) {
       {!stations.length ? (
         <Card><NoStations /></Card>
       ) : (
-        <>
-          <Kpis
-            items={[
-              { v: P.length, l: 'Pools' },
-              { v: P.reduce((a, p) => a + p.ids.length, 0), l: 'Shipments pooled' },
-              { v: `${Math.round(P.reduce((a, p) => a + p.solo - p.km, 0))} km`, l: 'Saved against single trips' },
-              { v: P.length ? `${Math.round(P.reduce((a, p) => a + p.fill, 0) / P.length)}%` : '—', l: 'Average vehicle fill' },
-            ]}
-          />
-          <Card title="Proposed loads">
-            {stale && <p className="mb-2 text-sm font-semibold text-accent">Settings changed since these loads were proposed. Run pooling again to apply them.</p>}
-            {P.length ? (
-              <>
+        <Grid cols="g21">
+          <div className="min-w-0">
+            <Kpis
+              items={[
+                { v: P.length, l: 'Pools' },
+                { v: P.reduce((a, p) => a + p.ids.length, 0), l: 'Shipments pooled' },
+                { v: `${Math.round(P.reduce((a, p) => a + p.solo - p.km, 0))} km`, l: 'Saved against single trips' },
+                { v: P.length ? `${Math.round(P.reduce((a, p) => a + p.fill, 0) / P.length)}%` : '—', l: 'Average vehicle fill' },
+              ]}
+            />
+            <Card title="Proposed loads">
+              {P.length ? (
                 <Table cols={['Pool', 'Type', 'Slot', 'Stops#', 'Weight#', 'Vehicle', 'Fill', 'Single trips#', 'Pooled#', 'Status', '']}>
                   {P.map((p) => (
                     <tr key={p.id}>
@@ -91,7 +84,7 @@ export default function PoolingEngine({ readOnly }) {
                       <Td num>{p.ids.length}</Td>
                       <Td num>{p.wt} kg</Td>
                       <Td>{VEH[p.veh].n}</Td>
-                      <Td className="min-w-[110px]"><Meter value={p.fill} /></Td>
+                      <Td className="min-w-[80px]"><Meter value={p.fill} /></Td>
                       <Td num>{p.solo} km</Td>
                       <Td num><b>{p.km} km</b></Td>
                       <Td><Badge tone={p.st === 'Approved' ? 'g' : p.st === 'Routed' ? 'b' : 'y'}>{p.st}</Badge></Td>
@@ -102,56 +95,51 @@ export default function PoolingEngine({ readOnly }) {
                             <LinkBtn onClick={() => { p.st = 'Rejected'; bump() }}>Reject</LinkBtn>
                           </div>
                         )}
-                        {!readOnly && p.st === 'Approved' && <Button small variant="yellow" disabled={!p.ids.length} onClick={() => route(p)}>Build route</Button>}
+                        {!readOnly && p.st === 'Approved' && <Button small onClick={() => route(p)}>Build route</Button>}
                         {p.st === 'Routed' && <LinkBtn onClick={() => openRoute(p)}>Open route</LinkBtn>}
                       </Td>
                     </tr>
                   ))}
                 </Table>
-                <p className="mt-2 text-[13.5px] text-muted">Single trips: each shipment delivered on its own out-and-back trip. Pooled: one shared route.</p>
-              </>
-            ) : (
-              <Empty>No pools yet. Run pooling to group this station’s shipments.</Empty>
-            )}
-          </Card>
-          <Grid>
+              ) : (
+                <Empty>No pools yet. Run pooling to group this station’s shipments.</Empty>
+              )}
+              <p className="mt-2 text-[13.5px] text-muted">Single trips: each shipment delivered on its own out-and-back trip. Pooled: one shared route.</p>
+            </Card>
             {ex.length > 0 && (
               <Card title="Not pooled">
                 <Table cols={['Shipment', 'Reason']}>
-                  {ex.map(([id, why]) => <tr key={id}><Td className="font-mono">{id}</Td><Td>{why}</Td></tr>)}
+                  {ex.map(([id, why]) => <tr key={id}><Td>{fo(id) ? <ShipLink o={fo(id)} /> : id}</Td><Td><small>{why}</small></Td></tr>)}
                 </Table>
               </Card>
             )}
+          </div>
+          <div className="min-w-0">
             <Card title="Rules">
-              <h3 className="mb-1 font-bold">Hard rules (always on)</h3>
+              <p className="mb-1 text-[13.5px] text-muted"><b>Hard rules (always on)</b></p>
               <ul className="mb-3 text-sm">
-                {['Load never exceeds vehicle capacity (600 kg maximum)', `Dangerous goods travel on their own load (never with food, pharma or any other cargo), at most ${DG_MAX} stops`, `High-value shipments limited to ${CFG.hvMax} per load`, 'Cold chain, pharma and dangerous goods go on the mini van'].map((x) => (
-                  <li key={x} className="py-0.5"><b className="text-ok">✓</b> {x}</li>
+                {['Load never exceeds vehicle capacity (600 kg maximum)', 'Dangerous goods never share with food, pharma or temperature-controlled cargo', 'High-value shipments limited per load'].map((x) => (
+                  <li key={x} className="py-0.5 text-ok">✓ <span className="text-ink">{x}</span></li>
                 ))}
               </ul>
-              <label className="mb-3 flex max-w-[260px] flex-col gap-1 text-[13px] text-muted">
-                High-value shipments per load (limit)
-                <NumIn min={1} max={6} disabled={readOnly} value={CFG.hvMax} onCommit={(v) => setCfg('hvMax', v)} />
-              </label>
-              <h3 className="mb-1 font-bold">Tunable</h3>
-              {[['sepTemp', 'Keep temperature-controlled cargo separate'], ['sameSlot', 'Pool by delivery slot']].map(([k, l]) => (
+              <p className="mb-1 text-[13.5px] text-muted"><b>Tunable</b></p>
+              {[['sepTemp', 'Keep temperature-controlled cargo separate'], ['sepDG', 'Dangerous goods on their own load (maximum 6)', 'safety rule'], ['sameSlot', 'Pool by delivery slot']].map(([k, l, s]) => (
                 <label key={k} className="flex cursor-pointer items-center gap-2.5 py-1 text-sm">
                   <input type="checkbox" className="size-4 accent-ink" disabled={readOnly} checked={!!CFG[k]} onChange={(e) => setCfg(k, e.target.checked ? 1 : 0)} />
-                  {l}
+                  {l} {s && <small className="text-muted">{s}</small>}
                 </label>
               ))}
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {TUNE.map(([k, l, mn, mx]) => (
+              <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+                {TUNE.map(([k, l]) => (
                   <label key={k} className="flex flex-col gap-1 text-[13px] text-muted">
-                    {l} ({mn}–{mx})
-                    <NumIn min={mn} max={mx} disabled={readOnly} value={CFG[k]} onCommit={(v) => setCfg(k, v)} />
+                    {l}
+                    <NumIn min={CFG_LIM[k][0]} max={CFG_LIM[k][1]} disabled={readOnly} value={CFG[k]} onCommit={(v) => setCfg(k, v)} />
                   </label>
                 ))}
               </div>
-              <p className="mt-2 text-[13px] text-muted">Maximum stops cannot exceed {MAX_DROPS}, the drops a rider carries per run. Changes apply the next time pooling runs.</p>
             </Card>
-          </Grid>
-        </>
+          </div>
+        </Grid>
       )}
     </>
   )

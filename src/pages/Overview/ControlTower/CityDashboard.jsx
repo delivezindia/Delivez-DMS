@@ -2,12 +2,11 @@ import { useSearchParams } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { CITIES, STATIONS } from '@/config/scope.js'
-import { PIPELINE, RIDERS, ST, fcCity, metrics, stationCity } from '@/data/network.js'
+import { RIDERS, ST, fcCity, metrics, stationCity } from '@/data/network.js'
 import { Badge, Bars, Card, Empty, Grid, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fmtN, inr, pct } from '@/utils/format.js'
-import DashboardTabs from './components/DashboardTabs.jsx'
 import CityMap from './components/CityMap.jsx'
-import { HeadSelect, ScopeNote, SetInHeader, countBy, startOfToday } from './components/shared.jsx'
+import { HeadSelect, ScopeNote, SetInHeader, countBy, useNow } from './components/shared.jsx'
 
 export default function CityDashboard() {
   const { scope } = useScope()
@@ -23,12 +22,11 @@ export default function CityDashboard() {
   const sts = Object.keys(STATIONS).filter((k) => stationCity(k) === h)
   const runs = net.drs.filter((d) => sts.includes(d.stn))
   const c = countBy(Ld)
-  const t0 = startOfToday()
-  const feeders = net.trips.filter((t) => t.kind === 'Feeder' && sts.includes(t.to) && (t.dep || t.etd || 0) >= t0).length
+  const feeders = net.trips.filter((t) => t.kind === 'Feeder' && (t.to === h || sts.includes(t.to))).length
+  useNow(20e3) // the live map refreshes every 20 seconds
 
   return (
     <>
-      <DashboardTabs />
       <PageHead
         title={`${CITIES[h]}: ${m.ofd} out for delivery, ${m.late} late`}
         sub="Live city map, orders, local fleet and crew."
@@ -56,11 +54,11 @@ export default function CityDashboard() {
         <Card title="Live city map">
           <CityMap city={h} orders={Ld} name={CITIES[h]} />
           <p className="mt-2 text-[13.5px] text-muted">
-            Schematic. Station circles show shipments waiting; yellow dots are riders with shipments out; green delivered, red failed.
+            Schematic. Station circles show shipments waiting; yellow dots are riders with shipments out; green delivered, red failed. Refreshes every 20 seconds.
           </p>
         </Card>
         <Card title="Orders by stage">
-          {Ld.length ? <Bars rows={PIPELINE.filter((s) => c[s]).map((s) => [ST[s][0], c[s]])} labelW={130} /> : <Empty>No orders</Empty>}
+          {Ld.length ? <Bars rows={['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'OFD', 'HOLD', 'NDR', 'DEL', 'RTO'].filter((s) => c[s]).map((s) => [ST[s][0], c[s]])} labelW={130} /> : <Empty>No orders</Empty>}
         </Card>
       </Grid>
 

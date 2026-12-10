@@ -1,11 +1,13 @@
+import { Children } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
+import { Empty, Table } from '@/components/ui'
 import { bump } from '@/data/store.js'
 import { hubName } from '@/data/hub.js'
 import { HUB_UI, facilities, hubList, selectedFac, selectedHub } from '../services/hubOps.js'
 
 export function useHub() {
   const net = useNetwork()
-  return { ...net, hub: selectedHub(net.cityOK, net.scope.hub), fac: selectedFac(net.cityOK, net.scope.hub) }
+  return { ...net, hub: selectedHub(net.cityOK, net.scope?.hub), fac: selectedFac(net.cityOK, net.scope?.hub) }
 }
 
 const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px]'
@@ -16,13 +18,18 @@ export function HubSelect({ cityOK, value }) {
     </select>
   )
 }
-export function FacSelect({ cityOK, value }) {
+// bare: header-action select (gate workflow); otherwise a labelled field under the page head.
+export function FacSelect({ cityOK, value, bare }) {
+  const sel = (
+    <select aria-label="Facility" className={selCls} value={value} onChange={(e) => { HUB_UI.fac = e.target.value; bump() }}>
+      {facilities(cityOK).map((k) => <option key={k} value={k}>{hubName(k)}</option>)}
+    </select>
+  )
+  if (bare) return sel
   return (
-    <label className="flex flex-col gap-1 text-[13.5px] text-muted">
+    <label className="mb-3.5 flex max-w-[320px] flex-col gap-1 text-[13.5px] text-muted">
       Facility
-      <select aria-label="Facility" className={selCls} value={value} onChange={(e) => { HUB_UI.fac = e.target.value; bump() }}>
-        {facilities(cityOK).map((k) => <option key={k} value={k}>{hubName(k)}</option>)}
-      </select>
+      {sel}
     </label>
   )
 }
@@ -47,14 +54,23 @@ export const KV = ({ rows }) => (
     {rows.filter(Boolean).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd></div>)}
   </dl>
 )
-// Beep on scan: high tone ok, one mid tone for a warning (duplicate), two low tones on error.
-// One shared AudioContext: browsers cap how many can be open.
-let AC = null
+// Artifact table: an empty body shows one 'Nothing to show in this scope' row.
+export function HT({ cols, children }) {
+  const rows = Children.toArray(children)
+  return (
+    <Table cols={cols}>
+      {rows.length ? rows : <tr><td colSpan={cols.length} className="p-2"><Empty>Nothing to show in this scope</Empty></td></tr>}
+    </Table>
+  )
+}
+// Caption under a card title (the artifact's cardH sub-line).
+export const Sub = ({ children }) => <p className="-mt-1.5 mb-2.5 text-[13.5px] text-muted">{children}</p>
+// Beep on scan: high tone ok, two low tones on error. One shared audio context.
+let ACX = null
 export function beep(ok) {
   try {
-    AC ??= new (window.AudioContext || window.webkitAudioContext)()
-    const C = AC
-    if (C.state === 'suspended') C.resume()
+    ACX ??= new (window.AudioContext || window.webkitAudioContext)()
+    const C = ACX
     const tone = (f, at, type) => {
       const o = C.createOscillator()
       const g = C.createGain()
@@ -65,10 +81,7 @@ export function beep(ok) {
       o.start(C.currentTime + at)
       o.stop(C.currentTime + at + 0.12)
     }
-    if (ok === 'warn') {
-      tone(660, 0, 'triangle')
-      tone(660, 0.18, 'triangle')
-    } else if (ok) tone(1320, 0, 'sine')
+    if (ok) tone(1320, 0, 'sine')
     else {
       tone(220, 0, 'square')
       tone(180, 0.15, 'square')

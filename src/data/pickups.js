@@ -11,11 +11,9 @@ export const PKSLOTS = ['10:00–12:00', '14:00–16:00', '16:00–18:00']
 export const PKFR = ['Merchant not ready', 'Shop closed', 'Packages not packed', 'Address not found', 'Vehicle too small', 'Merchant refused handover']
 export const PKCOND = ['Good', 'Damaged', 'Wet', 'Open or tampered']
 export const PKNX = ['Today 16:00–18:00', 'Today 18:00–20:00', 'Tomorrow 10:00–12:00', 'Tomorrow 14:00–16:00', 'Day after 10:00–12:00']
-export const PKCANCEL = ['Merchant cancelled', 'Duplicate request', 'Address outside service area', 'Raised in error']
 export const EVIDENCE = ['Photo at location', 'GPS location captured', 'Call attempted to merchant']
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export const PK_MAX = 500 // packages in one request
-export const WT_MAX = 1200 // kg, the biggest station vehicle
 
 export const h01 = (s) => ([...String(s)].reduce((h, c) => (Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0), 2166136261) % 10000) / 10000
 // Local midnight `offset` calendar days from today (setDate keeps DST days correct).
@@ -32,7 +30,7 @@ export const dayLabel = (t) => {
 }
 export const todayIdx = () => (new Date().getDay() + 6) % 7 // Monday = 0
 // Merchant that ships a merchant-sourced order (matched by name only).
-export const merOf = (o) => MER[Math.floor(h01(o.id + 'mer') * MER.length)]
+export const merOf = (o) => o.mer ?? MER[Math.floor(h01(o.id + 'mer') * MER.length)]
 
 // End of a 'HH:MM–HH:MM' window on the given day.
 export const winEnd = (date, win) => {
@@ -57,14 +55,12 @@ function fill(p) {
   p.wt ??= +(p.pk * (0.5 + h * 1.6)).toFixed(1)
   p.win ??= p.slot
   p.ap ??= p.st !== 'Requested' || h > 0.35
-  // Packed and labelled, as confirmed by the merchant (Merchant readiness).
-  p.ready ??= p.st !== 'Requested' || h01(p.id + 'rdy') > 0.3
   p.date ??= day0()
   p.sc ??= []
   p.cond ??= {}
   p.otp ??= String(1000 + Math.floor(h01(p.id + 'otp') * 8999))
   if (p.st === 'Failed') {
-    p.evd ??= ['Photo at location', 'GPS location captured', 'Call attempted to merchant']
+    p.evd ??= ['Photo of closed shutter', `GPS ${20 + Math.floor(h * 60)} m from address`, '2 call attempts to merchant']
     p.nx ??= PKNX[2]
   }
   if (p.st === 'Picked' && !p.sc.length) p.sc = Array.from({ length: p.got }, (_, i) => `${p.id}-${i + 1}`)
@@ -92,13 +88,10 @@ Object.keys(STATIONS).forEach((k, i) => {
   })
 })
 
-// Extra approved, packed requests at two stations, two per shared window, so bulk consolidation has
-// something to combine. If today's window has already ended they are booked for tomorrow.
-;[['BLR-KRM', 'Urban Pantry'], ['BLR-KRM', 'Indigo Threads'], ['BOM-ADH', 'Lumen Optics'], ['BOM-ADH', 'Kaveri Retail']].forEach(([k, m], i) => {
-  const slot = PKSLOTS[2]
-  const date = winPassed(day0(), slot) ? day0(1) : day0()
-  seed.push(fill({ id: `PK${4180 + i}`, mer: m, stn: k, addr: `Shop ${21 + i * 7}, ${STATIONS[k].area}`, slot, date, pk: 4 + i * 3, got: 0, st: 'Requested', r: '', t: day0() + 9 * 3600e3, ho: 0, why: '', ap: true, ready: true }))
-})
+// Extra approved requests at two stations so bulk consolidation has something to combine.
+;[['BLR-KRM', 'Urban Pantry'], ['BLR-KRM', 'Indigo Threads'], ['BOM-ADH', 'Lumen Optics'], ['BOM-ADH', 'Kaveri Retail']].forEach(([k, m], i) =>
+  seed.push(fill({ id: `PK${4180 + i}`, mer: m, stn: k, addr: `Shop ${21 + i * 7}, ${STATIONS[k].area}`, slot: PKSLOTS[i % 3], pk: 4 + i * 3, got: 0, st: 'Requested', r: '', t: day0() + 9 * 3600e3, ho: 0, why: '', ap: true })),
+)
 
 export const PICKUPS = seed
 export const SCHEDULES = MER.slice(0, 5).map((m, i) => {
@@ -108,8 +101,6 @@ export const SCHEDULES = MER.slice(0, 5).map((m, i) => {
 })
 export const BULK_RUNS = []
 export const MERCHANT = { hold: {}, notified: {} }
-// First-mile handovers at the origin hub: { key: 'stn|rider', t, exp, rcv, why, ids }
-export const HANDOVERS = []
 
 export const addPickup = (p) => {
   const x = fill({ got: 0, st: 'Requested', r: '', t: Date.now(), ho: 0, why: '', ...p })
@@ -117,66 +108,28 @@ export const addPickup = (p) => {
   return x
 }
 export const nextPkId = (base) => `PK${base + PICKUPS.length}`
-export const nextScheduleId = () => `PS${SCHEDULES.length + 1}`
 
 export const pkEnd = (p) => winEnd(p.date || day0(), p.win)
-export const pkStat = (p) =>
-  p.st === 'Cancelled'
-    ? 'Cancelled'
-    : p.st === 'Picked'
-      ? 'Completed'
-      : p.st === 'Failed'
-        ? p.retry ? 'Rescheduled' : 'Missed'
-        : p.st === 'Assigned'
-          ? pkEnd(p) < Date.now() ? 'Missed' : 'Assigned'
-          : 'Pending'
-export const PK_TONE = { Pending: 'y', Assigned: 'b', Completed: 'g', Missed: 'r', Rescheduled: 'n', Cancelled: 'n' }
+export const pkStat = (p) => (p.st === 'Picked' ? 'Completed' : p.st === 'Failed' || (p.st === 'Assigned' && pkEnd(p) < Date.now()) ? 'Missed' : p.st === 'Assigned' ? 'Assigned' : 'Pending')
+export const PK_TONE = { Pending: 'y', Assigned: 'b', Completed: 'g', Missed: 'r' }
 export const crewLoad = (r, k) => PICKUPS.filter((p) => p.stn === k && p.r === r && p.st === 'Assigned').length
 export const vNeed = (wt) => (wt <= 20 ? 'Two-wheeler' : wt <= 500 ? 'Electric cargo loader' : wt <= 600 ? 'Cargo three-wheeler' : wt <= 1200 ? 'Mini-truck' : '8–14 ft truck')
-export const article = (w) => (/^[aeiou8]/i.test(w) ? 'an' : 'a')
-// Weight estimate for a recurring schedule (the heaviest a generated request can be).
-export const schedWt = (s) => +(s.pk * 2.1).toFixed(1)
-
-// Why a crew cannot be sent yet ('' = can assign). date/win override the pickup's own window.
-export const assignBlock = (p, date = p.date, win = p.win) =>
-  !p.ap
-    ? 'Approve the request first'
-    : MERCHANT.hold[p.mer]
-      ? `${p.mer} is on hold. Release the merchant first.`
-      : !p.ready
-        ? `${p.mer} has not confirmed the packages are packed and labelled`
-        : winPassed(date, win)
-          ? 'That pickup window has already ended. Choose a later window.'
-          : ''
-// A vehicle the rider may use: their own, or a shared station vehicle nobody owns.
-export const vehicleFree = (f, r) => !!f && (!f.who || f.who === r)
+// Station vehicles: shared ones based at the station plus the station riders' own.
+export const pkVehicles = (k) => FLEET.filter((f) => f.base === k || (f.who && RIDERS[k].includes(f.who)))
 export const vehicleById = (id) => FLEET.find((x) => x.id === id)
+export const ENDED = 'That pickup window has already ended. Choose a later window.'
 
-/* ---------- daily generation from recurring schedules ---------- */
-// Creates today's request for every active schedule due today (once per schedule per day).
-// Reserved crew and vehicle are kept on the request and assigned once the merchant confirms readiness.
-export function generateDue(scheds = SCHEDULES) {
-  const today = day0()
-  const due = scheds.filter((s) => s.on && s.days[todayIdx()])
-  const made = []
-  const passed = []
-  due.forEach((s) => {
-    if (PICKUPS.some((p) => p.sched === s.id && p.date === today)) return
-    if (winPassed(today, s.slot)) return passed.push(s)
-    made.push(
-      addPickup({
-        id: nextPkId(5000), mer: s.mer, stn: s.stn, addr: `${s.mer} warehouse, ${STATIONS[s.stn].area}`, slot: s.slot, pk: s.pk,
-        sched: s.id, ap: true, ready: false, date: today, resv: s.res && s.r ? { r: s.r, v: s.v } : null,
-      }),
-    )
-  })
-  return { due, made, passed }
+// Creates today's request for every active schedule due today (Scheduled pickups › Create today's
+// requests). A reserved schedule's crew and vehicle are assigned straight away unless the merchant
+// is on hold (or the window has already ended).
+export function generateToday(scheds = SCHEDULES) {
+  let n = 0
+  scheds
+    .filter((s) => s.on && s.days[todayIdx()] && !PICKUPS.some((p) => p.sched === s.id && p.t >= day0()))
+    .forEach((s) => {
+      const p = addPickup({ id: nextPkId(5000), mer: s.mer, stn: s.stn, addr: `${s.mer} warehouse, ${STATIONS[s.stn].area}`, slot: s.slot, pk: s.pk, sched: s.id, ap: true })
+      if (s.res && s.r && !MERCHANT.hold[s.mer] && !winPassed(day0(), s.slot)) Object.assign(p, { r: s.r, v: s.v, win: s.slot, st: 'Assigned' })
+      n++
+    })
+  return n
 }
-export const GEN = { day: 0 }
-// Runs generateDue once per calendar day; true when it created requests.
-export function autoGenerate() {
-  if (GEN.day === day0()) return false
-  GEN.day = day0()
-  return generateDue().made.length > 0
-}
-autoGenerate()

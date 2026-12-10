@@ -1,20 +1,19 @@
 import { useSearchParams } from 'react-router-dom'
+import { useNetwork } from '@/hooks/useNetwork.js'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { CITIES, REGIONS, STATIONS } from '@/config/scope.js'
-import { HUBS, RIDERS, VCAP, fcCity, metrics, opsCost, stationCity, tripAlloc, tripCost, tripKm } from '@/data/network.js'
-import { Bars, Card, Chip, Empty, Grid, Kpis, LinkBtn, Meter, Note, PageHead, SlaBadge, Table, Td } from '@/components/ui'
-import { fmtN, inr, pct, plural } from '@/utils/format.js'
-import DashboardTabs from './components/DashboardTabs.jsx'
-import { HeadSelect, SetInHeader, useNational, useOpenIn } from './components/shared.jsx'
+import { HUBS, RIDERS, VCAP, fcCity, metrics, stationCity, tripAlloc, tripCost, tripKm } from '@/data/network.js'
+import { Bars, Card, Chip, Empty, Grid, Kpis, LinkBtn, Meter, PageHead, SlaBadge, Table, Td } from '@/components/ui'
+import { fmtN, inr, pct } from '@/utils/format.js'
+import { HeadSelect, ScopeNote, SetInHeader, useOpenIn } from './components/shared.jsx'
 
 export default function RegionalDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
   const openIn = useOpenIn()
-  const net = useNational() // a region covers all its cities, so the header city / hub filter is not applied here
+  const net = useNetwork()
   const q = params.get('reg')
-  const cityReg = Object.keys(REGIONS).find((k) => REGIONS[k].cities.includes(scope.city))
-  const r = REGIONS[scope.reg] ? scope.reg : REGIONS[q] ? q : cityReg || 'S'
+  const r = REGIONS[scope.reg] ? scope.reg : REGIONS[q] ? q : 'S' // an unknown ?reg falls back instead of crashing
   const { name: rn, cities: hs } = REGIONS[r]
   const L = net.orders.filter((o) => hs.includes(o.city) || hs.includes(fcCity(o.fc)))
   const m = metrics(L)
@@ -34,19 +33,22 @@ export default function RegionalDashboard() {
     if (t.st === 'Departed') x.run++
   })
 
-  const { lh, lm, fm, hd, total, perShipment } = opsCost(L, T)
+  const lh = T.reduce((a, t) => a + tripAlloc(t), 0)
+  const lm = m.del * 38 + L.filter((o) => o.att).reduce((a, o) => a + o.att * 38, 0)
+  const fm = L.length * 22
+  const hd = L.length * 9 * 3
+  const total = lh + lm + fm + hd
 
   return (
     <>
-      <DashboardTabs />
       <PageHead
-        title={`${rn} region: ${plural(Object.keys(lanes).length, 'corridor')}, ${inr(total)} operating cost`}
-        sub={`Regional hubs, transport corridors, capacity and costs for ${hs.map((h) => CITIES[h]).join(', ')}.`}
+        title={`${rn} region: ${Object.keys(lanes).length} corridors, ${inr(total)} operating cost`}
+        sub="Regional hubs, transport corridors, capacity and costs."
         actions={
           scope.reg ? (
             <SetInHeader what="Region" />
           ) : (
-            <HeadSelect label="Region" value={r} onChange={(v) => setParams({ reg: v })} options={Object.entries(REGIONS).map(([k, v]) => [k, `${v.name} region`])} />
+            <HeadSelect label="Region" value={r} onChange={(v) => setParams({ reg: v })} options={Object.entries(REGIONS).map(([k, v]) => [k, v.name])} />
           )
         }
       />
@@ -54,10 +56,10 @@ export default function RegionalDashboard() {
         items={[
           { v: fmtN(m.n), l: 'Shipments in region' },
           { v: pct(m.sla), l: 'On time' },
-          { v: T.length, l: 'Trips (line-haul and feeder)' },
+          { v: T.length, l: 'Trips' },
           { v: T.filter((t) => t.st === 'Departed').length, l: 'On the road', tone: 'k' },
           { v: inr(total), l: 'Operating cost (est.)' },
-          { v: inr(perShipment), l: 'Cost per shipment' },
+          { v: inr(m.n ? total / m.n : 0), l: 'Cost per shipment' },
         ]}
       />
 
@@ -74,9 +76,9 @@ export default function RegionalDashboard() {
                   <small className="font-mono">{h}</small>
                 </Td>
                 <Td>{sts.map((k) => <Chip key={k}>{STATIONS[k].name}</Chip>)}</Td>
-                <Td num>{T.filter((t) => t.kind === 'Line-haul' && t.to === h).length}</Td>
-                <Td num>{T.filter((t) => t.kind === 'Line-haul' && t.from === h).length}</Td>
-                <Td num>{L.filter((o) => o.city === h && ['INB', 'DS', 'HOLD', 'NDR'].includes(o.st)).length}</Td>
+                <Td num>{T.filter((t) => t.to === h).length}</Td>
+                <Td num>{T.filter((t) => t.from === h && t.kind === 'Line-haul').length}</Td>
+                <Td num>{L.filter((o) => o.city === h && ['INB', 'DS', 'HOLD', 'OFD', 'NDR'].includes(o.st)).length}</Td>
                 <Td><SlaBadge v={x.sla} /></Td>
                 <Td><LinkBtn onClick={() => openIn.city(h)}>City view</LinkBtn></Td>
               </tr>
@@ -130,13 +132,11 @@ export default function RegionalDashboard() {
         <Card title="Cost breakdown">
           <Bars fmt={inr} rows={[['Line-haul', lh], ['Last mile', lm], ['First mile', fm], ['Hub handling', hd]]} />
           <p className="mt-2 text-[13.5px] text-muted">
-            Line-haul at ₹16–52/km by vehicle, allocated by share of vehicle capacity; last mile ₹38 per attempt; first mile ₹22; ₹9 per hub touch (3 touches).
+            Line-haul at ₹16–52/km by vehicle, allocated to these shipments by their share of vehicle weight capacity; last mile ₹38 per attempt; first mile ₹22; ₹9 per hub touch.
           </p>
         </Card>
       </Grid>
-      <Note>
-        Covers every city in the region; the header business and date range filters apply, the city and hub filters do not. Costs use standard Delivez per-km and handling rates on sample data.
-      </Note>
+      <ScopeNote />
     </>
   )
 }

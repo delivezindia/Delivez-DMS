@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { Note } from '@/components/ui'
-import { REGIONS } from '@/config/scope.js'
-import { CH_TO_BIZ, CLOSED, NETWORK } from '@/data/network.js'
-import { rangeOK } from '@/hooks/useNetwork.js'
-import { useStoreVersion } from '@/data/store.js'
+import { CITIES, DATE_RANGES, FULFILMENT_CENTRES as FCS, REGIONS, STATIONS } from '@/config/scope.js'
+import { CLOSED } from '@/data/network.js'
 
 export const countBy = (L) => L.reduce((c, o) => ((c[o.st] = (c[o.st] || 0) + 1), c), {})
 // Still on its way: not delivered, returned, cancelled, consolidated or split.
@@ -19,30 +17,6 @@ export function useNow(ms = 30e3) {
     return () => clearInterval(id)
   }, [ms])
   return now
-}
-
-export const startOfToday = () => {
-  const d = new Date()
-  d.setHours(0, 0, 0, 0)
-  return d.getTime()
-}
-
-// Whole-network data for the National dashboard: the business and date range filters apply,
-// the region / city / hub filters do not (a national view always covers every city).
-export function useNational() {
-  const { scope } = useScope()
-  const version = useStoreVersion()
-  const { biz, rng } = scope
-  return useMemo(() => {
-    const orders = NETWORK.orders.filter((o) => (!biz || CH_TO_BIZ[o.ch] === biz) && rangeOK(rng, o.created))
-    const ids = new Set(orders.map((o) => o.id))
-    return {
-      version,
-      orders,
-      trips: NETWORK.trips.filter((t) => t.st !== 'Arrived' || rangeOK(rng, t.arr ?? t.dep ?? 0)),
-      drs: NETWORK.drs.filter((d) => d.ids.some((i) => ids.has(i))),
-    }
-  }, [biz, rng, version])
 }
 
 // "Open" from one dashboard row into another: moves the header filter too, so the target page shows that row.
@@ -67,11 +41,21 @@ export function useOpenIn() {
   return { city, biz }
 }
 
+// Header scope in the words the control tower uses: "Bengaluru · All hubs".
+export function useScopeLabel() {
+  const { scope } = useScope()
+  const place = scope.city ? CITIES[scope.city] : scope.reg ? `${REGIONS[scope.reg]?.name} region` : 'All India'
+  const hub = scope.hub ? (STATIONS[scope.hub]?.name ?? FCS[scope.hub]?.name ?? scope.hub) : 'All hubs'
+  return `${place} · ${hub}`
+}
+
 export function ScopeNote() {
-  const { label } = useScope()
+  const { scope } = useScope()
+  const label = useScopeLabel()
+  const range = (DATE_RANGES.find(([k]) => k === scope.rng)?.[1] ?? 'All time').toLowerCase()
   return (
     <Note>
-      Figures follow the header filters ({label}). Revenue and cost use standard Delivez rate and per-km cost tables on sample data.
+      Figures follow the header filters ({label}, {range}). Revenue and cost use standard Delivez rate and per-km cost tables on sample data.
     </Note>
   )
 }

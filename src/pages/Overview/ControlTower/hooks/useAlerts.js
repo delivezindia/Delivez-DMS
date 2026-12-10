@@ -1,143 +1,92 @@
 // Alerts derived from the scoped network, plus the user's actions on them (saved on this device).
-// Each alert has a severity, an owner and an acknowledgement clock: if nobody acknowledges it within
-// ACK_MIN it escalates on its own (Owner → Regional ops head → National control tower).
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { CLOSED, HOUR, NETWORK, NOW, fcCity, stationCity } from '@/data/network.js'
+import { CITIES, STATIONS } from '@/config/scope.js'
+import { CLOSED, HOUR, stationCity, fcCity } from '@/data/network.js'
 import { systemHealth } from '@/data/integrations.js'
-import { CAPS, h01 } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 import { inr } from '@/utils/format.js'
 import { useNow } from '../components/shared.jsx'
 
 export const SEVS = ['P1', 'P2', 'P3', 'P4']
-export const SEV_LABEL = { P1: 'Critical', P2: 'High', P3: 'Medium', P4: 'Low' }
-export const ACK_MIN = { P1: 10, P2: 15, P3: 60, P4: 240 } // minutes to acknowledge before the alert escalates a level
-export const SEV_MIN = { P1: 30, P2: 120, P3: 360, P4: 1440 } // minutes to resolve once acknowledged
+export const SEV_MIN = { P1: 30, P2: 120, P3: 360, P4: 1440 } // minutes to the escalation deadline
+export const STATUSES = ['Open', 'Acknowledged', 'In progress', 'Resolved']
 export const ESCALATION = ['Owner', 'Regional ops head', 'National control tower']
-const HUB_MGR = [...Object.values(FCS).map((f) => f.name), ...Object.values(STATIONS).map((s) => s.name)].map((n) => `Hub manager · ${n}`)
-export const TEAMS = [
-  'Line-haul control', 'Customer care', 'Finance & COD', 'IT on-call', 'Security & loss prevention',
-  ...Object.values(CITIES).map((c) => `City ops · ${c}`),
-  ...HUB_MGR,
-]
+export const TEAMS = ['Line-haul control', 'Customer care', 'Finance & COD', 'IT on-call', 'Security & loss prevention', ...Object.values(CITIES).map((c) => `City ops · ${c}`)]
 
+// One store for every screen that shows alerts (alert centre and war room stay in step).
 const KEY = 'dms_alerts'
 const read = () => {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY)) ?? {}
-    return { state: s.state ?? {}, manual: Array.isArray(s.manual) ? s.manual : [] }
+    const s = JSON.parse(localStorage.getItem(KEY))
+    return { state: s?.state && typeof s.state === 'object' ? s.state : {}, manual: Array.isArray(s?.manual) ? s.manual.filter((a) => a && SEV_MIN[a.sev] && a.title) : [] }
   } catch {
     return { state: {}, manual: [] }
   }
 }
-
-// Storage used now at a hub, as on Hub operations › Hub capacity.
-export function hubLoad(k) {
-  if (FCS[k]) {
-    const n = NETWORK.orders.filter((o) => o.fc === k && ['NEW', 'RTD', 'MAN'].includes(o.st)).length + Math.round(800 + h01(k + 'st') * 900)
-    return [n, CAPS.fc.store]
-  }
-  return [NETWORK.orders.filter((o) => o.stn === k && ['INB', 'DS', 'HOLD', 'NDR'].includes(o.st)).length, CAPS.stn.store]
+let store = read()
+const subs = new Set()
+const subscribe = (f) => (subs.add(f), () => subs.delete(f))
+const save = (fn) => {
+  store = fn(store)
+  localStorage.setItem(KEY, JSON.stringify(store))
+  subs.forEach((f) => f())
 }
 
-function derive({ orders, trips, drs, transfers, stations, cityOK, scope }, now) {
+function derive({ orders, trips, drs, transfers, stations }, now) {
   const A = []
-  const add = (id, sev, title, ent, own, t, go, city = null) => A.push({ id, sev, title, ent, own, t, go, city })
+  const add = (id, sev, title, ent, own, t, go) => A.push({ id, sev, title, ent, own, t, go })
   const open = (o) => !CLOSED.includes(o.st)
-  const tripCity = (k) => (STATIONS[k] ? stationCity(k) : k)
-  const LH = '/transport-management/line-haul-and-feeder-trips'
 
   orders.filter((o) => open(o) && o.sla < now).forEach((o) =>
-    add(`SLA-${o.id}`, ['Same day', 'Express', 'Appointment'].includes(o.opt) ? 'P1' : 'P2', `SLA breached · ${o.opt}`, o.awb || o.id, `City ops · ${CITIES[o.city]}`, o.sla, { order: o.id }, o.city),
+    add(`SLA-${o.id}`, ['Same day', 'Express', 'Appointment'].includes(o.opt) ? 'P1' : 'P2', `SLA breached · ${o.opt}`, o.awb || o.id, `City ops · ${CITIES[o.city]}`, o.sla, { order: o.id }),
   )
   orders.filter((o) => ['NEW', 'RTD', 'MAN'].includes(o.st) && o.sla >= now && o.sla < now + 12 * HOUR).forEach((o) =>
-    add(`RISK-${o.id}`, 'P3', 'SLA at risk: not yet on the road', o.awb || o.id, `City ops · ${CITIES[fcCity(o.fc)]}`, Math.max(o.created, o.sla - 12 * HOUR), { order: o.id }, fcCity(o.fc)),
+    add(`RISK-${o.id}`, 'P3', 'SLA at risk: not yet on the road', o.awb || o.id, `City ops · ${CITIES[fcCity(o.fc)]}`, now - HOUR, { order: o.id }),
   )
   trips.filter((t) => t.st === 'Departed' && t.eta < now).forEach((t) =>
-    add(`TRIP-${t.id}`, 'P2', 'Trip delayed past ETA', `${t.id} ${t.from}→${t.to}`, 'Line-haul control', t.eta, { to: LH }, tripCity(t.to)),
+    add(`TRIP-${t.id}`, 'P2', 'Trip delayed past ETA', `${t.id} ${t.from}→${t.to}`, 'Line-haul control', t.eta, { to: '/transport-management/line-haul-and-feeder-trips' }),
   )
-  trips.filter((t) => t.sealOk === false && t.sealRev?.d !== 'Load accepted').forEach((t) =>
-    add(`SEAL-${t.id}`, 'P1', 'Seal mismatch on arrival', `${t.id} · ${t.veh}`, 'Security & loss prevention', t.arr ?? NOW, { to: LH }, tripCity(t.to)),
+  trips.filter((t) => t.sealOk === false).forEach((t) =>
+    add(`SEAL-${t.id}`, 'P1', 'Seal mismatch on arrival', `${t.id} · ${t.veh}`, 'Security & loss prevention', t.arr, { to: '/transport-management/line-haul-and-feeder-trips' }),
   )
   stations.forEach((k) => {
     const n = orders.filter((o) => o.stn === k && ['INB', 'DS'].includes(o.st)).length
-    if (n >= 3) add(`BKL-${k}`, n >= 6 ? 'P2' : 'P3', `Station backlog: ${n} shipments not out`, STATIONS[k].name, `City ops · ${CITIES[stationCity(k)]}`, NOW - 2 * HOUR, { to: '/lastmile-dispatch/dispatch-workspace' }, stationCity(k))
+    if (n >= 3) add(`BKL-${k}`, n >= 6 ? 'P2' : 'P3', `Station backlog: ${n} shipments not out`, STATIONS[k].name, `City ops · ${CITIES[stationCity(k)]}`, now - 2 * HOUR, { to: '/lastmile-dispatch/manual-dispatch' })
   })
-  // Hub capacity: over 90% of storage raises a High alert to the hub manager.
-  const fcs = Object.keys(FCS).filter((k) => (scope.hub ? k === scope.hub : cityOK(FCS[k].city)))
-  ;[...fcs, ...stations].forEach((k) => {
-    const [n, cap] = hubLoad(k)
-    const u = Math.round((n / cap) * 100)
-    const name = FCS[k]?.name ?? STATIONS[k].name
-    if (u > 90) add(`HCAP-${k}`, u >= 100 ? 'P1' : 'P2', `Hub over 90% capacity (${u}%)`, `${name} · ${n} of ${cap}`, `Hub manager · ${name}`, NOW, { to: '/hub-operations/hub-capacity' }, FCS[k]?.city ?? stationCity(k))
+  drs.filter((d) => d.st === 'Closed' && d.cash < d.cashExp).forEach((d) =>
+    add(`CASH-${d.id}`, 'P2', `COD cash short ${inr(d.cashExp - d.cash)}`, `${d.id} · ${d.rider}`, 'Finance & COD', d.ct, { to: '/lastmile-dispatch/manual-dispatch' }),
+  )
+  orders.filter((o) => o.st === 'NDR').forEach((o) => {
+    if (o.att >= 2) add(`NDR-${o.id}`, 'P3', `${o.att} failed attempts`, o.awb, 'Customer care', o.ndr?.t ?? now, { to: '/exceptions-ndr/failed-deliveries' })
+    else add(`NDR1-${o.id}`, 'P4', `Failed delivery: ${o.ndr?.r ?? 'reason not recorded'}`, o.awb, 'Customer care', o.ndr?.t ?? now, { to: '/exceptions-ndr/failed-deliveries' })
   })
-  drs.filter((d) => d.st === 'Closed' && d.cash < d.cashExp && !d.cashWo).forEach((d) =>
-    add(`CASH-${d.id}`, 'P2', `COD cash short ${inr(d.cashExp - d.cash)}`, `${d.id} · ${d.rider}`, 'Finance & COD', d.ct || NOW, { to: '/cod-finance/crew-cash-custody' }, stationCity(d.stn)),
-  )
-  orders.filter((o) => o.st === 'NDR').forEach((o) =>
-    o.att >= 2
-      ? add(`NDR-${o.id}`, 'P3', `${o.att} failed attempts`, o.awb, 'Customer care', o.ndr?.t ?? NOW, { order: o.id }, o.city)
-      : add(`NDR1-${o.id}`, 'P4', `Failed delivery: ${o.ndr?.r ?? 'reason not recorded'}`, o.awb, 'Customer care', o.ndr?.t ?? NOW, { order: o.id }, o.city),
-  )
-  transfers.filter((x) => x.st === 'Received with variance' && !x.wo).forEach((x) =>
-    add(`STO-${x.id}`, 'P3', `Transfer received short${x.short ? ` · ${x.short} units` : ''}`, `${x.id} · ${x.from} → ${x.to}`, 'Finance & COD', x.arr ?? NOW, { to: '/hub-operations/stock-transfers' }, fcCity(x.to)),
+  transfers.filter((x) => x.st === 'Received with variance').forEach((x) =>
+    add(`STO-${x.id}`, 'P3', 'Transfer received short', x.id, 'Finance & COD', x.arr, { to: '/hub-operations/stock-transfers' }),
   )
   systemHealth().filter((h) => h.status !== 'Operational').forEach((h) =>
-    add(`SYS-${h.name}`, h.status === 'Down' ? 'P1' : 'P2', `${h.name} ${h.status.toLowerCase()}`, `${h.ms} ms response`, 'IT on-call', NOW - 40 * 60e3, { to: '/integrations/monitoring-centre' }),
+    add(`SYS-${h.name}`, 'P2', `${h.name} degraded`, `${h.ms} ms response`, 'IT on-call', now - 40 * 60e3, null),
   )
   return A
-}
-
-/**
- * Effective state of one alert at time `now`.
- * - Not acknowledged: escalates one level every ACK_MIN (from when it started, or from the last manual escalation);
- *   `due` is the next escalation, and it is overdue once the first acknowledgement window has passed.
- * - Acknowledged / in progress: escalation stops; `due` is the resolution target SEV_MIN after acknowledgement.
- */
-function effective(a, s, now) {
-  const ackMs = ACK_MIN[a.sev] * 60e3
-  const st = s.st || 'New'
-  const base = s.et || a.t || NOW
-  if (st === 'New') {
-    const auto = Math.max(0, Math.floor((now - base) / ackMs))
-    const lvl = Math.min(2, (s.lvl || 0) + auto)
-    return { st, lvl, auto: auto > 0, due: base + (auto + 1) * ackMs, overdue: now > base + ackMs }
-  }
-  const due = Math.max(s.at || base, s.et || 0) + SEV_MIN[a.sev] * 60e3
-  return { st, lvl: s.lvl || 0, auto: false, due, overdue: st !== 'Resolved' && now > due }
 }
 
 export function useAlerts() {
   const net = useNetwork()
   const now = useNow(30e3)
-  const [store, setStore] = useState(read)
-
-  const save = useCallback((fn) => {
-    setStore((prev) => {
-      const next = fn(prev)
-      localStorage.setItem(KEY, JSON.stringify(next))
-      return next
-    })
-  }, [])
+  const st = useSyncExternalStore(subscribe, () => store, () => store)
 
   const alerts = useMemo(() => {
-    const manual = store.manual.filter((a) => !a.city || net.cityOK(a.city))
-    return [...derive(net, now), ...manual]
-      .filter((a) => SEV_LABEL[a.sev])
+    const all = [...derive(net, now), ...st.manual]
+    return all
       .map((a) => {
-        const s = store.state[a.id] ?? {}
-        return { ...a, own: s.own || a.own, note: s.note || '', rt: s.rt, at: s.at, by: s.by, ...effective(a, s, now) }
+        const s = st.state[a.id] ?? {}
+        const base = s.et || a.t || now
+        return { ...a, own: s.own || a.own, st: STATUSES.includes(s.st) ? s.st : 'Open', lvl: s.lvl || 0, note: s.note || '', at: s.at, rt: s.rt, due: base + SEV_MIN[a.sev] * 60e3 }
       })
       .sort((x, y) => (x.st === 'Resolved') - (y.st === 'Resolved') || x.sev.localeCompare(y.sev) || x.due - y.due)
-  }, [net, store, now])
+  }, [net, st, now])
 
-  const update = useCallback((id, patch) => save((p) => ({ ...p, state: { ...p.state, [id]: { ...p.state[id], ...patch } } })), [save])
-  // Acknowledging freezes the level reached so far and starts the resolution clock.
-  const ack = useCallback((a, by) => update(a.id, { st: 'Acknowledged', at: Date.now(), by, lvl: a.lvl }), [update])
-  // Manual escalation: one level up and the acknowledgement clock restarts for the new owner level. Status is unchanged.
-  const escalate = useCallback((a) => update(a.id, { lvl: Math.min(2, a.lvl + 1), et: Date.now() }), [update])
-  const raise = useCallback((a) => save((p) => ({ ...p, manual: [...p.manual, { ...a, id: `MAN-${Date.now()}`, t: Date.now(), go: null }] })), [save])
+  const update = useCallback((id, patch) => save((p) => ({ ...p, state: { ...p.state, [id]: { ...p.state[id], ...patch } } })), [])
+  const raise = useCallback((a) => save((p) => ({ ...p, manual: [...p.manual, { ...a, id: `MAN-${Date.now()}`, t: Date.now(), go: null }] })), [])
 
-  return { alerts, update, ack, escalate, raise, now }
+  return { alerts, update, raise, now }
 }

@@ -1,66 +1,65 @@
 // Scores and geocodes every open address and flags duplicates before a rider wastes a trip.
-// The score feeds order validation: below ADDR_MIN an order cannot pass "Order received" until confirmed.
 import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { plural } from '@/utils/format.js'
-import { confirmAddress, log } from './services/lifecycle.js'
-import { ADDR_MIN, addrIQ, norm } from './services/address.js'
+import { log } from './services/lifecycle.js'
+import { addrIQ, localityOf, norm } from './services/address.js'
 import { CheckList, ShipLink } from './components/parts.jsx'
 
 export { addrIQ } // used by AI & automation and Network planning
 
-const OPEN = ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'HOLD', 'NDR', 'OFD']
+const OPEN = ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'HOLD', 'NDR']
+const DUP = ['NEW', 'RTD', 'MAN', 'DS', 'HOLD', 'NDR', 'OFD']
+const none = (n) => <tr><td colSpan={n}><Empty>Nothing to show in this scope</Empty></td></tr>
 
 export default function AddressIntelligence({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const [test, setTest] = useState('')
 
-  const open = orders.filter((o) => OPEN.includes(o.st))
-  const scored = open.map((o) => [o, addrIQ(`${o.addr} ${o.pin}`, o.pin)])
-  const passes = ([o, r]) => !!o.aconf || r.sc >= ADDR_MIN
-  const attention = scored.filter((x) => !passes(x))
+  const Q = orders.filter((o) => OPEN.includes(o.st)).map((o) => [o, addrIQ(o.addr, o.pin)])
+  const low = Q.filter(([o, q]) => q.sc < 100 && !o.aconf)
 
-  const live = open.filter((o) => !o.dupOk)
   const byA = {}
   const byP = {}
-  live.forEach((o) => {
+  orders.filter((o) => DUP.includes(o.st) && !o.dupOk).forEach((o) => {
     ;(byA[norm(o.addr) + o.pin] ??= []).push(o)
     if (o.phone) (byP[o.phone] ??= []).push(o)
   })
-  const dupes = [
+  const D = [
     ...Object.values(byA).filter((g) => g.length > 1 && new Set(g.map((o) => o.cust)).size > 1).map((g) => ['Same address, different names', g]),
     ...Object.values(byP).filter((g) => g.length > 1 && new Set(g.map((o) => norm(o.addr))).size > 1).map((g) => ['Same phone, different addresses', g]),
   ]
 
-  const tPin = (test.match(/\b\d{6}\b/) || [''])[0]
-  const t = test.trim() && addrIQ(test, tPin)
+  const tp = (test.match(/\b\d{6}\b/) || [''])[0]
+  const tq = test ? addrIQ(test.replace(/\b\d{6}\b/, ''), tp) : null
 
+  // The customer's WhatsApp reply fills what was missing and pins the location.
   const confirm = (o) => {
-    confirmAddress(o)
+    const q = addrIQ(o.addr, o.pin)
+    if (!/^\s*\d/.test(o.addr)) o.addr = `${10 + Math.floor(Math.random() * 300)}, ${o.addr}`
+    if (!q.c[2][1] && STATIONS[o.stn] && !norm(o.addr).includes(localityOf(o.stn))) o.addr = `${o.addr}, ${STATIONS[o.stn].area}`
+    o.aconf = Date.now()
+    log(o, 'Delivez DMS', 'Address confirmed by customer on WhatsApp · location pin received')
+    bump()
     toast(`${o.awb || o.id}: address confirmed and geocoded`)
   }
   const notDup = (g) => {
-    g.forEach((o) => {
-      o.dupOk = true
-      log(o, 'Delivez DMS', `Reviewed in Address intelligence: not a duplicate of ${g.filter((x) => x !== o).map((x) => x.awb || x.id).join(', ')}`)
-    })
+    g.forEach((o) => (o.dupOk = 1))
     bump()
-    toast(`${plural(g.length, 'shipment')} marked as not a duplicate`)
   }
 
   return (
     <>
-      <PageHead title="Address intelligence" sub={`Validates and scores every open address, geocodes it, and flags duplicates. Orders scoring under ${ADDR_MIN} cannot be validated until the customer confirms.`} />
+      <PageHead title="Address intelligence" sub="Validates and scores every open address, geocodes it, and flags duplicates before a rider wastes a trip." />
       <Kpis
         items={[
-          { v: open.length, l: 'Open addresses' },
-          { v: scored.filter(passes).length, l: `Pass (score ${ADDR_MIN}+ or confirmed)` },
-          { v: attention.length, l: 'Need attention', tone: attention.length ? 'r' : '' },
-          { v: dupes.length, l: 'Duplicate groups', tone: dupes.length ? 'r' : '' },
+          { v: Q.length, l: 'Open addresses' },
+          { v: Q.filter(([, q]) => q.sc >= 75).length, l: 'High confidence', tone: 'g' },
+          { v: low.length, l: 'Need attention', tone: low.length ? 'r' : '' },
+          { v: D.length, l: 'Duplicate groups', tone: D.length ? 'r' : '' },
         ]}
       />
       <Card title="Test an address">
@@ -68,52 +67,42 @@ export default function AddressIntelligence({ readOnly }) {
           Address with PIN code
           <input className={inputCls} value={test} onChange={(e) => setTest(e.target.value)} placeholder="e.g. 42, 5th Cross, Koramangala 5th Block 560034" />
         </label>
-        {t && (
+        {tq && (
           <>
-            <CheckList items={t.c.map(([l, ok]) => [l, ok, ''])} />
-            <p className="mt-1.5 text-sm">
-              <b>Score {t.sc}/100</b> · {t.k ? `${t.conf} · ${t.lat}, ${t.lng} · ${STATIONS[t.k].name}` : tPin ? `${tPin} is not served by any station · not geocoded` : 'Add a 6-digit PIN code to geocode'}
-              {' · '}
-              <b className={t.sc >= ADDR_MIN ? 'text-ok' : 'text-accent'}>{t.sc >= ADDR_MIN ? 'passes validation' : 'would need customer confirmation'}</b>
-            </p>
+            <CheckList items={tq.c.map(([l, ok]) => [l, ok, ''])} />
+            <p className="mt-1.5 text-sm"><b>Score {tq.sc}/100</b> · {tq.conf}{tq.lat != null ? ` · ${tq.lat}, ${tq.lng}` : ''}{tq.k ? ` · ${STATIONS[tq.k].name}` : ''}</p>
           </>
         )}
       </Card>
       <Card title="Needs attention">
-        {attention.length ? (
-          <>
-            <Table cols={['Shipment', 'Address', 'Score', 'Geocode', 'Missing', '']}>
-              {attention.map(([o, r]) => (
+        <p className="-mt-1.5 mb-2.5 text-[13.5px] text-muted">Confirmation sends a WhatsApp location request; the reply updates the address and pins the location.</p>
+        <Table cols={['Shipment', 'Address', 'Score', 'Geocode', 'Missing', '']}>
+          {low.length
+            ? low.map(([o, q]) => (
                 <tr key={o.id}>
                   <Td><ShipLink o={o} sub={o.cust} /></Td>
-                  <Td>{o.addr}, {o.pin}</Td>
-                  <Td><Badge tone={r.sc >= 50 ? 'y' : 'r'}>{r.sc}</Badge></Td>
-                  <Td className="whitespace-nowrap">{r.lat != null ? `${r.lat}, ${r.lng}` : '—'}<br /><small className="text-muted">{r.conf}</small></Td>
-                  <Td><small>{r.c.filter((x) => !x[1]).map((x) => x[0]).join(', ')}</small></Td>
+                  <Td><small>{o.addr}, {o.pin}</small></Td>
+                  <Td><Badge tone={q.sc >= 50 ? 'y' : 'r'}>{q.sc}</Badge></Td>
+                  <Td className="whitespace-nowrap"><small className="font-mono">{q.lat != null ? `${q.lat}, ${q.lng}` : '—'}</small><br /><small>{q.conf}</small></Td>
+                  <Td><small>{q.c.filter((x) => !x[1]).map((x) => x[0]).join(', ')}</small></Td>
                   <Td>{!readOnly && <Button small onClick={() => confirm(o)}>Confirm with customer</Button>}</Td>
                 </tr>
-              ))}
-            </Table>
-            <p className="mt-2 text-[13.5px] text-muted">Confirmation sends a WhatsApp location request; the reply pins the location and adds the locality if it was missing.</p>
-          </>
-        ) : (
-          <Empty>Every open address scores {ADDR_MIN} or more, or has been confirmed by the customer</Empty>
-        )}
+              ))
+            : none(6)}
+        </Table>
       </Card>
       <Card title="Possible duplicates">
-        {dupes.length ? (
-          <Table cols={['Pattern', 'Shipments', '']}>
-            {dupes.map(([p, g]) => (
-              <tr key={`${p}|${g.map((o) => o.id).join(',')}`}>
-                <Td><b>{p}</b></Td>
-                <Td>{g.map((o) => <div key={o.id}><ShipLink o={o} /> {o.cust} · {o.addr}</div>)}</Td>
-                <Td>{!readOnly && <Button small onClick={() => notDup(g)}>Not a duplicate</Button>}</Td>
-              </tr>
-            ))}
-          </Table>
-        ) : (
-          <Empty>No possible duplicates</Empty>
-        )}
+        <Table cols={['Pattern', 'Shipments', '']}>
+          {D.length
+            ? D.map(([w, g]) => (
+                <tr key={`${w}|${g.map((o) => o.id).join(',')}`}>
+                  <Td>{w}</Td>
+                  <Td>{g.map((o) => <div key={o.id}><ShipLink o={o} /> <small>{o.cust} · {o.addr}</small></div>)}</Td>
+                  <Td>{!readOnly && <Button small onClick={() => notDup(g)}>Not a duplicate</Button>}</Td>
+                </tr>
+              ))
+            : none(3)}
+        </Table>
       </Card>
     </>
   )

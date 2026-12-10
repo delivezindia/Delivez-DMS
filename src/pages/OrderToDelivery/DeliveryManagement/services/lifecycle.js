@@ -1,13 +1,15 @@
 // Delivery lifecycle rules and actions (dummy, in-memory). Every action mutates the sample
 // network, writes a tracking event and calls bump() so the screens refresh.
 import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS, stationOfPin } from '@/config/scope.js'
-import { HOUR, HUBS, NETWORK, RIDERS, SKUS, SLA_H, VCAP, fcCity, hubDist } from '@/data/network.js'
+import { HOUR, HUBS, NDR_REASONS, NETWORK, RIDERS, SKUS, SLA_H, VCAP, fcCity, hubDist } from '@/data/network.js'
 import { HOOKS, UI_STATE, bump } from '@/data/store.js'
 import { CFG } from '@/data/admin.js'
-import { DISC, MFS, createManifests } from '@/data/hub.js'
-import { promise, slotCap, slotClosed, slotUsed, slotsOf, svc } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
+import { DISC, MFS, bayOf, createManifests, zoneOf } from '@/data/hub.js'
+import { slotCap, slotClosed, slotUsed, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
 import { inr, plural } from '@/utils/format.js'
-import { ADDR_MIN, addrIQ, localityOf, norm } from './address.js'
+import { merOf } from '@/data/pickups.js'
+import { riderVehicle } from '@/data/fleet.js'
+import { localityOf, norm } from './address.js'
 
 export const LC = [
   ['Order received', 'Validate order, service type, customer, payment and SLA'],
@@ -76,19 +78,6 @@ const minH = (o) => {
 }
 export const phoneOk = (p) => /^\d{10}$/.test(String(p ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''))
 export const B2B_SVCS = ['Appointment', 'Dock delivery']
-const SVC_KEY = { Appointment: 'Appointment (B2B)', 'Dock delivery': 'Dock delivery (B2B)' }
-
-// Service against Network planning serviceability (radius, restrictions) and the delivery promise (cut-off).
-function svcIssue(o) {
-  const S = svc(o.pin)
-  if (!S.L) return ''
-  const row = (k) => S.L.find((x) => x[0] === k)
-  const bad = [row(SVC_KEY[o.opt] ?? o.opt), o.ob && o.opt !== 'Open box' && row('Open box'), o.qc && row('Doorstep QC')].filter(Boolean).find((x) => !x[1])
-  if (bad) return `${bad[0]} not available at ${o.pin}${bad[2] ? `: ${bad[2]}` : ''}`
-  if (!SLA_H[o.opt] || !FCS[o.fc]) return ''
-  const p = promise(o.fc, o.stn, o.opt, o.created)
-  return p.no ?? ''
-}
 
 // [label, ok, detail]
 export function valChecks(o) {
@@ -96,14 +85,11 @@ export function valChecks(o) {
   const okSvc = b2b ? B2B_SVCS.includes(o.opt) : !B2B_SVCS.includes(o.opt)
   const same = o.opt !== 'Same day' || fcCity(o.fc) === STATIONS[o.stn].city
   const pin = STATIONS[o.stn].pins.includes(o.pin) && !UI_STATE.pinBlk[o.pin] && !UI_STATE.zoneOff[o.stn]
-  const issue = okSvc && same && pin ? svcIssue(o) : ''
   const h = SLA_H[o.opt] || 72
   const mh = minH(o)
   const ph = phoneOk(o.phone)
-  const aq = addrIQ(`${o.addr} ${o.pin}`, o.pin)
-  const aOk = !!o.aconf || aq.sc >= ADDR_MIN
   return [
-    ['Service type', okSvc && same && !issue, !okSvc ? `${o.opt} is not offered for ${o.ch}` : !same ? `Same day needs stock in ${CITIES[STATIONS[o.stn].city]}, but it ships from ${FCS[o.fc].name}` : issue || `${o.opt} · ${o.ch}`],
+    ['Service type', okSvc && same, !okSvc ? `${o.opt} is not offered for ${o.ch}` : !same ? `Same day needs stock in ${CITIES[STATIONS[o.stn].city]}, but it ships from ${FCS[o.fc].name}` : `${o.opt} · ${o.ch}`],
     ['Customer', !!o.cust && ph && !!o.addr, !o.cust ? 'Recipient name missing' : ph ? `${o.cust} · ${maskPh(o.phone)}` : 'Phone number is not a valid Indian number'],
     ['Address & PIN', pin, pin ? `${o.pin} served by ${STATIONS[o.stn].name}` : UI_STATE.pinBlk[o.pin] ? `${o.pin} is suspended: ${UI_STATE.pinBlk[o.pin]}` : `${o.pin} is not serviceable`],
     [
@@ -114,11 +100,6 @@ export function valChecks(o) {
         : o.pay === 'Credit' ? (HOOKS.creditHold(o.cust) ? `${o.cust} is on credit hold · release it in COD & Finance › Credit management` : `B2B credit · GSTIN ${o.gst || 'missing'}`) : 'Prepaid · payment captured in OMS',
     ],
     ['SLA', same && h >= mh, `${h} h promised · ${mh} h minimum on this lane`],
-    [
-      'Address quality',
-      aOk,
-      o.aconf ? 'Confirmed by the customer' : `Score ${aq.sc}/100${aq.sc < 100 ? ` · missing ${aq.c.filter((x) => !x[1]).map((x) => x[0].toLowerCase()).join(', ')}` : ''}${aOk ? '' : ` · needs ${ADDR_MIN}, confirm in Address intelligence`}`,
-    ],
   ]
 }
 export const valFixes = (o) => {
@@ -126,12 +107,11 @@ export const valFixes = (o) => {
   const f = []
   if (!c[0][1] && o.opt === 'Same day') f.push(['exp', 'Switch to Express'])
   if (!c[3][1] && o.pay === 'COD') f.push(['pay', 'Send payment link'])
-  if (!c[5][1]) f.push(['addr', 'Confirm address with customer'])
   return f
 }
 
 export const lcTasks = (o) =>
-  [`AWB + ${plural(o.pcs, 'label')}`, o.val > 50000 ? 'E-way bill' : '', o.pay === 'COD' ? `Collect ${inr(o.cod)}` : '', o.ob ? 'Open-box check' : '', o.qc ? 'Serial / IMEI check' : '', o.slot ? `Slot ${o.slot}` : '', 'OTP handover'].filter(Boolean)
+  [`AWB + ${plural(o.pcs, 'label')}`, o.val > 50000 ? 'E-way bill' : '', o.pay === 'COD' ? `Collect ${inr(o.cod)}` : '', o.ob ? 'Open-box check' : '', o.qc ? 'Serial / IMEI check' : '', o.slot ? `Slot ${o.slot}` : '', o.kind && o.kind !== 'Forward' ? 'Collect old item' : '', 'OTP handover'].filter(Boolean)
 
 export function legs(o) {
   const a = fcCity(o.fc)
@@ -179,6 +159,27 @@ export function bestRider(o) {
   const ok = all.filter((x) => !x[2])
   return (ok.length ? ok : all).sort((a, b) => a[1] - b[1])[0]
 }
+
+// Rider options for one shipment: skills, vehicle, drop cap and COD cap. extra = loads already planned in this pass.
+const hashN = (s) => [...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)
+const RSK = (r) => ({ ob: hashN(r + 'ob') % 100 > 25, qc: hashN(r + 'qc') % 100 > 35, b2b: hashN(r + 'b2') % 100 > 45 })
+export const SKN = { ob: 'Open box', qc: 'Doorstep QC', b2b: 'B2B dock' }
+export const needSk = (o) => [o.ob && 'ob', o.qc && 'qc', o.ch === 'B2B' && 'b2b'].filter(Boolean)
+export const MAX_DROPS = 18
+export const COD_CAP = 50000
+export function riderOpts(o, extra = {}) {
+  const nd = needSk(o)
+  return RIDERS[o.stn].map((r) => {
+    const sk = RSK(r)
+    const miss = nd.filter((k) => !sk[k])
+    const load = riderLoad(o.stn, r) + (extra[r] || 0)
+    const cod = NETWORK.orders.filter((x) => x.st === 'OFD' && x.rider === r && x.pay === 'COD').reduce((a, x) => a + x.cod, 0) + (extra[r + '$'] || 0)
+    const v = riderVehicle(r)
+    const av = !v || v.st === 'Active'
+    return { r, miss, load, cod, av, ok: !miss.length && av && load < MAX_DROPS && cod + (o.cod || 0) <= COD_CAP }
+  })
+}
+export const bestRiderFor = (o, extra) => riderOpts(o, extra).filter((c) => c.ok).sort((a, b) => a.load - b.load)[0] || null
 
 /* ---------- actions ---------- */
 const fcLoc = (o) => FCS[o.fc].name
@@ -241,17 +242,35 @@ export const applyFix = done((o, k) => {
   return validate(o)
 })
 
+// One readiness step from WMS (pick, pack, stage) or the merchant (ready, pickup, received). Returns the event note.
+const WEV = ['Picking initiated', 'Picking completed', 'Packing completed', 'Quality check passed', 'Shipment staged']
+const PK_DIMS = ['25×18×10', '32×24×12', '40×30×20', '20×15×8', '36×28×16']
 export const readyStep = done((o) => {
   const steps = RDS[o.rdm]
-  if ((o.rd ?? 0) >= steps.length || o.blk) return ''
-  const note = steps[o.rd ?? 0]
-  o.rd = (o.rd ?? 0) + 1
-  log(o, o.rdm === 'WMS' ? fcLoc(o) : 'Merchant', note)
+  const n = o.rd ?? 0
+  if (n >= steps.length || o.blk) return ''
+  let loc = fcLoc(o)
+  let note
+  if (o.rdm !== 'WMS') {
+    const mer = merOf(o)
+    note = [`${mer} marked the order ready to ship`, `First-mile pickup assigned to ${TRIP_DRIVERS[hashN(o.id + 'fm') % TRIP_DRIVERS.length]}`, `Collected from ${mer} and received at ${FCS[o.fc].name}`][n]
+    loc = mer
+  } else {
+    const act = n === 0
+      ? `Expected ready by ${new Date((o.rEta = now() + (2 + (hashN(o.id + 'e') % 300) / 100) * HOUR)).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}`
+      : n === 1 ? `Delivery planning prepared · ${legs(o).map((l) => l[2]).join(' → ')}`
+        : n === 2 ? `Imported ${plural(o.pcs, 'package')} · ${(o.dims ??= PK_DIMS[hashN(o.id + 'pd') % PK_DIMS.length])} cm · ${o.wt} kg`
+          : n === 3 ? ((o.fs = 'QC passed'), 'Fulfilment status updated to QC passed')
+            : `Placed in dispatch queue · staging zone ${(o.zone = zoneOf(o))}`
+    note = `WMS: ${WEV[n].toLowerCase()} · ${act}`
+  }
+  o.rd = n + 1
+  log(o, loc, note)
   return note
 })
 
 export const createAwb = done((o) => {
-  if (o.st !== 'NEW' || lcStage(o) !== 2 || blockOf(o)) return false
+  if (o.st !== 'NEW' || lcStage(o) !== 2 || o.blk) return false
   const n = ++UI_STATE.seq.awb
   o.awb = `${CFG.awb}${n}${n % 7}` // prefix from Administration › Configurations
   // E-way bill for any consignment over ₹50,000 (12 digits); keep one already entered at creation.
@@ -262,7 +281,7 @@ export const createAwb = done((o) => {
 })
 
 export const manifest = done((o) => {
-  if (o.st !== 'RTD' || blockOf(o)) return ''
+  if (o.st !== 'RTD' || o.blk) return ''
   return createManifests([o])[0]?.id ?? ''
 })
 const setBags = (t, st) => (t.mfs || []).forEach((id) => {
@@ -277,7 +296,7 @@ export const laneOf = (o) => {
 }
 export const suggestVehicle = (wt, feeder) => (feeder ? ['Tata Ace', 'Bolero Pickup', '14 ft'] : ['17 ft', '20 ft', '24 ft', '32 ft MXL']).find((v) => VCAP[v] >= wt) ?? '32 ft SXL'
 
-const TRIP_DRIVERS = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Anil Pawar']
+const TRIP_DRIVERS = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Anil Pawar', 'Gurpreet Sandhu', 'Venkatesh R', 'Imran Qureshi', 'Prakash Jadhav', 'Sunil Mondal', 'Harish Gowda']
 // Driver the next trip would get (offset = how many trips are created before it in the same action).
 export const nextDriver = (offset = 0) => TRIP_DRIVERS[(UI_STATE.seq.trip + 1 + offset) % TRIP_DRIVERS.length]
 export const assignVehicle = done((orders, driver) => {
@@ -350,16 +369,28 @@ export const arriveOrder = done((o) => {
   o.st = 'INB'
   log(o, HUBS[STATIONS[o.stn].city].name, 'Arrived at destination gateway · seal intact')
 })
+// A trip that arrived with a broken seal stays blocked while its Seal mismatch investigation is Open.
+const sealHold = (o) => [o.trip, ...MFS.filter((m) => m.ids.includes(o.id)).map((m) => m.trip)].filter(Boolean)
+  .map((id) => NETWORK.trips.find((t) => t.id === id))
+  .find((t) => t && t.sealOk === false && DISC.some((d) => d.trip === t.id && d.ty === 'Seal mismatch' && d.st === 'Open'))
+// Returns [ok, message].
 export const inboundScan = done((o) => {
-  if (o.st !== 'INB') return false
+  if (o.st !== 'INB') return [false, `${o.awb}: not waiting for an inbound scan`]
+  const t = sealHold(o)
+  if (t) return [false, `Seal investigation open on ${t.id} · resolve it in Hub operations › Hub discrepancies`]
+  if (o.opt === 'Pickup point') {
+    o.st = 'HOLD'
+    log(o, stnLoc(o), 'Inbound scanned · held at counter for customer pickup (5 days)')
+    return [true, `${o.awb}: received → counter pickup shelf`]
+  }
   o.st = 'DS'
   log(o, stnLoc(o), 'Inbound scanned at delivery station')
-  return true
+  return [true, `${o.awb}: received → bay ${bayOf(o)}`]
 })
 export const recordPod = done((o) => {
   o.pod = { t: now(), pm: o.pay === 'COD' ? 'UPI' : o.pay }
   o.st = 'DEL'
-  log(o, stnLoc(o), `Delivered · received by ${o.cust} · OTP verified${o.pay === 'COD' ? ` · ${inr(o.cod)} by UPI` : ''}`)
+  log(o, stnLoc(o), `Delivered · received by ${o.cust} · ${podReq(o).length ? `${podReq(o).join(' + ')} verified` : 'handed to consignee'}${o.pay === 'COD' ? ` · ${inr(o.cod)} by UPI` : ''}`)
 })
 export const closeOrder = done((o) => {
   if (lcStage(o) !== 8 || !clOk(o)) return ''
@@ -380,9 +411,12 @@ export const slotHours = (s) => {
     const m = String(x).match(/(\d{1,2}):(\d{2})/)
     return m ? +m[1] + +m[2] / 60 : NaN
   })
-  return [a, Number.isNaN(b) ? a + 1 : b]
+  return [a, Number.isFinite(b) ? b : a + 1] // a single time ("14:00 dock slot") is a one-hour window
 }
 export const DAY_NAMES = ['today', 'tomorrow', 'day after']
+export const DOCK_SLOTS = ['10:30 dock slot', '14:00 dock slot']
+// Slots a shipment can be moved to: dock appointments for B2B, the station's customer slots otherwise.
+export const slotChoices = (o) => (o.ch === 'B2B' ? DOCK_SLOTS : slotsOf(o.stn))
 // Why a slot cannot be booked for this shipment ('' = it can).
 export function slotIssue(o, dayOffset, slot) {
   const [, end] = slotHours(slot)
@@ -394,7 +428,7 @@ export function slotIssue(o, dayOffset, slot) {
   if (dayOffset === 0 && !['INB', 'DS', 'OFD', 'NDR', 'HOLD'].includes(o.st)) return 'Not at the destination city yet: the earliest day is tomorrow'
   if (o.stn && slotsOf(o.stn).includes(slot)) {
     if (slotClosed(o.stn, slot, day)) return `${slot} is closed at ${STATIONS[o.stn].name} on that day (closed slot or blackout)`
-    if (o.slot !== slot && slotUsed(o.stn, slot, day) >= slotCap(o.stn, slot)) return `${slot} is full at ${STATIONS[o.stn].name}`
+    if (o.slot !== slot && slotUsed(o.stn, slot, day) >= slotCap(o.stn, slot, day)) return `${slot} is full at ${STATIONS[o.stn].name}`
   }
   return ''
 }
@@ -407,15 +441,17 @@ export const reschedule = done((o, dayOffset, slot) => {
   d0.setHours(0, 0, 0, 0)
   o.slot = slot
   o.sla = d0.getTime() + dayOffset * 24 * HOUR + slotHours(slot)[1] * HOUR
-  if (o.st === 'NDR') o.st = 'DS'
-  log(o, 'Delivez DMS', `Rescheduled to ${DAY_NAMES[dayOffset] ?? `+${dayOffset} days`} ${slot}`)
+  const off = o.st === 'OFD' && dayOffset > 0 && o.rider
+  if (o.st === 'NDR' || off) o.st = 'DS'
+  if (off) o.rider = ''
+  log(o, 'Delivez DMS', `Rescheduled to ${DAY_NAMES[dayOffset] ?? `+${dayOffset} days`} ${slot}${off ? ` · taken off ${off}'s run` : ''}`)
   return ''
 })
 export const MAX_ATT = 3
 // Only a shipment out for delivery can fail an attempt; anywhere else the exception is a hold with a ticket.
 // Returns a short description of what happened.
 export const raiseException = done((o, reason) => {
-  if (o.st === 'OFD') {
+  if (o.st === 'OFD' || (o.st === 'DS' && NDR_REASONS.includes(reason))) {
     o.att++
     o.ndr = { r: reason, t: now() }
     o.st = 'NDR'

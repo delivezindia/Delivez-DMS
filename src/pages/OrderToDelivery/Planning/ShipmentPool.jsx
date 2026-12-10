@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Card, Empty, Kpis, PageHead, StatusBadge, Table, Td } from '@/components/ui'
+import { Card, Empty, Kpis, PageHead, StatusBadge, Table, Td } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
-import { fT, inr, plural } from '@/utils/format.js'
-import { PLCG, cgOf, plDay, plEst, plSlot, poolOf, readiness } from './services/planning.js'
+import { fT, inr } from '@/utils/format.js'
+import { PLCG, cgOf, plDay, plEst, plSlot, poolOf } from './services/planning.js'
 import { CargoBadge, DateSelect, Head, NoStations, StationSelect, usePlanning } from './components/parts.jsx'
 
-export default function ShipmentPool({ readOnly }) {
+export default function ShipmentPool() {
   const { L: all, stations, stn, date } = usePlanning()
   const [tab, setTab] = useState('all')
   const L = all.filter((o) => o.stn === stn && plDay(o) === date)
@@ -24,7 +24,7 @@ export default function ShipmentPool({ readOnly }) {
           <Head>
             <StationSelect stations={stations} value={stn} />
             <DateSelect value={date} />
-            {!readOnly && stations.length > 0 && <Link to="/planning/pooling-engine" className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-brand px-3.5 font-semibold">Run pooling engine</Link>}
+            {stations.length > 0 && <Link to="/planning/pooling-engine" className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-brand px-3.5 font-semibold">Run pooling engine</Link>}
           </Head>
         }
       />
@@ -45,22 +45,21 @@ export default function ShipmentPool({ readOnly }) {
           </button>
         ))}
       </div>
-      <Card title={plural(rows.length, 'shipment')}>
+      <Card title={`${rows.length} shipments`}>
         {rows.length ? (
-          <Table cols={['Shipment', 'Stage', 'Readiness', 'Slot', 'Weight#', 'Cargo', 'Payment', 'Promised by', 'Pool']}>
+          <Table cols={['Shipment', 'Stage', 'Slot', 'Weight#', 'Cargo', 'Payment', 'Promised by', 'Pool']}>
             {rows.map((o) => {
               const p = poolOf(o)
               return (
                 <tr key={o.id}>
                   <Td><ShipLink o={o} sub={o.cust} /></Td>
                   <Td><StatusBadge st={o.st} />{plEst(o) && <><br /><small className="text-muted">estimated</small></>}</Td>
-                  <Td><Badge tone={readiness(o)[1]}>{readiness(o)[0]}</Badge></Td>
                   <Td>{plSlot(o)}</Td>
                   <Td num>{o.wt} kg</Td>
                   <Td><CargoBadge cg={cgOf(o)} /></Td>
                   <Td>{o.pay === 'COD' ? `COD ${inr(o.cod)}` : o.pay}</Td>
-                  <Td className="whitespace-nowrap">{fT(o.sla)}</Td>
-                  <Td>{p ? <><span className="font-mono">{p.id}</span> <Badge tone={p.st === 'Approved' ? 'g' : p.st === 'Routed' ? 'b' : 'y'}>{p.st}</Badge></> : '—'}</Td>
+                  <Td>{fT(o.sla)}</Td>
+                  <Td>{p ? <><span className="font-mono">{p.id}</span> <small className="text-muted">{p.st}</small></> : '—'}</Td>
                 </tr>
               )
             })}

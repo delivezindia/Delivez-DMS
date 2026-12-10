@@ -1,6 +1,7 @@
 // Page title block: menu icon (dark tile, brand icon) + one-line title + one-line subtitle, actions on the right.
 // The icon comes from the menu the page belongs to, so every screen gets it without passing anything;
-// pass `icon` to override. Long titles / subtitles never wrap: they end in "…" and show in full on hover.
+// pass `icon` to override. Long titles end in "…" and show in full on hover; the subtitle wraps so its
+// full text is always visible.
 import { useLocation } from 'react-router-dom'
 import { findLocation } from '@/config/modules.js'
 
@@ -23,7 +24,7 @@ export default function PageHead({ title, sub, actions, icon }) {
             {title}
           </h1>
           {sub && (
-            <p className="mt-0.5 line-clamp-2 text-[14px] text-muted xl:line-clamp-1" title={text(sub)}>
+            <p className="mt-0.5 text-[14px] text-muted">
               {sub}
             </p>
           )}

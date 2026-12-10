@@ -4,6 +4,8 @@ import { STATIONS } from '@/config/scope.js'
 import { NETWORK } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { Badge, Empty } from '@/components/ui'
+// Loads Network planning so Planning uses its station capacity (PLAN_HOOKS.cap).
+import '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
 import { PLAN_UI, cgCls, day0, i2d, inPlanning, next7, oxy } from '../services/planning.js'
 
 // Planning shipments at the stations in scope + the shared station/date selection.
@@ -49,14 +51,14 @@ export function DateSelect({ value }) {
   )
 }
 
-// Number input that lets the user type freely and clamps only on blur or Enter.
+// Number input that commits (clamped to min–max; empty means min) when it changes: on blur or Enter.
 export function NumIn({ value, min, max, onCommit, disabled, className = '' }) {
   const [txt, setTxt] = useState(null)
-  const commit = () => {
-    if (txt == null) return
-    const n = Math.round(+txt)
+  // Reads the field itself, so a value typed just before blur/Enter is never lost.
+  const commit = (raw) => {
     setTxt(null)
-    if (txt.trim() !== '' && Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n)))
+    const n = Math.min(max, Math.max(min, Math.round(+raw) || min))
+    if (n !== value) onCommit(n)
   }
   return (
     <input
@@ -64,8 +66,8 @@ export function NumIn({ value, min, max, onCommit, disabled, className = '' }) {
       className={`min-h-10 rounded-lg border-[1.5px] border-line px-2 text-ink ${className}`}
       value={txt ?? value}
       onChange={(e) => setTxt(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === 'Enter' && commit()}
+      onBlur={(e) => commit(e.target.value)}
+      onKeyDown={(e) => e.key === 'Enter' && commit(e.target.value)}
     />
   )
 }

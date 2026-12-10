@@ -1,18 +1,55 @@
-// Shipment details: one delivery across 17 tabs (opened from All deliveries).
+// Shipment details: one delivery across 17 tabs (opened from All deliveries). Content follows the artifact's sdTab.
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, NETWORK, ST, fcCity, hubDist } from '@/data/network.js'
-import { Badge, Button, Card, Empty, Grid, PageHead, StatusBadge, Table, Td } from '@/components/ui'
-import { fT, inr } from '@/utils/format.js'
+import { useAuth } from '@/context/AuthContext.jsx'
+import { BUSINESSES, CITIES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { CH_TO_BIZ, HUBS, NETWORK, SKUS, VCAP, fcCity, rate } from '@/data/network.js'
+import { BUS6, bagOf, bagSt, crewId, dest, gm, pkgs, sortCode, tripWt } from '@/data/hub.js'
+import { assetOf, btOf, custody, route } from '@/pages/OrderToDelivery/CourierBags/services/bags.js'
+import { Button, Card, Empty, Grid, PageHead, StatusBadge, Table, Td, useToast } from '@/components/ui'
+import { fD, fT, inr } from '@/utils/format.js'
 import * as L from './services/lifecycle.js'
-import { cargoType, crewOf, deliveryId, lrOf, merchantOf, payState, riderVehicle, syncState, volWt } from './components/deliveryColumns.jsx'
+import { addrIQ } from './services/address.js'
+import { clientOf, deliveryId, riderVehicle, volWt } from './components/deliveryColumns.jsx'
 import { ServiceChips, StageBar } from './components/parts.jsx'
 import { actionsFor, useRecordActions } from './components/RecordActions.jsx'
 
 const TABS = ['Overview', 'Packages', 'Addresses', 'Routing', 'Trip details', 'Crew', 'Vehicle', 'Scan history', 'Bag and manifest', 'Documents', 'Communication', 'Delivery attempts', 'Exceptions', 'Payments', 'POD', 'Integration events', 'Audit trail']
-const VERTICAL = { B2B: 'Delivez Biz · B2B', 'E-commerce': 'Delivez Express · E-commerce', D2C: 'Delivez One · D2C' }
+const bizName = (o) => BUSINESSES.find((b) => b[0] === CH_TO_BIZ[o.ch])?.[1] ?? o.ch
+const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
+const mPh = (p) => String(p ?? '').replace(/(\+91\s?\d{2})\d+(\d{3})$/, '$1•••••$2')
+const vnum = (o, w) => `+91 80 4000 ${String(1000 + Math.floor(h01(o.id + w) * 8999))}`
+const podDist = (o) => +(h01(o.id + 'pd') < 0.07 ? 0.6 + h01(o.id) * 2.4 : h01(o.id + 'pd2') * 0.3).toFixed(2)
+const declWt = (o) => +o.items.reduce((a, i) => a + i.q * (SKUS.find((k) => k.sku === i.sku)?.w ?? 0), 0).toFixed(1)
+const RSK = (r) => ({ ob: h01(r + 'ob') > 0.25, qc: h01(r + 'qc') > 0.35, b2b: h01(r + 'b2') > 0.45 })
+const SKN = { ob: 'Open box', qc: 'Doorstep QC', b2b: 'B2B dock' }
+const OOUT = { RTD: 'Shipment created', LH: 'Shipment dispatched', INB: 'In-transit status', DS: 'In-transit status', OFD: 'Updated ETA', NDR: 'Delivery failed', DEL: 'Delivered with POD', RTO: 'Return completed' }
+// Billing events for the shipment (freight, COD fee, surcharges).
+function bev(o) {
+  const codFee = o.pay === 'COD' ? Math.max(30, o.cod * 0.015) : 0
+  const E = [[o.st === 'RTO' ? 'RTO charge' : 'Freight', o.st === 'RTO' ? rate(o) * 0.8 : rate(o) - codFee]]
+  if (o.pay === 'COD' && o.st === 'DEL') E.push(['COD fee', codFee])
+  if (o.att && o.st === 'DEL') E.push(['Reattempt fee', o.att * 25])
+  if (o.ob) E.push(['Open-box surcharge', 20])
+  if (o.qc) E.push(['Doorstep QC surcharge', 30])
+  const dw = declWt(o)
+  if (o.wt > dw * 1.04 && o.wt - dw > 0.2) E.push(['Weight difference', (o.wt - dw) * 15])
+  return E
+}
+const fakeChk = (o) => {
+  const km = podDist(o)
+  const slot = o.slot && (() => { const [a, b] = L.slotHours(o.slot); const h = new Date(o.pod.t).getHours(); return h < a || h >= b })()
+  const otp = h01(o.id + 'otp') < 0.08
+  const dup = h01(o.id + 'dup') < 0.04
+  return [['Location', km <= 0.5, `${km} km from address`], ['Time', !slot, slot ? 'Outside booked slot' : 'Plausible'], ['OTP', !otp, otp ? 'Entered after 3 failed tries' : 'First try'], ['Photo', !dup, dup ? 'Matches another POD' : 'Unique']]
+}
+
+// Table with the artifact's empty row when there is nothing to list.
+const T2 = ({ cols, children }) => {
+  const rows = [children].flat(2).filter(Boolean)
+  return <Table cols={cols}>{rows.length ? rows : <tr><td colSpan={cols.length}><Empty>Nothing to show in this scope</Empty></td></tr>}</Table>
+}
 
 function KV({ rows }) {
   return (
@@ -28,20 +65,12 @@ function KV({ rows }) {
 }
 
 
-function stageChecks(o) {
-  const s = L.lcStage(o)
-  if (s === 0) return L.valChecks(o).map(([l, ok, n]) => [l, o.vErr || ok ? ok : 'auto', n])
-  if (s === 1) return L.RDS[o.rdm].map((x, k) => [x, k < o.rd ? true : 'auto', ''])
-  if (s === 2) return [['Delivery tasks', 'auto', L.lcTasks(o).join(' · ')]]
-  if (s === 3) return L.legs(o).map(([a, b, k]) => [k, 'auto', `${a} → ${b}`])
-  if (s === 7) return [['POD required', 'auto', L.podReq(o).join(' · ')]]
-  if (s === 8) return L.clChecks(o)
-  return []
-}
 
 export default function ShipmentDetails({ readOnly }) {
   useNetwork() // re-render on store changes
   const { id } = useParams()
+  const { user } = useAuth()
+  const toast = useToast()
   const [tab, setTab] = useState('Overview')
   const [reveal, setReveal] = useState(false)
   const { run, modal } = useRecordActions({ readOnly })
@@ -54,37 +83,59 @@ export default function ShipmentDetails({ readOnly }) {
       </Empty>
     )
 
+  // Privacy as in the artifact: administrators see the phone; read-only roles see initials and the station area.
+  const pv = { n: !readOnly || reveal, ad: !readOnly || reveal, ph: ['super_admin', 'admin'].includes(user?.role) || reveal }
+  const name = pv.n ? o.cust : o.cust.split(' ').map((w) => `${w[0]}.`).join(' ')
+  const doReveal = () => {
+    const why = ['Customer called about delivery', 'Rider cannot find address', 'Claim investigation'][Math.floor(h01(o.id + (user?.role ?? '')) * 3)]
+    L.log(o, 'Delivez DMS', `Customer details revealed by ${user?.roleLabel ?? 'Ops user'} · ${why}`) // audit trail for data access
+    setReveal(true)
+    toast(`Revealed · logged with reason: ${why}`)
+  }
   const trip = o.trip && NETWORK.trips.find((t) => t.id === o.trip)
-  const run_ = NETWORK.drs.find((d) => d.ids.includes(o.id))
-  const ph = reveal ? o.phone || '—' : L.maskPh(o.phone)
-  const toggleReveal = () => {
-    if (!reveal) L.log(o, 'Delivez DMS', 'Customer phone revealed on Shipment details') // audit trail for data access
-    setReveal(!reveal)
+  const d = NETWORK.drs.find((x) => x.ids.includes(o.id)) || (o.pod?.drs && NETWORK.drs.find((x) => x.id === o.pod.drs))
+  const m = o.mf && gm(o.mf)
+  const r = o.hl ? null : route(fcCity(o.fc), o.city)
+  const q = addrIQ(o.addr, o.pin)
+  const vol = volWt(o)
+  const docLink = (k, ref, l) => <Link key={k + ref} to={`/delivery-management/labels-and-documents?doc=${k}&id=${ref}`} className="font-semibold text-info">{l}</Link>
+  const stageChecks = () => {
+    const s = L.lcStage(o)
+    if (s === 0) return L.valChecks(o).map(([l, ok, n]) => [l, o.vErr || ok ? ok : 'auto', n])
+    if (s === 1) return L.RDS[o.rdm].map((x, k) => [x, k < o.rd ? true : 'auto', ''])
+    if (s === 2) return [['Delivery tasks', 'auto', L.lcTasks(o).join(' · ')]]
+    if (s === 3) return L.legs(o).map(([a, b, k]) => [k, 'auto', `${a} → ${b}`])
+    if (s === 7) return [['POD required', 'auto', L.podReq(o).join(' · ')]]
+    if (s === 8) return L.clChecks(o)
+    return []
   }
-  const lhHours = fcCity(o.fc) === o.city ? 1.5 : +(2 + hubDist(fcCity(o.fc), o.city) * 0.045).toFixed(1)
-  const slotOk = (t) => {
-    if (!o.slot) return null
-    const [a, b] = L.slotHours(o.slot)
-    const h = new Date(t).getHours() + new Date(t).getMinutes() / 60
-    return h >= a && h <= b
-  }
-  const outbound = o.ev.filter((e) => ['RTD', 'LH', 'OFD', 'DEL', 'NDR', 'RTO'].includes(e.s))
+  const comms = [
+    ...o.ev.filter((e) => OOUT[e.s]).map((e) => [e.t, 'To OMS / customer', OOUT[e.s]]),
+    ...o.ev.filter((e) => /Customer comms|Customer|Note/.test(e.loc) || e.note.startsWith('Note:')).map((e) => [e.t, e.loc, e.note]),
+  ].sort((a, b) => b[0] - a[0])
+  const integ = [
+    ...o.ev.slice(0, 1).map((e) => [e.t, `${o.src === 'WMS' ? 'WMS' : 'OMS'} → DMS`, 'Order confirmed', e.note]),
+    ...o.ev.filter((e) => OOUT[e.s]).map((e) => [e.t, 'DMS → OMS', OOUT[e.s], e.note]),
+  ].sort((a, b) => b[0] - a[0])
+  const audit = o.ev.filter((e) => /Edited by|Note|AI|approval|Intercept|revealed|override/i.test(e.note)).map((e) => [e.t, /revealed|override/i.test(e.note) ? user?.roleLabel ?? 'Ops user' : 'System', e.note, 'Done']).sort((a, b) => b[0] - a[0])
+  const req = o.book && `${o.book.veh} · ${o.book.route} · POD ${o.book.pod}${o.book.skills?.length ? ` · ${o.book.skills.join(', ')}` : ''}${o.book.equip?.length ? ` · ${o.book.equip.join(', ')}` : ''}`
 
   const body = {
     Overview: (
       <>
-        <StageBar o={o} checks={stageChecks(o)} />
+        <StageBar o={o} checks={stageChecks()} />
         <div className="mt-4">
           <KV
             rows={[
-              ['Delivery ID', <span className="font-mono">{deliveryId(o)}</span>],
+              ['Delivery ID', deliveryId(o)],
               ['Shipment / order', `${o.id} · ${o.ref}`],
-              ['Business', VERTICAL[o.ch]],
-              ['Service', o.opt],
-              ['Client', o.ch === 'B2B' ? o.cust : merchantOf(o)],
-              ['Created', `${fT(o.created)} · ${o.via ? `Ops user (${o.via})` : `${o.src} integration`}`],
-              ['Promised delivery', `${fT(o.sla)} · ${L.isTerminal(o) ? ST[o.st][0] : L.slaLeft(o).text}`],
-              ['Notes', o.notes.length ? o.notes.map((n) => n.text).join(' · ') : 'None'],
+              ['Business', bizName(o)],
+              ['Service', <ServiceChips o={o} />],
+              ['Client', clientOf(o)],
+              ['Created', `${fT(o.created)} · ${o.src}`],
+              ['Promised delivery', <>{fT(o.sla)} · <span className={!L.isTerminal(o) && L.slaLeft(o).late ? 'font-semibold text-accent' : ''}>{L.isTerminal(o) ? '—' : L.slaLeft(o).text}</span></>],
+              req && ['Requirements', req],
+              o.notes.length > 0 && ['Notes', o.notes.map((n, i) => <div key={i}>{n.text}</div>)],
             ]}
           />
         </div>
@@ -92,22 +143,21 @@ export default function ShipmentDetails({ readOnly }) {
     ),
     Packages: (
       <>
-        {o.pcs > 8 && <p className="mb-2 text-[13.5px] text-muted">Showing 8 of {o.pcs} packages; the rest share the same dimensions and weight.</p>}
-        <Table cols={['Package barcode', 'Dimensions', 'Weight']}>
-          {Array.from({ length: Math.min(o.pcs, 8) }, (_, i) => (
-            <tr key={i}>
-              <Td className="font-mono">{o.awb ? (o.pcs > 1 ? `${o.awb}-${String(i + 1).padStart(3, '0')}` : o.awb) : `PKG-${o.id}-${i + 1}`}</Td>
+        <T2 cols={['Package barcode', 'Dimensions', 'Weight']}>
+          {pkgs(o.awb ? o : { ...o, awb: o.id }).map((p) => (
+            <tr key={p}>
+              <Td className="font-mono">{p}</Td>
               <Td>{o.dims} cm</Td>
-              <Td>{(o.wt / Math.max(1, o.pcs)).toFixed(1)} kg</Td>
+              <Td>{(o.wt / Math.max(1, o.pcs)).toFixed(2)} kg</Td>
             </tr>
           ))}
-        </Table>
+        </T2>
         <div className="mt-4">
-          <KV rows={[['Declared weight', `${o.wt} kg`], ['Packed weight (WMS)', `${(o.wt * 1.03).toFixed(1)} kg`], ['Volumetric weight', `${volWt(o).toFixed(1)} kg`], ['Chargeable', `${Math.max(o.wt, volWt(o)).toFixed(1)} kg`], ['Cargo type', cargoType(o)]]} />
+          <KV rows={[['Declared weight', `${declWt(o)} kg`], ['Packed weight (WMS)', `${o.wt} kg`], ['Volumetric weight', `${vol.toFixed(1)} kg`], ['Chargeable', `${Math.max(o.wt, vol).toFixed(1)} kg`]]} />
         </div>
-        <Table cols={['Item', 'SKU', 'Serial', 'Qty#', 'Value#']}>
-          {o.items.map((i) => (
-            <tr key={i.sku}>
+        <T2 cols={['Item', 'SKU', 'Serial', 'Qty#', 'Value#']}>
+          {o.items.map((i, k) => (
+            <tr key={`${i.sku}-${k}`}>
               <Td>{i.n}</Td>
               <Td className="font-mono">{i.sku}</Td>
               <Td className="font-mono">{i.sr || '—'}</Td>
@@ -115,24 +165,24 @@ export default function ShipmentDetails({ readOnly }) {
               <Td num>{inr(i.q * i.p)}</Td>
             </tr>
           ))}
-        </Table>
+        </T2>
       </>
     ),
     Addresses: (
       <Grid>
         <Card title="Pickup">
-          <KV rows={[['From', FCS[o.fc].name], ['Contact', 'Dock supervisor'], ['Ready', fT(o.created + 2 * 3600e3)]]} />
+          <KV rows={[['From', o.hl ? 'Merchant shop' : FCS[o.fc].name], ['Contact', 'Dock supervisor'], ['Ready', fT(o.rEta || o.created + 3600e3)]]} />
         </Card>
         <Card title="Delivery">
           <KV
             rows={[
-              ['Recipient', o.cust],
-              ['Address', `${o.addr}, ${CITIES[o.city]} ${o.pin}`],
-              ['Phone', <>{ph} <button onClick={toggleReveal} className="ml-1 font-semibold text-info">{reveal ? 'Hide' : 'Reveal'}</button></>],
+              ['Recipient', name],
+              ['Address', pv.ad ? `${o.addr}, ${CITIES[o.city]} ${o.pin}` : `${STATIONS[o.stn].area}, ${CITIES[o.city]} ${o.pin}`],
+              ['Phone', pv.ph ? o.phone || '—' : <>{mPh(o.phone)} <button onClick={doReveal} className="ml-1 font-semibold text-info">Reveal</button></>],
+              ['Geocode', q.lat == null ? 'Not geocoded' : `${q.lat}, ${q.lng} · ${q.conf.toLowerCase()} (score ${q.sc})`],
               ['Station', STATIONS[o.stn].name],
               ['Time window', o.slot || 'Any time'],
-              ['Landmark', o.landmark || '—'],
-              ['Instructions', o.instr || '—'],
+              o.instr && ['Instructions', o.instr],
             ]}
           />
         </Card>
@@ -140,166 +190,180 @@ export default function ShipmentDetails({ readOnly }) {
     ),
     Routing: (
       <>
-        <Table cols={['#', 'Leg', 'From', 'To']}>
+        <T2 cols={['#', 'Leg', 'From', 'To']}>
           {L.legs(o).map(([a, b, k], i) => (
             <tr key={k}>
               <Td>{i + 1}</Td>
-              <Td><b>{k}</b></Td>
+              <Td>{k}</Td>
               <Td>{a}</Td>
               <Td>{b}</Td>
             </tr>
           ))}
-        </Table>
+        </T2>
         <div className="mt-4">
-          <KV rows={[['Hub path', fcCity(o.fc) === o.city ? `${FCS[o.fc].name} → ${STATIONS[o.stn].name}` : `${HUBS[fcCity(o.fc)].name} → ${HUBS[o.city].name}`], ['Estimated hub transit', trip ? `${trip.hrs} h ${trip.kind.toLowerCase()} (${trip.id})` : fcCity(o.fc) === o.city ? `${lhHours} h feeder` : `${lhHours} h line-haul`], ['Sort code', <span className="font-mono">{`${o.city} · ${o.stn.split('-')[1]} · B${String((+o.pin.slice(-2) % 12) + 1).padStart(2, '0')}`}</span>]]} />
+          <KV rows={[['Hub path', r ? r.p.map((h) => HUBS[h]?.name ?? h).join(' → ') : 'Direct, hub bypassed'], ['Estimated hub transit', r ? `${r.h} h` : '—'], ['Sort code', <span className="font-mono">{sortCode(o)}</span>]]} />
         </div>
       </>
     ),
-    'Trip details': trip || run_ ? (
+    'Trip details': trip || d ? (
       <KV
         rows={[
-          trip && ['Trip', `${trip.id} · ${trip.kind}`],
-          trip && ['Lane', `${CITIES[trip.from] ?? trip.from} → ${STATIONS[trip.to]?.name ?? CITIES[trip.to] ?? trip.to}`],
+          trip && ['Trip', <><span className="font-mono">{trip.id}</span> · {trip.kind} · {trip.type || (trip.kind === 'Line-haul' ? 'Intercity' : 'Round')}</>],
+          trip && ['Lane', `${HUBS[trip.from]?.name ?? FCS[trip.from]?.name ?? trip.from} → ${dest(trip.to)}`],
           trip && ['Vehicle', `${trip.veh} · ${trip.vt}`],
-          trip && ['Seal', <>{trip.seal} {trip.sealOk === false && <Badge tone="r">Seal mismatch</Badge>}</>],
+          trip && ['Seal', <>{trip.seal}{trip.sealOk === false && <> · <span className="text-accent">mismatch on arrival</span></>}</>],
           trip && ['Departed', trip.dep ? fT(trip.dep) : 'Not yet'],
           trip && ['ETA / arrived', trip.arr ? `Arrived ${fT(trip.arr)}` : fT(trip.eta)],
-          run_ && ['Run sheet', `${run_.id} · ${run_.rider} · ${run_.st}`],
+          trip && ['Load', `${Math.round((tripWt(trip) / (VCAP[trip.vt] || 5000)) * 100)}% of capacity`],
+          d && ['Run sheet', <><span className="font-mono">{d.id}</span> · {d.st} · {d.ids.length} drops</>],
         ]}
       />
     ) : (
       <Empty>Not on a trip or run yet</Empty>
     ),
-    Crew: crewOf(o) !== '—' ? (
-      <KV rows={[['Rider', o.rider || '—'], ['Station', STATIONS[o.stn].name], ['Skills', [o.ob && 'Open box', o.qc && 'Doorstep QC', 'COD'].filter(Boolean).join(', ')], ['Licence', 'Two-wheeler · valid'], ['Contact', 'Masked · call through the Delivez IVR'], ['Driver', trip?.drv ?? '—']]} />
+    Crew: o.rider || trip ? (
+      <KV
+        rows={[
+          o.rider && ['Rider', <>{o.rider} · <span className="font-mono">{`DZE${10000 + Math.floor(h01(o.rider) * 89999)}`}</span></>],
+          o.rider && ['Station', STATIONS[o.stn].name],
+          o.rider && ['Skills', Object.entries(RSK(o.rider)).filter((x) => x[1]).map((x) => SKN[x[0]]).join(', ') || 'Standard'],
+          o.rider && ['Licence', 'Valid'],
+          o.rider && ['Contact (masked)', vnum(o, 'r')],
+          trip && ['Driver', <>{trip.drv} · <span className="font-mono">{crewId(trip)}</span></>],
+        ]}
+      />
     ) : (
       <Empty>No crew assigned yet</Empty>
     ),
     Vehicle: o.rider || trip ? (
-      <KV rows={[['Registration', riderVehicle(o) || trip?.veh || '—'], ['Type', o.rider ? 'Electric two-wheeler' : trip?.vt ?? '—'], ['GPS', 'Online · ping 2 min ago'], ['Fuel / battery', o.rider ? '78% battery' : '64% fuel'], ['Inspection today', 'Passed'], ['Insurance', 'Valid to Mar 2027']]} />
+      <KV rows={[['Registration', <span className="font-mono">{riderVehicle(o) || trip.veh}</span>], ['Type', o.rider ? 'Electric two-wheeler · Two-wheeler' : `${trip.vt} · Truck`], ['GPS', `Online · ping ${1 + Math.floor(h01(o.id + 'gps') * 9)} min ago`], ['Fuel / battery', `${40 + Math.floor(h01(o.id + 'lvl') * 55)}%`], ['Inspection today', h01(o.id + 'in') < 0.85 ? 'Done' : 'Due'], ['Insurance', fD(new Date(new Date().getFullYear() + 1, 2, 31))]]} />
     ) : (
       <Empty>No vehicle linked yet</Empty>
     ),
     'Scan history': (
-      <Table cols={['Time', 'Status', 'Location', 'Event']}>
+      <T2 cols={['Time', 'Status', 'Location', 'Event']}>
         {o.ev.slice().reverse().map((e, i) => (
           <tr key={i}>
             <Td className="whitespace-nowrap">{fT(e.t)}</Td>
             <Td><StatusBadge st={e.s} /></Td>
             <Td>{e.loc}</Td>
-            <Td>{e.note}</Td>
+            <Td><small>{e.note}</small></Td>
           </tr>
         ))}
-      </Table>
+      </T2>
     ),
-    'Bag and manifest': o.mf || ['LH', 'INB', 'DS', 'OFD', 'DEL', 'NDR', 'RTO', 'HOLD'].includes(o.st) ? (
-      <KV rows={[['Bag', o.mf ? `BG${o.mf.slice(2)}` : 'Bagged at origin · bag not linked'], ['Manifest', o.mf ?? '—'], ['Seal', `BS${400000 + (+o.id.replace(/\D/g, '') % 99999)}`], ['Route', `${fcCity(o.fc)} → ${o.city}`], ['Contents', `${o.pcs} pcs · ${o.wt} kg`]]} />
+    'Bag and manifest': m ? (
+      <>
+        <KV rows={[['Bag', <><span className="font-mono">{bagOf(m)}</span> · {btOf(m)} · asset {assetOf(m)}</>], ['Manifest', <><span className="font-mono">{m.id}</span> · {bagSt(m)}</>], ['Seal', m.seal || '—'], ['Route', `${m.fc} → ${dest(m.to)}`], ['Contents', `${m.ids.length} shipments · ${m.wt} kg`]]} />
+        <h3 className="mb-1.5 mt-3 font-display text-lg font-bold">Bag custody</h3>
+        <ul className="text-sm">
+          {custody(m).map(([t, e, dd, w], i) => <li key={i} className="border-l-2 border-line py-1 pl-3"><b>{e}</b> · <small>{fT(t)}</small><br />{dd} · <small>{w}</small></li>)}
+        </ul>
+      </>
     ) : (
-      <Empty>Not bagged yet</Empty>
+      <Empty>{o.hl ? 'Hyperlocal: no bag' : 'Not bagged yet'}</Empty>
     ),
     Documents: (
       <>
-        <div className="mb-3 flex flex-wrap gap-2">
-          {[['label', 'Shipping label'], ['awb', 'AWB'], ['pack', 'Packing list'], ['ewb', 'E-way bill'], ['lr', 'Lorry receipt'], ['pod', 'POD']].map(([d, l]) =>
-            o.awb && (d !== 'pod' || (o.st === 'DEL' && o.pod)) && (d !== 'ewb' || o.ewb) && (d !== 'lr' || o.ch === 'B2B') ? (
-              <Link key={d} to={`/delivery-management/labels-and-documents?doc=${d}&id=${o.id}`} className="font-semibold text-info">{l}</Link>
-            ) : null,
-          )}
-          {!o.awb && <span className="text-muted">Documents are generated with the AWB.</span>}
+        <div className="mb-3 flex flex-wrap gap-3">
+          {o.awb ? [docLink('label', o.id, 'Shipping label'), docLink('awb', o.id, 'AWB')] : <span className="text-[13.5px] text-muted">Label and AWB after creation</span>}
+          {m && docLink('mf', m.id, `Manifest ${m.id}`)}
+          {trip && docLink('trip', trip.id, `Trip sheet ${trip.id}`)}
+          {d && o.st !== 'DEL' && docLink('drs', d.id, `Run sheet ${d.id}`)}
+          {o.st === 'DEL' && docLink('pod', o.id, 'POD')}
         </div>
-        <KV rows={[['Invoice', o.inv], ['E-way bill', o.ewb || (o.val > 50000 ? (o.awb ? 'Missing · raise it before dispatch' : 'Issued with the AWB') : 'Not required (value under ₹50,000)')], ['Lorry receipt', o.ch === 'B2B' ? lrOf(o) : '—']]} />
+        <KV rows={[['Invoice', o.inv || '—'], ['E-way bill', o.ewb || 'Not required'], ['Lorry receipt', trip?.lr || '—']]} />
       </>
     ),
-    Communication: outbound.length ? (
-      <Table cols={['Time', 'Channel', 'Message']}>
-        {outbound.map((e, i) => (
+    Communication: (
+      <T2 cols={['Time', 'Channel', 'Message']}>
+        {comms.map(([t, c, msg], i) => (
           <tr key={i}>
-            <Td className="whitespace-nowrap">{fT(e.t + 60e3)}</Td>
-            <Td>{e.s === 'OFD' || e.s === 'NDR' ? 'WhatsApp' : 'SMS'}</Td>
-            <Td>{{ RTD: 'Your order is packed and ready to ship.', LH: 'Your order is on its way to your city.', OFD: 'Out for delivery today. Share the OTP sent to your phone with the rider.', DEL: 'Delivered. Rate your experience.', NDR: 'We missed you. Pick a new slot.', RTO: 'Your order is being returned to the seller.' }[e.s]}</Td>
+            <Td className="whitespace-nowrap">{fT(t)}</Td>
+            <Td>{c}</Td>
+            <Td><small>{msg}</small></Td>
           </tr>
         ))}
-      </Table>
-    ) : (
-      <Empty>No customer messages yet · the first goes out when the AWB is created</Empty>
+      </T2>
     ),
     'Delivery attempts': (
       <>
-        <KV rows={[['Attempts', o.att], ['Max before return', L.MAX_ATT]]} />
-        {o.ev.some((e) => ['DEL', 'NDR'].includes(e.s)) ? (
-          <Table cols={['Time', 'Outcome', 'Detail']}>
-            {o.ev.filter((e) => ['DEL', 'NDR'].includes(e.s)).map((e, i) => (
-              <tr key={i}>
-                <Td className="whitespace-nowrap">{fT(e.t)}</Td>
-                <Td><StatusBadge st={e.s} /></Td>
-                <Td>{e.note}</Td>
-              </tr>
-            ))}
-          </Table>
-        ) : (
-          <Empty>No delivery attempts yet</Empty>
-        )}
+        <KV rows={[['Attempts', o.att || 0], ['Max before return', L.MAX_ATT]]} />
+        <T2 cols={['Time', 'Outcome', 'Detail']}>
+          {o.ev.filter((e) => ['NDR', 'DEL', 'OFD'].includes(e.s)).map((e, i) => (
+            <tr key={i}>
+              <Td className="whitespace-nowrap">{fT(e.t)}</Td>
+              <Td><StatusBadge st={e.s} /></Td>
+              <Td><small>{e.note}</small></Td>
+            </tr>
+          ))}
+        </T2>
       </>
     ),
-    Exceptions: <KV rows={[['Current', L.blockOf(o) || (o.st === 'NDR' ? `Failed delivery · ${o.ndr?.r}` : o.icp ? 'Intercepted' : 'None')], ['Validation', o.vld || o.st !== 'NEW' ? 'Passed' : o.vErr ? `Failed: ${o.vErr.join(', ')}` : 'Not yet validated']]} />,
+    Exceptions: (
+      <>
+        <KV rows={[['Current', o.blk ? 'Blocked by WMS' : o.hold ? 'On hold' : o.st === 'NDR' ? `Failed delivery: ${o.ndr?.r ?? ''}` : o.icp ? 'Intercepted' : 'None'], o.vErr && ['Validation', o.vErr.join(', ')]]} />
+        <T2 cols={['Ticket / claim', 'Type', 'Status']}>
+          {o.hold && <tr><Td className="font-mono">{`TK-${o.id.replace(/\D/g, '').slice(-5)}`}</Td><Td>{String(o.hold)}</Td><Td>Open</Td></tr>}
+        </T2>
+      </>
+    ),
     Payments: (
       <>
-        <KV rows={[['Mode', o.pay], ['COD to collect', o.cod ? inr(o.cod) : '—'], ['Collected', o.pod && o.pay === 'COD' ? `${inr(o.cod)} by ${o.pod.pm}` : '—'], ['Run sheet hand-in', run_ ? `${run_.id} · ${run_.st}` : '—'], ['Freight invoice', o.bill ?? 'Not yet'], ['Payment status', <Badge tone={payState(o)[1]}>{payState(o)[0]}</Badge>]]} />
+        <KV rows={[['Mode', o.pay], ['COD to collect', o.cod ? inr(o.cod) : '—'], ['Collected', o.pod && o.pay === 'COD' ? `${inr(o.cod)} by ${o.pod.pm}` : '—'], ['Run sheet hand-in', o.pod && d ? d.st : '—'], ['Freight invoice', o.bill || 'Not yet']]} />
+        <T2 cols={['Billing event', 'Amount#', 'Status']}>
+          {bev(o).map(([ty, amt]) => <tr key={ty}><Td>{ty}</Td><Td num>{inr(amt)}</Td><Td>{o.bill ? o.bill : 'Unbilled'}</Td></tr>)}
+        </T2>
       </>
     ),
     POD: o.pod ? (
       <>
-        <KV rows={[['Received by', o.cust], ['Time', fT(o.pod.t)], ['Method', L.podReq(o).join(' + ') || 'OTP'], ['Location', `${STATIONS[o.stn].area} · within 60 m`], ['Open box', o.ob ? 'Verified by customer' : '—'], ['Doorstep QC', o.qc ? 'Serial matched' : '—']]} />
-        <Table cols={['Check', 'Result']}>
-          {[['Location', 'Within geofence'], ['Time', slotOk(o.pod.t) == null ? (o.pod.t <= o.sla ? 'Before the promised time' : 'After the promised time') : slotOk(o.pod.t) ? `Inside slot ${o.slot}` : `Outside slot ${o.slot}`], ['OTP', L.podReq(o).includes('OTP') ? 'Matched' : 'Not required'], ['Photo', L.podReq(o).includes('Photo') ? 'Captured' : 'Not required']].map(([a, b]) => (
-            <tr key={a}><Td>{a}</Td><Td>{b}</Td></tr>
-          ))}
-        </Table>
+        <KV rows={[['Received by', `${o.pod.rcv || o.cust} (${o.pod.rel || 'Self'})`], ['Time', fT(o.pod.t)], ['Method', o.book?.pod || 'OTP verified'], ['Location', `${podDist(o)} km from address`], o.pod.ob && ['Open box', o.pod.ob], o.pod.qc && ['Doorstep QC', o.pod.qc]]} />
+        <T2 cols={['Check', 'Result']}>
+          {fakeChk(o).map(([l, ok, n]) => <tr key={l}><Td>{l}</Td><Td>{ok ? <span className="text-ok">Passed</span> : <span className="text-accent">Failed</span>} · {n}</Td></tr>)}
+        </T2>
         <p className="mt-2 text-[13.5px] text-muted">
-          Proof required for {VERTICAL[o.ch]}: {L.podReq(o).join(', ') || 'OTP'}. <Link to="/pod-compliance/pod-configuration" className="font-semibold text-info">Configure</Link>
+          Proof required for {BUS6.find((x) => x[0] === (CH_TO_BIZ[o.ch] || 'exp'))?.[1] ?? bizName(o)}: {L.podReq(o).join(', ') || 'Handed to consignee'}. <Link to="/pod-compliance/pod-configuration" className="font-semibold text-info">Configure</Link>
         </p>
       </>
     ) : (
       <Empty>Not delivered yet</Empty>
     ),
     'Integration events': (
-      <Table cols={['Time', 'Direction', 'Event', 'Detail']}>
-        {o.ev.map((e, i) => (
+      <T2 cols={['Time', 'Direction', 'Event', 'Detail']}>
+        {integ.map(([t, dir, e, x], i) => (
           <tr key={i}>
-            <Td className="whitespace-nowrap">{fT(e.t)}</Td>
-            <Td>{i === 0 ? `${o.src} → DMS` : 'DMS → OMS'}</Td>
-            <Td className="font-mono">{i === 0 ? 'order.confirmed' : 'shipment.status_changed'}</Td>
-            <Td>{i === 0 ? e.note : ST[e.s][0]}</Td>
+            <Td className="whitespace-nowrap">{fT(t)}</Td>
+            <Td>{dir}</Td>
+            <Td>{e}</Td>
+            <Td><small>{x}</small></Td>
           </tr>
         ))}
-        <tr>
-          <Td colSpan={4}>Sync state: <Badge tone={syncState(o)[1]}>{syncState(o)[0]}</Badge></Td>
-        </tr>
-      </Table>
+      </T2>
     ),
     'Audit trail': (
-      <Table cols={['Time', 'Who', 'Action', 'Result']}>
-        {o.ev.map((e, i) => (
+      <T2 cols={['Time', 'Who', 'Action', 'Result']}>
+        {audit.map(([t, w, a, res], i) => (
           <tr key={i}>
-            <Td className="whitespace-nowrap">{fT(e.t)}</Td>
-            <Td>{/Edited by|Note|Rescheduled|manually/.test(e.note) ? 'Ops user' : e.loc.startsWith('Delivez') ? 'System' : e.loc}</Td>
-            <Td>{e.note}</Td>
-            <Td><Badge tone="g">Recorded</Badge></Td>
+            <Td className="whitespace-nowrap">{fT(t)}</Td>
+            <Td>{w}</Td>
+            <Td><small>{a}</small></Td>
+            <Td>{res}</Td>
           </tr>
         ))}
-      </Table>
+      </T2>
     ),
   }
 
   return (
     <>
       <p className="mb-2 text-sm text-muted">
-        <Link to="/delivery-management/all-deliveries" className="font-semibold text-info">All deliveries</Link> › <span className="font-mono">{o.awb || o.id}</span>
+        <Link to="/delivery-management/all-deliveries" className="font-semibold text-info">All deliveries</Link> › {o.awb || o.id}
       </p>
       <PageHead
-        title={<span className="font-mono">{o.awb || o.id}</span>}
-        sub={`${o.cust} · ${CITIES[o.city]} ${o.pin} · ${VERTICAL[o.ch]}`}
-        actions={actionsFor(o, readOnly)
+        title={o.awb || o.id}
+        sub={`${name} · ${CITIES[o.city]} ${o.pin} · ${bizName(o)}`}
+        actions={actionsFor(o)
           .filter(([k]) => k !== 'view')
           .map(([k, l]) => (
             <Button key={k} small onClick={() => run(k, o)}>

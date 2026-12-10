@@ -7,10 +7,10 @@ import { MoreHorizontal } from 'lucide-react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { BUSINESSES, STATIONS } from '@/config/scope.js'
 import { CH_TO_BIZ, HOUR, SLA_H, ST } from '@/data/network.js'
+import { bump } from '@/data/store.js'
 import { Button, Card, Empty, LinkBtn, Modal, PageHead, Td, useToast } from '@/components/ui'
 import { plural } from '@/utils/format.js'
-import { LC, assignRider, addNote, bestRider, blockOf, isTerminal, lastEventAt, lcStage, reschedule } from './services/lifecycle.js'
-import { slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
+import { LC, assignRider, addNote, bestRider, blockOf, isTerminal, lastEventAt, lcStage, log } from './services/lifecycle.js'
 import { DEFAULT_GROUPS, GROUPS, syncState } from './components/deliveryColumns.jsx'
 import { Check } from './components/parts.jsx'
 import { actionsFor, useRecordActions } from './components/RecordActions.jsx'
@@ -23,7 +23,6 @@ const EMPTY = { q: '', biz: '', st: '', stg: '', stn: '', svc: '', pay: '', sla:
 const PAGE = 25
 const sortVal = { created: (o) => o.created, sla: (o) => o.sla, updated: lastEventAt, stage: lcStage, cod: (o) => o.cod, wt: (o) => o.wt }
 
-const RESCHED = ['DS', 'NDR', 'OFD', 'INB', 'LH', 'MAN', 'RTD', 'HOLD'] // same statuses as the row menu
 // Filters read the clock when they run, so "breached" and "due in 4 h" never go stale.
 const viewOK = {
   '': () => true,
@@ -53,11 +52,11 @@ function Sel({ label, value, onChange, options }) {
 }
 
 // Row menu rendered in a portal with fixed position, so the scrolling table never clips it.
-function RowMenu({ o, onRun, readOnly }) {
+function RowMenu({ o, onRun }) {
   const [pos, setPos] = useState(null) // { top, right } or { bottom, right }
   const btn = useRef(null)
   const menu = useRef(null)
-  const items = actionsFor(o, readOnly)
+  const items = actionsFor(o)
   useEffect(() => {
     if (!pos) return
     const down = (e) => !btn.current?.contains(e.target) && !menu.current?.contains(e.target) && setPos(null)
@@ -85,9 +84,9 @@ function RowMenu({ o, onRun, readOnly }) {
       </button>
       {pos &&
         createPortal(
-          <div ref={menu} style={pos} className="fixed z-[80] flex min-w-[210px] flex-col rounded-lg border-[1.5px] border-line bg-white p-1.5 shadow-[0_10px_30px_rgba(0,0,0,.18)]">
+          <div ref={menu} role="menu" aria-label={`Actions for ${o.id}`} style={pos} className="fixed z-[80] flex min-w-[210px] flex-col rounded-lg border-[1.5px] border-line bg-white p-1.5 shadow-[0_10px_30px_rgba(0,0,0,.18)]">
             {items.map(([k, l]) => (
-              <button key={k} onClick={() => { setPos(null); onRun(k, o) }} className="rounded-md px-2.5 py-2 text-left hover:bg-panel-2">
+              <button key={k} role="menuitem" onClick={() => { setPos(null); onRun(k, o) }} className="rounded-md px-2.5 py-2 text-left hover:bg-panel-2">
                 {l}
               </button>
             ))}
@@ -158,37 +157,35 @@ function DeliveryList({ readOnly }) {
       setCsv(text)
     }
   }
+  // Bulk actions as in the artifact: each acts on the selection, then clears it.
+  const done = () => { setSel(new Set()); bump() }
   const bulk = {
     assign: () => {
-      const L0 = selected.filter((o) => o.st === 'DS')
-      const n = L0.filter((o) => assignRider(o, bestRider(o)[0])).length
-      const skip = selected.length - n
-      toast(n ? `${plural(n, 'shipment')} assigned to riders${skip ? ` · ${skip} skipped (not at the station or on hold)` : ''}` : 'None of the selected are at the station waiting for a rider', !n)
+      let n = 0
+      selected.filter((o) => o.st === 'DS').forEach((o) => { if (assignRider(o, bestRider(o)[0])) n++ })
+      toast(`${n} assigned`)
+      done()
     },
     labels: () => {
       const w = selected.filter((o) => o.awb)
       if (!w.length) return toast('None of the selected have an AWB', true)
-      toast(`Opening ${plural(w.length, 'shipment')} for labels${w.length < selected.length ? ` · ${selected.length - w.length} without an AWB skipped` : ''}`)
+      toast(`Opening ${plural(w.length, 'label')}`)
       navigate(`/delivery-management/labels-and-documents?doc=label&id=${w.map((o) => o.id).join(',')}`)
     },
     resched: () => {
-      // Moves each slotted shipment to the same slot tomorrow; unslotted ones keep their promise.
       let n = 0
-      const why = []
-      selected.forEach((o) => {
-        if (!RESCHED.includes(o.st)) return why.push(`${o.awb || o.id}: ${ST[o.st][0].toLowerCase()}`)
-        if (!o.slot || !slotsOf(o.stn).includes(o.slot)) return why.push(`${o.awb || o.id}: no delivery slot`)
-        const e = reschedule(o, 1, o.slot)
-        if (e) why.push(`${o.awb || o.id}: ${e}`)
-        else n++
-      })
-      toast(`${plural(n, 'shipment')} moved to tomorrow${why.length ? ` · ${why.length} skipped (${why.slice(0, 2).join('; ')}${why.length > 2 ? '…' : ''})` : ''}`, !n)
+      selected.filter((o) => !['DEL', 'RTO', 'CXL'].includes(o.st)).forEach((o) => { o.sla += 24 * HOUR; log(o, 'Delivez DMS', 'Rescheduled +1 day in bulk'); n++ })
+      toast(`${n} rescheduled`)
+      done()
     },
     note: () => {
       selected.forEach((o) => addNote(o, 'Bulk review done', user?.roleLabel ?? 'Ops user'))
-      toast(`Note added to ${plural(selected.length, 'shipment')}`)
+      toast(`Note added to ${selected.length}`)
+      done()
     },
   }
+  // A read-only role sees the same bar; changes are refused.
+  const guard = (fn) => () => (readOnly ? toast('Not allowed for this role', true) : fn())
 
   return (
     <>
@@ -220,7 +217,7 @@ function DeliveryList({ readOnly }) {
             Search
             <input value={f.q} onChange={(e) => set('q')(e.target.value)} placeholder="ID, AWB, order, name, phone, PIN, rider" className="min-h-[42px] rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px] text-ink" />
           </label>
-          <Sel label="Business" value={f.biz} onChange={set('biz')} options={[['', 'All'], ...BUSINESSES.slice(1, 4)]} />
+          <Sel label="Business" value={f.biz} onChange={set('biz')} options={[['', 'All'], ...BUSINESSES.filter((b) => b[0])]} />
           <Sel label="Status" value={f.st} onChange={set('st')} options={[['', 'All'], ...Object.entries(ST).map(([k, v]) => [k, v[0]])]} />
           <Sel label="Lifecycle stage" value={f.stg} onChange={set('stg')} options={[['', 'All'], ...LC.map((x, i) => [String(i), `${i + 1}. ${x[0]}`]), ['9', 'Closed']]} />
           <Sel label="Station" value={f.stn} onChange={set('stn')} options={[['', 'All'], ...stnOpts.map((k) => [k, STATIONS[k].name])]} />
@@ -229,7 +226,7 @@ function DeliveryList({ readOnly }) {
           <Sel label="SLA" value={f.sla} onChange={set('sla')} options={[['', 'All'], ['breached', 'Breached'], ['due4', 'Due in 4 h'], ['today', 'Due today']]} />
           <Sel label="Source" value={f.src} onChange={set('src')} options={[['', 'All'], ['OMS', 'OMS'], ['WMS', 'WMS']]} />
           <Sel label="Sort" value={f.sort} onChange={set('sort')} options={SORTS} />
-          <Sel label="Order" value={String(f.dir)} onChange={(v) => set('dir')(+v)} options={[['-1', 'High → low'], ['1', 'Low → high']]} />
+          <Sel label="Order" value={String(f.dir)} onChange={(v) => set('dir')(+v)} options={[['-1', 'Newest / highest first'], ['1', 'Oldest / lowest first']]} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
           <span className="text-muted">Columns:</span>
@@ -246,20 +243,16 @@ function DeliveryList({ readOnly }) {
       {selected.length > 0 && (
         <div className="sticky top-16 z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-ink px-3 py-2 text-white">
           <b>{selected.length} selected</b>
+          <Button small className="!border-[#444] !bg-brand !text-ink" onClick={guard(bulk.assign)}>Auto-assign riders</Button>
           <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={bulk.labels}>Print labels</Button>
-          {!readOnly && (
-            <>
-              <Button small className="!border-[#444] !bg-brand !text-ink" onClick={bulk.assign}>Auto-assign riders</Button>
-              <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={bulk.resched}>Reschedule +1 day</Button>
-              <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={bulk.note}>Add note</Button>
-            </>
-          )}
+          <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={guard(bulk.resched)}>Reschedule +1 day</Button>
+          <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={guard(bulk.note)}>Add note</Button>
           <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={() => exportCsv(selected)}>Export selected</Button>
-          <button onClick={() => setSel(new Set())} className="font-semibold text-brand">Clear</button>
+          <button onClick={() => setSel(new Set())} className="font-semibold text-white">Clear</button>
         </div>
       )}
 
-      {shown.length ? (
+      {(
         <div className="overflow-auto rounded-lg border border-line">
           <table className="w-full border-collapse whitespace-nowrap text-[13.5px]">
             <thead>
@@ -279,28 +272,27 @@ function DeliveryList({ readOnly }) {
               </tr>
             </thead>
             <tbody className="[&>tr:hover>td]:bg-[#fbfaf5]">
+              {!shown.length && <tr><td colSpan={99}><Empty>No deliveries match these filters</Empty></td></tr>}
               {shown.map((o) => (
                 <tr key={o.id} className={!isTerminal(o) && o.sla < now ? '[&>td]:bg-[#fde8ea]' : ''} title={blockOf(o) || undefined}>
                   <Td><Check checked={sel.has(o.id)} onChange={(on) => setSel((p) => { const n = new Set(p); if (on) n.add(o.id); else n.delete(o.id); return n })} label={`Select ${o.id}`} /></Td>
                   {cols.flatMap(([k, , c]) => c.map(([l, cell]) => <Td key={k + l}>{cell(o)}</Td>))}
-                  <Td><RowMenu o={o} onRun={run} readOnly={readOnly} /></Td>
+                  <Td><RowMenu o={o} onRun={run} /></Td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      ) : (
-        <Empty>No deliveries match these filters</Empty>
       )}
 
-      {list.length > PAGE && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-          <span>{pg * PAGE + 1}–{Math.min(list.length, pg * PAGE + PAGE)} of {list.length}</span>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+        <span className="text-muted">{list.length ? `${pg * PAGE + 1}–${Math.min(list.length, pg * PAGE + PAGE)} of ${list.length}` : ''}</span>
+        <span className="flex items-center gap-1.5">
           <Button small disabled={pg === 0} onClick={() => setPage(pg - 1)}>Previous</Button>
+          <span className="mx-1.5 text-muted">Page {pg + 1} of {pages}</span>
           <Button small disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next</Button>
-          <span className="text-muted">Page {pg + 1} of {pages}</span>
-        </div>
-      )}
+        </span>
+      </div>
 
       {modal}
       {csv && (

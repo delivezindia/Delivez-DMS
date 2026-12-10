@@ -1,6 +1,5 @@
 // Schematic map of gateways and line-haul lanes. Yellow animated lanes have trucks on the road.
 import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
-import { CITIES } from '@/config/scope.js'
 import { HUBS, LANES } from '@/data/network.js'
 
 const xs = Object.values(HUBS).map((h) => h.x)
@@ -33,7 +32,9 @@ export default function NetworkMap({ load, activeTrips }) {
         const x = sx(h.x)
         const y = sy(h.y)
         const r = 9 + Math.sqrt(load[k] || 0) * 3.2
-        const left = x > W * 0.7
+        // label on the left near the right edge, or when another gateway sits just to the right (BLR next to MAA)
+        const crowded = Object.values(HUBS).some((o) => o !== h && sx(o.x) > x && sx(o.x) - x < 170 && Math.abs(sy(o.y) - y) < 34)
+        const left = x > W * 0.7 || crowded
         const fc = hasFc(k)
         return (
           <g key={k}>
@@ -44,7 +45,7 @@ export default function NetworkMap({ load, activeTrips }) {
               {k}
             </text>
             <text x={left ? x - r - 6 : x + r + 6} y={y + 13} textAnchor={left ? 'end' : 'start'} className="fill-muted text-[11.5px]">
-              {load[k] || 0} at stations · {CITIES[k]}
+              {load[k] || 0} at stations
             </text>
           </g>
         )

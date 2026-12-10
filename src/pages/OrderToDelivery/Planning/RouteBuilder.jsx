@@ -4,11 +4,11 @@ import { useAuth } from '@/context/AuthContext.jsx'
 import { STATIONS } from '@/config/scope.js'
 import { RIDERS } from '@/data/network.js'
 import { bump } from '@/data/store.js'
-import { Badge, Button, Card, Grid, Modal, PageHead, StatusBadge, Table, Td, useToast } from '@/components/ui'
+import { Badge, Button, Card, Grid, Modal, PageHead, Table, Td, useToast } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { inr, plural } from '@/utils/format.js'
-import { PLAN_UI, POOLS, ROUTES, VEH, buildRoute, cgOf, day0, fo, hmDay, i2d, inPlanning, plSlot, publishRoute, rMet, recalcPool, riderLoad, routeChecks, routeReady } from './services/planning.js'
-import { CargoBadge, Head, NoStations, RouteMap, StationSelect, usePlanning } from './components/parts.jsx'
+import { PLAN_UI, POOLS, ROUTES, VEH, buildRoute, cgOf, day0, fo, hm2, i2d, plSlot, publishRoute, rMet, recalcPool, routeReady } from './services/planning.js'
+import { Head, NoStations, RouteMap, StationSelect, usePlanning } from './components/parts.jsx'
 
 const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px] disabled:opacity-60'
 
@@ -19,8 +19,8 @@ export default function RouteBuilder({ readOnly }) {
   const navigate = useNavigate()
   const [del, setDel] = useState(false)
   const who = user?.roleLabel ?? 'Ops user'
-  const R = ROUTES.filter((r) => r.stn === stn)
-  const r = R.find((x) => x.id === PLAN_UI.route) ?? R[R.length - 1]
+  const R = ROUTES.filter((r) => r.stn === stn).reverse()
+  const r = R.find((x) => x.id === PLAN_UI.route) ?? R.find((x) => x.st !== 'Published') ?? R[0]
   const waiting = POOLS.filter((p) => p.stn === stn && p.st === 'Approved' && p.ids.length)
 
   const head = (
@@ -54,7 +54,7 @@ export default function RouteBuilder({ readOnly }) {
             <Td num>{p.ids.length}</Td>
             <Td num>{p.wt} kg</Td>
             <Td>{VEH[p.veh].n}</Td>
-            <Td>{!readOnly && <Button small variant="yellow" onClick={() => { const x = buildRoute(p, who); PLAN_UI.route = x.id; PLAN_UI.result = null; bump(); toast(`${x.id} built from ${p.id}`) }}>Build route</Button>}</Td>
+            <Td>{!readOnly && <Button small onClick={() => { const x = buildRoute(p, who); PLAN_UI.route = x.id; PLAN_UI.result = null; bump(); toast(`${x.id} built from ${p.id}`) }}>Build route</Button>}</Td>
           </tr>
         ))}
       </Table>
@@ -67,8 +67,8 @@ export default function RouteBuilder({ readOnly }) {
         {head}
         {waitingCard}
         <Card title="No routes yet">
-          <p className="mb-2">Approve pools in the pooling engine, then build routes from them here.</p>
-          <Link to="/planning/pooling-engine" className="font-semibold text-info">Open pooling engine</Link>
+          <p className="mb-3">Approve pools in the pooling engine, then build routes from them here.</p>
+          <Link to="/planning/pooling-engine" className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-brand px-3.5 font-semibold">Open pooling engine</Link>
         </Card>
       </>
     )
@@ -78,8 +78,6 @@ export default function RouteBuilder({ readOnly }) {
   const V = VEH[r.veh]
   const locked = r.st === 'Published' || readOnly
   const ready = routeReady(r)
-  const [block, warn] = r.st === 'Published' ? [[], []] : routeChecks(r)
-  const { routes: sameDay } = riderLoad(r.stn, r.d, r)
   const pool = () => POOLS.find((x) => x.id === r.pool)
   const touch = () => {
     r.st = 'Draft'
@@ -110,16 +108,16 @@ export default function RouteBuilder({ readOnly }) {
     toast('Stop removed; the shipment is back in the pool')
   }
   const publish = () => {
-    if (block.length) return toast(block[0], true)
-    const drs = publishRoute(r, who)
+    const x = publishRoute(r, who)
+    if (x.err) return toast(x.err, true)
     PLAN_UI.result = null
-    toast(drs ? `${drs} created for ${r.rider}: ${plural(r.seq.length, 'stop')} out for delivery` : `${r.id} scheduled; publish it once every shipment is at the station`)
+    toast(x.drs ? `${x.drs} created for ${r.rider}: ${plural(r.seq.length, 'stop')} out for delivery` : `${r.id} scheduled; publish it once every shipment is at the station`)
   }
   const doDelete = () => {
     ROUTES.splice(ROUTES.indexOf(r), 1)
     const p = pool()
     if (p) {
-      p.st = p.ids.length ? 'Approved' : 'Rejected'
+      p.st = 'Approved'
       recalcPool(p)
     }
     PLAN_UI.route = ''
@@ -135,7 +133,6 @@ export default function RouteBuilder({ readOnly }) {
       {waitingCard}
       <Grid cols="g21">
         <Card title={`${r.id} · ${STATIONS[r.stn].name} · ${i2d(r.d)}`}>
-          <p className="-mt-1.5 mb-3 text-[13.5px] text-muted">Status: {r.st}{r.hist.length ? ` · ${r.hist[r.hist.length - 1]}` : ''}</p>
           <div className="mb-3 flex flex-wrap gap-3">
             <label className="flex flex-col gap-1 text-[13.5px] text-muted">Vehicle
               <select className={selCls} disabled={locked} value={r.veh} onChange={(e) => edit('veh', e.target.value)}>
@@ -144,30 +141,25 @@ export default function RouteBuilder({ readOnly }) {
             </label>
             <label className="flex flex-col gap-1 text-[13.5px] text-muted">Rider
               <select className={selCls} disabled={locked} value={r.rider} onChange={(e) => edit('rider', e.target.value)}>
-                {(RIDERS[r.stn] || []).map((x) => {
-                  const on = sameDay.filter((y) => y.rider === x).map((y) => y.id)
-                  return <option key={x} value={x}>{x}{on.length ? ` (also on ${on.join(', ')})` : ''}</option>
-                })}
+                {(RIDERS[r.stn] || []).map((x) => <option key={x} value={x}>{x}</option>)}
               </select>
             </label>
             <label className="flex flex-col gap-1 text-[13.5px] text-muted">Start time
               <input type="time" className={selCls} disabled={locked} value={r.start} onChange={(e) => e.target.value && edit('start', e.target.value)} />
             </label>
           </div>
-          {block.length > 0 && <ul className="mb-2 text-sm font-semibold text-accent">{block.map((x) => <li key={x}>{x}</li>)}</ul>}
-          {warn.length > 0 && <ul className="mb-2 text-sm text-muted">{warn.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {m.fill > 100 && <p className="mb-2 text-[13.5px] font-semibold text-accent">Load is {m.wt} kg: over {V.n} capacity. Choose a bigger vehicle.</p>}
           <Table cols={['#', 'Shipment', 'Slot', 'ETA', 'Weight#', 'Cargo', '']}>
             {os.map((o, i) => {
               const late = m.late.includes(o.id)
-              const gone = r.st !== 'Published' && !inPlanning(o)
               return (
-                <tr key={o.id} className={late || gone ? '[&>td]:bg-[#fde8ea]' : ''}>
+                <tr key={o.id} className={late ? '[&>td]:bg-[#fde8ea]' : ''}>
                   <Td>{i + 1}</Td>
-                  <Td><ShipLink o={o} sub={o.addr.split(', ').slice(-2).join(', ')} />{gone && <><br /><StatusBadge st={o.st} /></>}</Td>
-                  <Td>{plSlot(o)}</Td>
-                  <Td>{hmDay(m.eta[i])}{late && <><br /><small className="font-semibold text-accent">outside slot</small></>}</Td>
+                  <Td><ShipLink o={o} sub={o.addr.split(',').slice(-2).join(',')} /></Td>
+                  <Td className="whitespace-nowrap">{plSlot(o)}</Td>
+                  <Td className={late ? 'text-accent' : ''}>{hm2(m.eta[i])}{late && <><br /><small>outside slot</small></>}</Td>
                   <Td num>{o.wt} kg</Td>
-                  <Td><CargoBadge cg={cgOf(o)} /></Td>
+                  <Td><small>{cgOf(o)}</small></Td>
                   <Td>
                     {!locked && (
                       <div className="flex gap-1">
@@ -187,11 +179,11 @@ export default function RouteBuilder({ readOnly }) {
             !readOnly && (
               <>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button disabled={!os.length} onClick={() => { PLAN_UI.stn = r.stn; PLAN_UI.date = r.d; PLAN_UI.result = null; navigate('/planning/optimization-engine') }}>Optimise this route</Button>
-                  <Button variant="primary" disabled={block.length > 0} onClick={publish}>{ready ? 'Publish to dispatch' : 'Schedule for dispatch'}</Button>
+                  <Button variant="yellow" onClick={() => { PLAN_UI.stn = r.stn; PLAN_UI.date = r.d; navigate('/planning/optimization-engine') }}>Optimise this route</Button>
+                  <Button variant="primary" disabled={m.fill > 100} onClick={publish}>{ready ? 'Publish to dispatch' : 'Schedule for dispatch'}</Button>
                   <Button onClick={() => setDel(true)}>Delete route</Button>
                 </div>
-                {!ready && !block.length && (
+                {!ready && (
                   <p className="mt-2 text-[13.5px] text-muted">
                     {r.d !== day0() ? `This route is for ${i2d(r.d)}. Schedule it now and publish it on the day.` : `${plural(notAt, 'shipment')} not at the station yet. Schedule the route now and publish it once they are inbound-scanned.`}
                   </p>
@@ -199,6 +191,7 @@ export default function RouteBuilder({ readOnly }) {
               </>
             )
           )}
+          <p className="mt-3 text-[13.5px] text-muted">Status: {r.st}{r.hist.length ? ` · ${r.hist[r.hist.length - 1]}` : ''}</p>
         </Card>
         <div>
           <Card title="Route map">
@@ -207,7 +200,7 @@ export default function RouteBuilder({ readOnly }) {
           </Card>
           <Card title="Route summary">
             <dl className="grid grid-cols-[130px_1fr] gap-y-1 text-[14.5px]">
-              {[['Stops', m.stops], ['Distance', `${m.km} km`], ['Duration', `${Math.floor(m.mins / 60)} h ${m.mins % 60} min`], ['Back at station', hmDay(m.end)], ['Load', `${m.wt} kg · ${m.fill}% of ${V.n}`], ['Cost', inr(m.cost)], ['Emissions', `${m.co2} kg CO₂e`], ['Slot misses', m.late.length]].map(([k, v]) => (
+              {[['Stops', m.stops], ['Distance', `${m.km} km`], ['Duration', `${Math.floor(m.mins / 60)} h ${m.mins % 60} min`], ['Back at station', hm2(m.end)], ['Load', `${m.wt} kg · ${m.fill}% of ${V.n}`], ['Cost', inr(m.cost)], ['Emissions', `${m.co2} kg CO₂e`], ['Slot misses', m.late.length]].map(([k, v]) => (
                 <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className={k === 'Slot misses' && v ? 'font-semibold text-accent' : ''}>{v}</dd></div>
               ))}
             </dl>
@@ -215,7 +208,7 @@ export default function RouteBuilder({ readOnly }) {
         </div>
       </Grid>
       {del && (
-        <Modal title={`Delete ${r.id}?`} onClose={() => setDel(false)} footer={<><Button variant="red" onClick={doDelete}>Delete</Button><Button onClick={() => setDel(false)}>Cancel</Button></>}>
+        <Modal title={`Delete ${r.id}?`} onClose={() => setDel(false)} footer={<><Button variant="primary" onClick={doDelete}>Delete</Button><Button onClick={() => setDel(false)}>Cancel</Button></>}>
           <p>Its {plural(r.seq.length, 'shipment')} go back to the pool and the pool returns to approved.</p>
         </Modal>
       )}

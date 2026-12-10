@@ -26,9 +26,11 @@ export function ServiceChips({ o }) {
   return (
     <span className="inline-flex flex-wrap gap-0.5">
       {o.hold && <span className={`rounded-md border px-1.5 text-xs font-semibold ${red}`} title={String(o.hold)}>On hold</span>}
-      {o.blk && <span className={`rounded-md border px-1.5 text-xs font-semibold ${red}`} title={o.blk}>Inventory block</span>}
+      {o.par && <Chip>{o.par}</Chip>}
+      {o.cons && <Chip>Consolidated</Chip>}
+      {o.blk && <span className={`rounded-md border px-1.5 text-xs font-semibold ${red}`} title={o.blk}>Blocked · WMS</span>}
       {o.icp && <span className={`rounded-md border px-1.5 text-xs font-semibold ${red}`}>Intercept</span>}
-      <Chip dark>{SVC[o.opt] ?? o.opt.toUpperCase()}</Chip>
+      <Chip dark>{o.kind && o.kind !== 'Forward' ? o.kind.toUpperCase() : SVC[o.opt] ?? o.opt.toUpperCase()}</Chip>
       {o.slot && <Chip>{o.slot}</Chip>}
       {o.ob && o.opt !== 'Open box' && <Chip>Open box</Chip>}
       {o.qc && <Chip>Doorstep QC</Chip>}

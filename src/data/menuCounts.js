@@ -1,27 +1,28 @@
-// Work-queue counts shown as sidebar badges, keyed by sub-menu path. Most are dummy numbers;
-// LIVE ones are computed from the in-memory data for the stations in the header scope.
+// Work-queue counts shown as sidebar badges, keyed by sub-menu path. Counted from the live data in the
+// header scope, as in the reference design: a closed menu group shows the sum of its sub-menu badges.
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { PICKUPS } from '@/data/pickups.js'
-
-export const MENU_COUNTS = {
-  '/control-tower/alert-centre': 4,
-  '/delivery-management/all-deliveries': 12,
-  '/hub-operations/inbound-receiving': 9,
-  '/lastmile-dispatch/pending-allocation': 14,
-  '/lastmile-dispatch/riders-on-run': 22,
-  '/exceptions-ndr/failed-deliveries': 5,
-  '/returns-rto/returns-and-exchanges': 3,
-  '/fleet-management/preventive-maintenance': 2,
-  '/cod-finance/bank-deposits': 1,
-}
-
-const LIVE = {
-  // Open requests still waiting for approval, packing or a crew (Pickup requests).
-  '/pickup-management/pickup-requests': (stations) => PICKUPS.filter((p) => p.st === 'Requested' && stations.includes(p.stn)).length,
-}
+import { useAlerts } from '@/pages/Overview/ControlTower/hooks/useAlerts.js'
+import { mntDue, scopeV } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
+import { depPending } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
 
 // Returns count(path) for the sidebar; re-renders on scope and store changes.
 export function useMenuCount() {
-  const { stations } = useNetwork()
-  return (path) => (LIVE[path] ? LIVE[path](stations) : MENU_COUNTS[path] || 0)
+  const net = useNetwork()
+  const { alerts } = useAlerts()
+  const c = {}
+  net.orders.forEach((o) => (c[o.st] = (c[o.st] || 0) + 1))
+  const counts = {
+    '/control-tower/alert-centre': alerts.filter((a) => a.st !== 'Resolved' && (a.sev === 'P1' || a.sev === 'P2')).length,
+    '/delivery-management/all-deliveries': c.NEW || 0,
+    '/hub-operations/inbound-receiving': c.INB || 0,
+    '/lastmile-dispatch/pending-allocation': c.DS || 0,
+    '/lastmile-dispatch/riders-on-run': c.OFD || 0,
+    '/exceptions-ndr/failed-deliveries': c.NDR || 0,
+    '/returns-rto/returns-and-exchanges': net.returns.filter((r) => !['Received at FC', 'QC failed'].includes(r.st)).length,
+    '/pickup-management/pickup-requests': PICKUPS.filter((p) => p.st === 'Requested').length,
+    '/fleet-management/preventive-maintenance': scopeV(net.cityOK, '').filter((f) => f.st === 'Maintenance' || mntDue(f)).length,
+    '/cod-finance/bank-deposits': depPending(net.stations).length,
+  }
+  return (path) => counts[path] || 0
 }
