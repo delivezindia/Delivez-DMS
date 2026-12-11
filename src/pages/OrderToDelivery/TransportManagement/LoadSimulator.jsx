@@ -1,111 +1,112 @@
+import { useReducer } from 'react'
 import { dest } from '@/data/hub.js'
-import { bump } from '@/data/store.js'
-import { Card, Grid, PageHead, Table, Td } from '@/components/ui'
+import { Card, Grid, PageHead, Td, inputCls } from '@/components/ui'
+import { fmtN } from '@/utils/format.js'
 import { CARGOK, TM_UI, VLS, bagOf, lsimCalc } from './services/transport.js'
-import { Checks, Sel, useTM } from './components/parts.jsx'
+import { Checks, Frm, HT, Sub, useTM } from './components/parts.jsx'
 
+// Artifact truckSvg: load blocks fill the body by volume; red when over capacity.
 function TruckSvg({ c }) {
   const over = c.wu > 100 || c.vu > 100
-  const n = Math.round((Math.min(100, c.vu) / 100) * 8)
-  const blocks = Array.from({ length: n }, (_, i) => {
-    const top = i >= 4
-    const col = i % 4
-    return { x: 50 + col * 115, y: top ? 70 : 150, h: top ? 72 : 96 }
-  })
+  const n = Math.max(0, Math.min(8, Math.round((Math.min(100, c.vu) / 100) * 8)))
+  const fill = over ? '#e5484d' : '#FFD633'
+  const stroke = over ? '#a1121b' : '#8a7a2a'
   return (
-    <svg viewBox="0 0 720 300" className="w-full" role="img" aria-label="Truck load">
-      <rect x="40" y="50" width="480" height="210" rx="6" fill="#f6f5f0" stroke="#999" strokeWidth="3" />
-      {blocks.map((b, i) => <rect key={i} x={b.x} y={b.y} width="105" height={b.h} rx="4" fill={over ? '#e5484d' : '#FFD633'} stroke={over ? '#a1121b' : '#b08900'} strokeWidth="2" />)}
-      <path d="M530 110 h90 l60 70 v80 h-150z" fill="#FFCC00" stroke="#111" strokeWidth="3" />
-      <path d="M560 125 h55 l40 50 h-95z" fill="#222" />
-      {[150, 600].map((x) => <g key={x}><circle cx={x} cy="268" r="28" fill="#222" /><circle cx={x} cy="268" r="11" fill="#aaa" /></g>)}
+    <svg viewBox="0 0 720 300" className="my-2 w-full" role="img" aria-label={`Vehicle load: ${Math.round(c.wu)}% weight, ${Math.round(c.vu)}% volume`}>
+      <rect x="40" y="40" width="480" height="190" rx="14" fill="var(--color-panel-2)" stroke="#777" strokeWidth="5" />
+      {Array.from({ length: n }, (_, i) => <rect key={i} x={60 + (i % 4) * 112} y={i < 4 ? 120 : 62} width="100" height={i < 4 ? 100 : 52} rx="6" fill={fill} stroke={stroke} strokeWidth="2.5" />)}
+      <path d="M520 100h90l50 60v70H520z" fill="#FFCC00" stroke="#a98d00" strokeWidth="3" />
+      <path d="M545 115h55l32 40h-87z" fill="#2f343d" />
+      <circle cx="130" cy="240" r="32" fill="#2f343d" stroke="#777" strokeWidth="3" />
+      <circle cx="600" cy="240" r="32" fill="#2f343d" stroke="#777" strokeWidth="3" />
     </svg>
   )
 }
-
-const Slider = ({ label, value, min = 0, max, step = 1, disabled, onChange }) => (
-  <label className="flex flex-col gap-1 text-[13.5px] text-muted">
-    <span>{label}: <b className="text-ink">{value}</b></span>
-    <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => onChange(+e.target.value)} />
-  </label>
-)
+const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
 
 export default function LoadSimulator() {
   const { trips } = useTM()
+  const [, rerender] = useReducer((x) => x + 1, 0)
   const s = TM_UI.lsim
-  const P = trips.filter((t) => t.st === 'Planned' && t.mfs?.length)
-  if (s.src === 'trip' && !P.some((t) => t.id === s.trip)) Object.assign(s, P.length ? { trip: P[0].id } : { src: 'type' })
+  const P = trips.filter((t) => t.st === 'Planned')
+  if (s.src === 'trip' && !P.some((t) => t.id === s.trip)) s.src = 'type'
   const c = lsimCalc(s)
-  const set = (p) => { Object.assign(s, p); bump() }
-  const pickV = (i) => {
-    const v = VLS[i]
-    const bh = v[1] === 'EV scooter' ? 45 : Math.round(v[4] * 0.55)
-    set({ vt: i, wt: Math.round(v[2] * 0.7), vol: +(v[3] * 0.72).toFixed(2), len: Math.min(s.len, Math.round(v[4] * 0.6)), ht: Math.min(s.ht, Math.round(bh * 0.8)) })
+  const okAll = c.checks.every((x) => x[1])
+  const setS = (k) => (e) => {
+    const v = e.target.value
+    s[k] = v
+    if (k === 'src' && v === 'trip' && !P.some((t) => t.id === s.trip)) s.trip = P[0] ? P[0].id : ''
+    if (k === 'vt') {
+      const x = VLS[+v]
+      s.wt = Math.round(x[2] * 0.7)
+      s.vol = +(x[3] * 0.72).toFixed(1)
+      s.len = Math.min(s.len, Math.round(x[4] * 0.6))
+      s.ht = Math.min(s.ht, Math.round((x[1] === 'EV scooter' ? 45 : x[4] * 0.55) * 0.8))
+    }
+    rerender()
   }
-  const trip = s.src === 'trip'
-  const ok = c.checks.every((x) => x[1])
+  const rng = (k, l, mx, st, val) => (
+    <div className="my-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5">
+      <label htmlFor={`ls-${k}`} className="text-[14px]">{l}</label><b className="text-right">{val}</b>
+      <input id={`ls-${k}`} type="range" min="0" max={mx} step={st} value={s[k]} className="col-span-2 w-full accent-[#FFCC00]"
+        disabled={!!c.t && ['wt', 'vol', 'len', 'ht'].includes(k)} onChange={(e) => { s[k] = +e.target.value; rerender() }} />
+    </div>
+  )
+  const within = c.wu <= 100 && c.vu <= 100
 
   return (
     <>
       <PageHead title="Vehicle load simulator" sub="Try a load against a vehicle before planning a trip, or check a planned trip. Capacities here are illustrative; live limits come from the vehicle master." />
       <Grid>
         <Card title="Vehicle and load">
-          <div className="mb-3 grid gap-2.5 sm:grid-cols-2">
-            <Sel label="Check" value={s.src} onChange={(v) => set(v === 'trip' ? { src: v, trip: P[0]?.id ?? '' } : { src: v })}>
-              <option value="type">A vehicle type</option>
-              <option value="trip" disabled={!P.length}>A planned trip ({P.length})</option>
-            </Sel>
-            {trip ? (
-              <Sel label="Trip" value={s.trip} onChange={(v) => set({ trip: v })}>
-                {P.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.vt} · {dest(t.to)}</option>)}
-              </Sel>
+          <Frm>
+            <Fld label="Check">
+              <select className={inputCls} value={s.src} onChange={setS('src')}>
+                <option value="type">A vehicle type</option>
+                <option value="trip" disabled={!P.length}>A planned trip ({P.length})</option>
+              </select>
+            </Fld>
+            {s.src === 'trip' ? (
+              <Fld label="Trip"><select className={inputCls} value={s.trip} onChange={setS('trip')}>{P.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.vt} · {dest(t.to)}</option>)}</select></Fld>
             ) : (
-              <Sel label="Vehicle" value={s.vt} onChange={(v) => pickV(+v)}>
-                {VLS.map((v, i) => <option key={v[0]} value={i}>{v[0]}</option>)}
-              </Sel>
+              <Fld label="Vehicle"><select className={inputCls} value={s.vt} onChange={setS('vt')}>{VLS.map((v, i) => <option key={v[0]} value={i}>{v[0]}</option>)}</select></Fld>
             )}
-          </div>
+          </Frm>
           <TruckSvg c={c} />
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Slider label="Cargo weight (kg)" value={Math.round(c.wt)} max={Math.round(c.v[2] * 1.3)} disabled={trip} onChange={(v) => set({ wt: v })} />
-            <Slider label="Cargo volume (m³)" value={c.vol} max={+(c.v[3] * 1.3).toFixed(2)} step={0.01} disabled={trip} onChange={(v) => set({ vol: v })} />
-          </div>
+          {rng('wt', 'Cargo weight', Math.round(c.v[2] * 1.3), c.v[2] > 100 ? 10 : 1, `${fmtN(Math.round(c.wt))} / ${fmtN(c.v[2])} kg`)}
+          {rng('vol', 'Cargo volume', +(c.v[3] * 1.3).toFixed(1), c.v[3] > 10 ? 0.5 : 0.1, `${c.vol} / ${c.v[3]} m³`)}
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <div><small className="text-muted">Weight utilisation</small><b className={`block font-display text-3xl ${c.wu > 100 ? 'text-accent' : ''}`}>{Math.round(c.wu)}%</b></div>
-            <div><small className="text-muted">Volume utilisation</small><b className={`block font-display text-3xl ${c.vu > 100 ? 'text-accent' : ''}`}>{Math.round(c.vu)}%</b></div>
+            <div><small className="text-muted">Weight utilisation</small><b className={`block font-display text-3xl ${c.wu > 100 ? 'text-accent' : ''}`}>{c.wu.toFixed(1)}%</b></div>
+            <div><small className="text-muted">Volume utilisation</small><b className={`block font-display text-3xl ${c.vu > 100 ? 'text-accent' : ''}`}>{c.vu.toFixed(1)}%</b></div>
           </div>
-          <p className={`mt-2 font-semibold ${c.wu > 100 || c.vu > 100 ? 'text-accent' : 'text-ok'}`}>{c.wu > 100 || c.vu > 100 ? 'Over simulated capacity' : 'Within simulated capacity limits'}</p>
+          <p className={`mt-2 ${within ? 'text-ok' : 'text-accent'}`}><b>{within ? 'Within simulated capacity limits' : 'Over simulated capacity'}</b></p>
         </Card>
         <Card title="Production checks">
-          <Slider label="Load centre (0 = behind cab, 100 = at door)" value={s.pos} max={100} onChange={(v) => set({ pos: v })} />
-          {!trip && (
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              <Slider label="Longest item (cm)" value={s.len} max={250} onChange={(v) => set({ len: v })} />
-              <Slider label="Tallest item (cm)" value={s.ht} max={250} onChange={(v) => set({ ht: v })} />
-              <Slider label="Stacking layers" value={s.lay} max={5} onChange={(v) => set({ lay: v })} />
-            </div>
-          )}
-          {!trip && (
-            <fieldset className="mt-3">
-              <legend className="mb-1 text-[13.5px] text-muted">Cargo in this load</legend>
-              <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <Sub>Axle split, dimensions, stacking, unloading order and incompatible cargo are verified on top of weight and volume.</Sub>
+          {rng('pos', 'Load centre (0 = behind cab, 100 = at door)', 100, 5, `${s.pos}%`)}
+          {!c.t && (
+            <>
+              {rng('len', 'Longest item (cm)', Math.round(c.v[4] * 1.3), 5, `${s.len} cm`)}
+              {rng('ht', 'Tallest item (cm)', 250, 5, `${s.ht} cm`)}
+              {rng('lay', 'Stacking layers', 5, 1, s.lay)}
+              <p className="mt-2 text-[13.5px] text-muted">Cargo in this load</p>
+              <div className="my-2 flex flex-wrap gap-x-4 gap-y-1">
                 {CARGOK.map(([k, l]) => (
-                  <label key={k} className="flex items-center gap-1.5 text-[14px]"><input type="checkbox" checked={!!s.ck[k]} onChange={(e) => set({ ck: { ...s.ck, [k]: e.target.checked ? 1 : 0 } })} />{l}</label>
+                  <label key={k} className="flex items-center gap-1.5 text-[14px]"><input type="checkbox" className="size-5" checked={!!s.ck[k]} onChange={(e) => { s.ck = { ...s.ck, [k]: e.target.checked ? 1 : 0 }; rerender() }} /> {l}</label>
                 ))}
               </div>
-            </fieldset>
+            </>
           )}
-          <div className="mt-4"><Checks rows={c.checks} /></div>
-          <p className={`mt-3 font-semibold ${ok ? 'text-ok' : 'text-accent'}`}>{ok ? 'Load can be planned' : 'Fix the failed checks before this load is planned'}</p>
-          {trip && c.seq && (
+          <Checks rows={c.checks} br />
+          <p className={okAll ? 'text-ok' : 'text-accent'}><b>{okAll ? 'Load can be planned' : 'Fix the failed checks before this load is planned'}</b></p>
+          {c.seq && (
             <div className="mt-3 rounded-lg border border-line p-3">
-              <h3 className="mb-2 font-display text-lg font-bold">Loading order</h3>
-              <Table cols={['Bag', 'Destination', 'Weight#', 'Position']}>
+              <h2 className="mb-2.5 font-display text-[19px] font-bold">Loading order</h2>
+              <HT cols={['Bag', 'Destination', 'Weight#', 'Position']}>
                 {c.seq.map(([m, pos]) => <tr key={m.id}><Td className="font-mono">{bagOf(m)}</Td><Td>{dest(m.to)}</Td><Td num>{m.wt} kg</Td><Td>{pos}</Td></tr>)}
-              </Table>
+              </HT>
             </div>
           )}
-          <p className="mt-2 text-[13.5px] text-muted">Axle split, dimensions, stacking, unloading order and incompatible cargo are verified on top of weight and volume.</p>
         </Card>
       </Grid>
     </>

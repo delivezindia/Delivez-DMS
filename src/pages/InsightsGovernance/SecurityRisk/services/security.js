@@ -24,7 +24,7 @@ const HOUR = 36e5
 const DAY = 864e5
 const T0 = now()
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
-export const stnLabel = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].city}` : k)
+export const stnLabel = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].cn}` : k)
 const note = (o, txt) => o.ev.push({ t: now(), s: o.st, loc: 'Delivez DMS', note: txt })
 const DEAD = ['CXL', 'SPL', 'CON']
 const groupBy = (L, f) => L.reduce((g, x) => ((g[f(x)] ??= []).push(x), g), {})

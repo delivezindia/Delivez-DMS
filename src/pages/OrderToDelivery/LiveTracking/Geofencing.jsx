@@ -21,7 +21,7 @@ export default function Geofencing({ readOnly }) {
           <Table cols={['Station', 'Zone radius (km)', 'Riders']}>
             {stations.map((k) => (
               <tr key={k}>
-                <Td>{STATIONS[k].name}, {STATIONS[k].city}</Td>
+                <Td>{STATIONS[k].name}, {STATIONS[k].cn}</Td>
                 <Td><input type="number" min="1" max="30" className={`${inputCls} w-[90px]`} defaultValue={gfOf(k)} disabled={readOnly} onBlur={(e) => { if (+e.target.value === gfOf(k)) return; setZone(k, e.target.value); toast('Zone saved') }} /></Td>
                 <Td>{RIDERS[k].join(', ')}</Td>
               </tr>

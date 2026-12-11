@@ -19,7 +19,7 @@ import { tickets } from '@/pages/FinanceCustomers/CustomerExperience/services/cx
 const now = () => Date.now()
 const DAY = 864e5
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
-export const stnLabel = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].city}` : k)
+export const stnLabel = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].cn}` : k)
 let seq = { ncr: 203, capa: 73, aud: 34 }
 
 /* ---------- NCR and CAPA ---------- */

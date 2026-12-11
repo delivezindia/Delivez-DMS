@@ -1,45 +1,48 @@
-import { VCAP } from '@/data/network.js'
-import { Button, Card, Empty, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
-import { fT, fmtN, plural } from '@/utils/format.js'
-import { bagWt, bhCands, bhGo, hubLabel, hubOf } from './services/transport.js'
-import { Bar, useTM } from './components/parts.jsx'
+import { HUBS, VCAP } from '@/data/network.js'
+import { dest } from '@/data/hub.js'
+import { Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
+import { fT, plural } from '@/utils/format.js'
+import { bhCands, bhGo } from './services/transport.js'
+import { HT, Sub, UBar, useTM } from './components/parts.jsx'
 
 export default function Backhaul({ readOnly }) {
-  const { trips } = useTM()
+  const { trips, cityOK } = useTM()
   const toast = useToast()
-  const C = bhCands(trips)
-  const withF = C.filter((c) => c.bags.length || c.rto)
+  const C = bhCands(trips, cityOK)
+  const go = (c) => {
+    const m = bhGo(c)
+    if (m) toast(m)
+  }
 
   return (
     <>
       <PageHead title="Backhaul management" sub="Vehicles that finished a line-haul trip and would otherwise drive back empty, matched with freight going their way." />
       <Kpis items={[
         { v: C.length, l: 'Vehicles returning' },
-        { v: withF.length, l: 'With freight available' },
+        { v: C.filter((c) => c.bags.length || c.rto).length, l: 'With freight available' },
         { v: trips.filter((t) => t.bh).length, l: 'Backhauls assigned' },
       ]} />
       <Card title="Returning vehicles">
-        {C.length ? (
-          <Table cols={['Vehicle', 'Arrived on', 'Return lane', 'Freight waiting', 'Capacity left', '']}>
-            {C.map((c) => {
-              const { t, bags, rto } = c
-              const w = bagWt(bags)
-              const cap = VCAP[t.vt] || 5000
-              const fr = [bags.length && `${plural(bags.length, 'bag')} · ${fmtN(w)} kg`, rto && plural(rto, 'RTO shipment')].filter(Boolean)
-              return (
-                <tr key={t.id}>
-                  <Td>{t.veh}<br /><small className="text-muted">{t.vt} · {t.drv}</small></Td>
-                  <Td className="font-mono">{t.id}<br /><small className="font-sans text-muted">{fT(t.arr)}</small></Td>
-                  <Td>{hubLabel(hubOf(t.to))} → {hubLabel(t.from)}</Td>
-                  <Td>{fr.length ? fr.join(' · ') : <span className="text-muted">None yet</span>}</Td>
-                  <Td><Bar p={(w / cap) * 100} label={`${fmtN(cap - w)} kg free`} /></Td>
-                  <Td>{fr.length > 0 && !readOnly && <Button small variant="primary" onClick={() => toast(bhGo(c))}>Assign backhaul</Button>}</Td>
-                </tr>
-              )
-            })}
-          </Table>
-        ) : <Empty>No line-haul vehicles returning in the last 72 hours</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">Freight going the opposite way on the same lane: bags at the destination city bound for the origin, and returns heading back.</p>
+        <Sub>Freight going the opposite way on the same lane: bags at the destination city bound for the origin, and returns heading back.</Sub>
+        <HT cols={['Vehicle', 'Arrived on', 'Return lane', 'Freight waiting', 'Capacity left', '']}>
+          {C.map((c) => {
+            const w = c.bags.reduce((a, m) => a + m.wt, 0)
+            return (
+              <tr key={c.t.id}>
+                <Td className="font-mono">{c.t.veh}<br /><small className="font-sans text-muted">{c.t.vt} · {c.t.drv}</small></Td>
+                <Td className="font-mono">{c.t.id}<br /><small className="font-sans text-muted">{fT(c.t.arr)}</small></Td>
+                <Td>{dest(c.t.to)} → {HUBS[c.t.from]?.name ?? c.t.from}</Td>
+                <Td>
+                  {c.bags.length > 0 && `${plural(c.bags.length, 'bag')} · ${w.toFixed(0)} kg`}
+                  {c.rto > 0 && <>{c.bags.length > 0 && <br />}{plural(c.rto, 'RTO shipment')}</>}
+                  {!c.bags.length && !c.rto && <small className="text-muted">None yet</small>}
+                </Td>
+                <Td className="min-w-[110px]"><UBar u={Math.round((w / (VCAP[c.t.vt] || 5000)) * 100)} /></Td>
+                <Td>{!readOnly && (c.bags.length > 0 || c.rto > 0) && <Button small variant="primary" onClick={() => go(c)}>Assign backhaul</Button>}</Td>
+              </tr>
+            )
+          })}
+        </HT>
       </Card>
     </>
   )

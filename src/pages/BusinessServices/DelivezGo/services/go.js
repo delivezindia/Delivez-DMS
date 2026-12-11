@@ -67,7 +67,7 @@ export function drivers(b) {
 }
 
 /* ---------- vehicles available now ---------- */
-const FL = { '2W': ['Two-wheeler'], ECL: ['Electric cargo loader'], C3W: ['Cargo three-wheeler'], MINI: ['Mini-truck', 'Tata Ace'], T14: ['14 ft'], T17: ['17 ft'], T20: ['24 ft'] }
+const FL = { '2W': ['EV scooter', 'Motorbike'], ECL: ['EV cargo loader'], C3W: ['Cargo 3W'], MINI: ['Tata Ace', 'Bolero Pickup'], T14: ['14 ft'], T17: ['17 ft'], T20: ['24 ft'] }
 export const availNow = (k) => [...FLEET, ...HUB_FLEET].filter((f) => f.st === 'Active' && FL[k].includes(f.t) && !(f.who && rLoad(f.who, f.base) > 0)).length
 
 /* ---------- waiting ---------- */

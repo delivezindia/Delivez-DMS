@@ -79,7 +79,7 @@ export function hubPL(k, orders) {
   const crewC = crew().filter((c) => c.stn === k).reduce((a, c) => a + COSTD[c.r] * 7, 0)
   const rent = HUBD.rent * 7
   const util = HUBD.util * 7
-  const veh = FLEET.filter((f) => f.base === k && f.t !== 'Two-wheeler').length * 900 * 7
+  const veh = FLEET.filter((f) => f.base === k && f.t !== 'EV scooter' && f.t !== 'Motorbike').length * 900 * 7
   const exp = crewC + rent + util + veh
   return { n: os.length, rev, crew: crewC, rent, util, veh, exp }
 }

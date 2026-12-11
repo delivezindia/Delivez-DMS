@@ -117,7 +117,7 @@ export const dueDay = (o) => (o.plan ? o.plan.d : AT_STN.includes(o.st) ? day0()
 export const demandOn = (k, d) => NETWORK.orders.filter((o) => o.stn === k && OPEN(o) && dueDay(o) === d).length + reservedOn(k, d)
 export const activeVehicles = (k) => FLEET.filter((x) => x.base === k && x.st === 'Active')
 
-const VVOL = { 'Two-wheeler': 0.12, 'Electric cargo loader': 1.2, 'Cargo three-wheeler': 1.5, 'Mini-truck': 4 }
+const VVOL = { '32 ft MXL': 60, '32 ft SXL': 60, '24 ft': 40, '20 ft': 32, '17 ft': 26, 'Tata Ace': 6, 'Bolero Pickup': 7, '14 ft': 18, 'Reefer 14 ft': 16, 'EV cargo loader': 3, 'Cargo 3W': 3.5, 'Medical van': 5, 'Secure van': 5, 'Fragile-cargo van': 7 }
 // Every capacity constraint for station k on day d. f: { sl, vtOk (vehicle filter), crew (%) } what-if filters.
 export function capDetail(k, d, f = {}) {
   const vf = activeVehicles(k).filter(f.vtOk ?? (() => true))

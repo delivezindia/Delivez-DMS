@@ -84,3 +84,6 @@ html::-webkit-scrollbar-track { background: var(--color-panel); border-left: 1px
   --color-accent: #b0000b;
 }
 .hc body { color: #000; }
+
+/* Artifact table toolbar: full-screen card (section 53, .card.tfs). */
+[data-card].tfs { position: fixed; inset: 0; z-index: 80; margin: 0; overflow: auto; border-radius: 0; }

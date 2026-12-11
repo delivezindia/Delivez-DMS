@@ -2,7 +2,7 @@
 // auto-dispatch, reassignment with handover, crew-app task state, run sheets, inbound scan at the
 // station and delivery attempts. Mutates the sample network and calls bump().
 import { STATIONS } from '@/config/scope.js'
-import { NETWORK, RIDERS } from '@/data/network.js'
+import { NETWORK, RIDERS, VCOST } from '@/data/network.js'
 import { FLEET } from '@/data/fleet.js'
 import { fo, isHL } from '@/data/hub.js'
 import { devBlocked, devOf } from '@/data/security.js'
@@ -34,7 +34,7 @@ export const SUP_CODE = '4321'
 export const APPROVERS = ['super_admin', 'national_ops_head', 'city_ops_manager']
 let drsSeq = 900
 
-export const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].city}`
+export const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 export function setSt(o, s, loc, note) {
   o.st = s
   o.ev.push({ t: now(), s, loc, note })
@@ -133,8 +133,9 @@ export function crewLoc(r, k) {
 export const supervisors = (k) => crew().filter((c) => c.stn === k && c.r === 'Supervisor')
 
 /* ---------- vehicles ---------- */
-const KMCT = { 'Two-wheeler': 1.2, 'Electric cargo loader': 3, 'Cargo three-wheeler': 5, 'Mini-truck': 9 }
-export const KMC = (f) => KMCT[f.t] ?? 2.6
+// Artifact KMC: per-km cost by vehicle type (VCOST plus the station vans), two-wheelers 1.2 EV / 2.6 petrol.
+const KMCT = { 'EV cargo loader': 4, 'Cargo 3W': 7, 'Reefer 14 ft': 38, 'Medical van': 26, 'Secure van': 30, 'Fragile-cargo van': 24 }
+export const KMC = (f) => KMCT[f.t] ?? VCOST[f.t] ?? (f.t === 'EV scooter' ? 1.2 : f.t === 'Motorbike' ? 2.6 : 20)
 export const COSTD = { Rider: 1100, Sorter: 900, Supervisor: 1600 }
 export const onRun = (r, k) => NETWORK.drs.some((d) => d.st === 'Open' && d.rider === r && d.stn === k && d.ids.some((id) => fo(id)?.st === 'OFD' && fo(id)?.drs === d.id))
 export function rVeh(r, k) {
@@ -451,49 +452,15 @@ export function revFail(r) {
   bump()
 }
 
-/* ---------- demo seed (runs once) ---------- */
-// More shipments waiting at stations so dispatch has a real queue, plus two that need approval.
+/* ---------- link run sheets (runs once) ---------- */
+// Sample run sheets list their shipments; link each shipment back to its run sheet.
+// No extra demo shipments: the queue comes from the artifact seed only.
 function seed() {
   if (NETWORK.dspSeed) return
   NETWORK.dspSeed = 1
-  // Sample run sheets list their shipments; link each shipment back to its run sheet.
   NETWORK.drs.forEach((d) => d.ids.forEach((id) => {
     const o = fo(id)
     if (o && !o.drs && o.st === 'OFD') o.drs = d.id
   }))
-  let n = 0
-  const clone = (o, stn, patch = {}) => {
-    n++
-    const c = {
-      ...o, id: `${o.src}-${249300 + n}`, ref: `${o.ref.slice(0, 3)}${880000 + n}`, awb: `DZ5097${String(100 + n)}${n % 7}`, stn, city: STATIONS[stn].city, pin: STATIONS[stn].pins[n % 2], st: 'DS', items: o.items.map((i) => ({ ...i })),
-      notes: [], rider: '', drs: undefined, trip: '', pod: undefined, ndr: undefined, cls: undefined, hold: undefined, plan: undefined, att: 0, created: now() - 20 * H, sla: now() + (4 + (n % 9) * 4) * H, ...patch,
-    }
-    // Full forward history, so the workflow (Administration › Workflow configuration) sees every step.
-    const ds = now() - (1 + (n % 5)) * H
-    const fc = o.ev.find((e) => e.s === 'RTD')?.loc ?? 'Fulfilment centre'
-    c.ev = [
-      { t: now() - 20 * H, s: 'NEW', loc: 'Delivez OMS', note: 'Order received' },
-      { t: now() - 18 * H, s: 'RTD', loc: fc, note: `AWB ${c.awb} generated` },
-      { t: now() - 16 * H, s: 'MAN', loc: fc, note: 'Manifested' },
-      { t: now() - 15 * H, s: 'LH', loc: fc, note: 'Line-haul departed' },
-      { t: ds - 3 * H, s: 'INB', loc: stnName(stn), note: 'Arrived at hub' },
-      { t: ds, s: 'DS', loc: stnName(stn), note: 'Inbound scanned at delivery station' },
-    ]
-    NETWORK.orders.push(c)
-    return c
-  }
-  const base = NETWORK.orders.filter((o) => o.awb && o.ch !== 'B2B' && o.val < 50000)
-  Object.keys(STATIONS).forEach((k, i) => {
-    const want = i < 2 ? 9 : i < 4 ? 5 : 3
-    const have = NETWORK.orders.filter((o) => o.st === 'DS' && o.stn === k).length
-    for (let j = have; j < want; j++) {
-      const b = base[(i * 7 + j) % base.length]
-      clone(b, k, j % 4 === 3 ? { opt: 'Express' } : j % 5 === 1 ? { opt: 'Scheduled slot', slot: '16:00–19:00' } : {})
-    }
-  })
-  const b2b = NETWORK.orders.find((o) => o.ch === 'B2B')
-  if (b2b) clone(b2b, 'BLR-KRM', { val: 64500, opt: 'Appointment', slot: '14:00 dock slot', pay: 'Credit', cod: 0 })
-  const lap = NETWORK.orders.find((o) => o.items[0].sku === 'EL-LP-14') ?? base[0]
-  clone(lap, 'BLR-WFD', { val: 58999, opt: 'Same day', qc: true, ch: 'E-commerce', items: [{ sku: 'EL-LP-14', n: 'Laptop 14-inch', q: 1, p: 58999, sr: 'SN58391027' }], item: 'Laptop 14-inch', wt: 1.9, pcs: 1, pay: 'Prepaid', cod: 0, dims: '40×30×8' })
 }
 seed()

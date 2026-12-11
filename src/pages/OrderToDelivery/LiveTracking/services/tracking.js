@@ -61,7 +61,7 @@ export function cityVeh(h, T) {
   NETWORK.drs.filter((d) => d.ids.length && STATIONS[d.stn].city === h && d.t <= T && (d.st === 'Open' || (d.ct || 0) > T)).forEach((d) => {
     if (V.some((v) => v.who === d.rider)) return
     const tr = riderTrack(d, T, sp[d.stn])
-    const f = rVeh(d.rider, d.stn) || { id: `—${d.rider}`, t: 'Two-wheeler' }
+    const f = rVeh(d.rider, d.stn) || { id: `—${d.rider}`, t: 'EV scooter' }
     V.push({ k: 'r', id: f.id, f, who: d.rider, stn: d.stn, run: d, tr, pos: tr.pos, hd: tr.hd, spd: tr.spd })
   })
   Object.keys(sp).forEach((k) => RIDERS[k].forEach((r, i) => {

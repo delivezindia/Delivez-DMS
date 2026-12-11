@@ -1,95 +1,90 @@
 import { Link } from 'react-router-dom'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS } from '@/data/network.js'
-import { SCHEDULES } from '@/data/pickups.js'
-import { Badge, Button, Card, Empty, Kpis, PageHead, Table, Td } from '@/components/ui'
-import { plural } from '@/utils/format.js'
-import { VCOL, VST, day0, pkScope, vcNext } from './services/transport.js'
-import { useTM } from './components/parts.jsx'
+import { PKWIN, SCHEDULES, todayIdx } from '@/data/pickups.js'
+import { Badge, Button, Card, Empty, Kpis, PageHead, Td } from '@/components/ui'
+import { fmtN, plural } from '@/utils/format.js'
+import { VCOL, VST, pkScope, vcNext } from './services/transport.js'
+import { HT, Sub, lk, useTM } from './components/parts.jsx'
+
+const originFC = (k) => Object.keys(FCS).find((f) => FCS[f].city === STATIONS[k].city)
 
 export default function FirstMile({ readOnly }) {
   const { stations, cityOK } = useTM()
-  const P = pkScope(stations)
-  const today = P.filter((p) => (p.date ?? day0()) >= day0())
-  const wins = [...new Set(today.map((p) => p.win || p.slot))].sort()
-  const dow = (new Date().getDay() + 6) % 7
-  const sch = SCHEDULES.filter((s) => s.on && s.days[dow] && stations.includes(s.stn))
-  const pts = {}
-  P.forEach((p) => (pts[`${p.mer}|${p.stn}`] ??= []).push(p))
-  const V = VCOL.filter((c) => cityOK(FCS[c.fc].city))
-  const originFC = (k) => Object.keys(FCS).find((f) => FCS[f].city === STATIONS[k].city)
+  const all = pkScope(stations)
+  // Pickup schedule today / collection points (artifact tm-fm wrapper)
+  const P = all.filter((p) => ['Requested', 'Assigned', 'Picked'].includes(p.st))
+  const g = {}
+  P.forEach((p) => (g[`${p.mer}|${p.stn}`] ??= []).push(p))
+  const wd = todayIdx()
+  const sch = SCHEDULES.filter((x) => x.on && stations.includes(x.stn))
+  const W = PKWIN.map((w) => [w, P.filter((p) => p.win === w)]).filter((x) => x[1].length)
+  // Legacy first-mile tiles and tables (artifact tm-fm base)
+  const VC = VCOL.filter((v) => cityOK(FCS[v.fc].city))
 
   return (
     <>
       <PageHead title="First-mile operations" sub="Merchant pickups to stations and vendor collections into fulfilment centres." />
       <Card title="Pickup schedule today">
-        {wins.length ? (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-2">
-            {wins.map((w) => {
-              const L = today.filter((p) => (p.win || p.slot) === w)
-              return (
-                <div key={w} className="rounded-lg border border-line bg-panel-2 p-3">
-                  <b className="font-mono">{w}</b>
-                  <p className="text-[14px]">{plural(L.length, 'pickup')} · {L.reduce((a, p) => a + p.pk, 0)} packages</p>
-                  <small className="text-muted">{L.filter((p) => p.st === 'Picked').length} done, {L.filter((p) => p.st === 'Assigned').length} on the way, {L.filter((p) => p.st === 'Requested').length} unassigned</small>
-                </div>
-              )
-            })}
+        <Sub>{plural(sch.filter((x) => x.days[wd]).length, 'recurring schedule')} run today. <Link className={lk} to="/pickup-management/scheduled-pickups">Scheduled pickups</Link></Sub>
+        {W.length ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
+            {W.map(([w, L]) => (
+              <div key={w} className="grid gap-0.5 rounded-[10px] border border-line px-2.5 py-2">
+                <b>{w}</b>
+                <small className="text-muted">{plural(L.length, 'pickup')} · {L.reduce((a, p) => a + p.pk, 0)} packages</small>
+                <small className="text-muted">{L.filter((p) => p.st === 'Picked').length} done, {L.filter((p) => p.st === 'Assigned').length} on the way, {L.filter((p) => p.st === 'Requested').length} unassigned</small>
+              </div>
+            ))}
           </div>
         ) : <Empty>No pickups today</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">{plural(sch.length, 'recurring schedule')} run today. <Link className="font-semibold text-info" to="/pickup-management/scheduled-pickups">Scheduled pickups</Link></p>
       </Card>
       <Card title="Collection points and origin hub">
-        <Table cols={['Collection point', 'Station', 'Windows', 'Packages#', 'Crew', 'Origin hub']}>
-          {Object.values(pts).map((L) => {
-            const p = L[0]
-            const fc = originFC(p.stn)
+        <Sub>Parcels collected at each point go to the city’s fulfilment centre, which is the origin hub for the rest of the journey.</Sub>
+        <HT cols={['Collection point', 'Station', 'Windows', 'Packages#', 'Crew', 'Origin hub']}>
+          {Object.entries(g).map(([k, L]) => {
+            const [m, stn] = k.split('|')
+            const fc = originFC(stn)
+            const h = STATIONS[stn].city
             return (
-              <tr key={p.mer + p.stn}>
-                <Td><b>{p.mer}</b><br /><small className="text-muted">{p.addr}</small></Td>
-                <Td>{STATIONS[p.stn].name}</Td>
-                <Td className="font-mono text-[13px]">{[...new Set(L.map((x) => x.win || x.slot))].join(', ')}</Td>
-                <Td num>{L.reduce((a, x) => a + x.pk, 0)}</Td>
-                <Td>{[...new Set(L.map((x) => x.r).filter(Boolean))].join(', ') || '—'}</Td>
-                <Td>{fc ? FCS[fc].name : '—'}<br /><small className="text-muted">{HUBS[STATIONS[p.stn].city].name}</small></Td>
+              <tr key={k}>
+                <Td><b>{m}</b><br /><small>{L[0].addr}</small></Td>
+                <Td>{STATIONS[stn].name}</Td>
+                <Td><small>{[...new Set(L.map((p) => p.win))].join(', ')}</small></Td>
+                <Td num>{L.reduce((a, p) => a + p.pk, 0)}</Td>
+                <Td><small>{[...new Set(L.map((p) => p.r).filter(Boolean))].join(', ') || '—'}</small></Td>
+                <Td>{fc ? FCS[fc].name : HUBS[h].name}<br /><small>{HUBS[h].name}</small></Td>
               </tr>
             )
           })}
-        </Table>
-        <p className="mt-2 text-[13.5px] text-muted">Parcels collected at each point go to the city’s fulfilment centre, which is the origin hub for the rest of the journey.</p>
+        </HT>
       </Card>
       <Kpis items={[
-        { v: P.filter((p) => p.st === 'Requested').length, l: 'Pickups to assign' },
-        { v: P.filter((p) => p.st === 'Assigned').length, l: 'Pickups on the way' },
-        { v: P.filter((p) => p.st === 'Picked').length, l: 'Picked today' },
-        { v: V.filter((c) => c.st !== 'Received at FC').length, l: 'Vendor collections open' },
+        { v: all.filter((p) => p.st === 'Requested').length, l: 'Pickups to assign' },
+        { v: all.filter((p) => p.st === 'Assigned').length, l: 'Pickups on the way' },
+        { v: all.filter((p) => p.st === 'Picked').length, l: 'Picked today', tone: 'g' },
+        { v: VC.filter((v) => v.st !== 'Received at FC').length, l: 'Vendor collections open' },
       ]} />
       <Card title="Merchant pickups">
-        <Table cols={['Request', 'Merchant', 'Station', 'Slot', 'Parcels#', 'Status']}>
-          {P.map((p) => (
-            <tr key={p.id}>
-              <Td className="font-mono">{p.id}</Td><Td>{p.mer}</Td><Td>{STATIONS[p.stn].name}</Td><Td className="font-mono text-[13px]">{p.slot}</Td><Td num>{p.pk}</Td>
-              <Td><Badge tone={p.st === 'Picked' ? 'g' : p.st === 'Failed' ? 'r' : p.st === 'Assigned' ? 'b' : 'y'}>{p.st}</Badge></Td>
-            </tr>
+        <Sub><Link className={lk} to="/pickup-management/pickup-requests">Assign and close pickups in Pickup Management</Link></Sub>
+        <HT cols={['Request', 'Merchant', 'Station', 'Slot', 'Parcels#', 'Status']}>
+          {all.map((p) => (
+            <tr key={p.id}><Td className="font-mono">{p.id}</Td><Td>{p.mer}</Td><Td>{STATIONS[p.stn].name}</Td><Td>{p.slot}</Td><Td num>{p.pk}</Td><Td>{p.st}</Td></tr>
           ))}
-        </Table>
-        <p className="mt-2 text-[13.5px]"><Link className="font-semibold text-info" to="/pickup-management/pickup-requests">Assign and close pickups in Pickup Management</Link></p>
+        </HT>
       </Card>
       <Card title="Vendor collections">
-        <Table cols={['Ref', 'Vendor', 'PO', 'To FC', 'Slot', 'Load', 'Status', '']}>
-          {V.map((c) => {
-            const nx = VST[VST.indexOf(c.st) + 1]
-            return (
-              <tr key={c.id}>
-                <Td className="font-mono">{c.id}</Td><Td>{c.vendor}</Td><Td className="font-mono">{c.po}</Td><Td>{FCS[c.fc].name}</Td><Td>{c.slot}</Td>
-                <Td>{c.ctn} cartons · {c.kg.toLocaleString('en-IN')} kg · {c.vt}</Td>
-                <Td><Badge tone={c.st === 'Received at FC' ? 'g' : 'y'}>{c.st}</Badge>{c.grn && <><br /><small className="text-muted">{c.grn}</small></>}</Td>
-                <Td>{nx && !readOnly && <Button small onClick={() => vcNext(c)}>{nx}</Button>}</Td>
-              </tr>
-            )
-          })}
-        </Table>
-        <p className="mt-2 text-[13.5px] text-muted">Inbound stock from suppliers. Receipt at the FC posts a GRN to WMS.</p>
+        <Sub>Inbound stock from suppliers. Receipt at the FC posts a GRN to WMS.</Sub>
+        <HT cols={['Ref', 'Vendor', 'PO', 'To FC', 'Slot', 'Load', 'Status', '']}>
+          {VC.map((v) => (
+            <tr key={v.id}>
+              <Td className="font-mono">{v.id}</Td><Td>{v.v}</Td><Td className="font-mono">{v.po}</Td><Td>{FCS[v.fc].name}</Td><Td>{v.slot}</Td>
+              <Td>{v.pk} cartons · {fmtN(v.wt)} kg · {v.veh}</Td>
+              <Td><Badge tone={v.st === 'Received at FC' ? 'g' : 'y'}>{v.st}</Badge></Td>
+              <Td>{v.st !== 'Received at FC' && !readOnly && <Button small onClick={() => vcNext(v)}>{VST[VST.indexOf(v.st) + 1]}</Button>}</Td>
+            </tr>
+          ))}
+        </HT>
       </Card>
     </>
   )

@@ -23,7 +23,7 @@ export const empId = (c) => `DZE${10000 + Math.floor(h01(c.id) * 89999)}`
 export const cOf = (id) => crew().find((c) => c.id === id)
 export const scopeCrew = (stations) => crew().filter((c) => stations.includes(c.stn))
 export const ROLE_LABEL = { Rider: 'Delivery associate', Sorter: 'Sort associate', Supervisor: 'Station supervisor' }
-export const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].city}`
+export const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 export const SHIFTS = ['Morning 06:00–14:00', 'Evening 14:00–22:00', 'Night 22:00–06:00']
 export const SHH = { 'Morning 06:00–14:00': 6, 'Evening 14:00–22:00': 14, 'Night 22:00–06:00': 22 }
 export const ATT_ST = ['Present', 'Late', 'Absent', 'On leave']
@@ -451,7 +451,7 @@ export function astSet(c, k, st) {
 /* ---------- vehicle custody ---------- */
 const VC = {}
 const vcDay = () => (VC[ymd(now())] ??= {})
-export const custodyFleet = (stations) => FLEET.filter((f) => stations.includes(f.base) && ['Two-wheeler', 'Electric cargo loader', 'Cargo three-wheeler'].includes(f.t))
+export const custodyFleet = (stations) => FLEET.filter((f) => stations.includes(f.base) && ['EV scooter', 'Motorbike', 'EV cargo loader', 'Cargo 3W'].includes(f.t))
 export function vcOf(f) {
   const V = vcDay()
   if (V[f.id]) return V[f.id]

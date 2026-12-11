@@ -1,29 +1,39 @@
 import { useNavigate } from 'react-router-dom'
-import { NETWORK } from '@/data/network.js'
-import { bagOf, gm, hubName } from '@/data/hub.js'
+import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { HUBS, NETWORK } from '@/data/network.js'
+import { bagOf, gm, hubCity, hubName } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
-import { Card, Empty, Kpis, LinkBtn, PageHead, Table, Td, useToast } from '@/components/ui'
-import { fT } from '@/utils/format.js'
-import { BAG_UI, caseOpen } from './services/bags.js'
-import { useBags } from './components/parts.jsx'
-import { hubList } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
+import { Card, Empty, Kpis, LinkBtn, PageHead, Td, useToast } from '@/components/ui'
+import { HT, Sub, beep } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
+import { fT, plural } from '@/utils/format.js'
+import { BAG_UI, caseOpen, hubOf } from './services/bags.js'
+import { P, useBags } from './components/parts.jsx'
 
 export default function BagReceiving({ readOnly }) {
   const { cityOK } = useBags()
   const toast = useToast()
   const navigate = useNavigate()
-  const hubs = hubList(cityOK)
-  if (!hubs.includes(BAG_UI.rcvHub)) BAG_UI.rcvHub = hubs.find((k) => k.includes('-') && !k.includes('FC')) ?? hubs[0]
-  const k = BAG_UI.rcvHub
-  const T = NETWORK.trips.filter((t) => t.to === k && ['Departed', 'Arrived'].includes(t.st) && t.mfs?.length).slice(-10)
-  const rows = T.flatMap((t) => t.mfs.map(gm).filter(Boolean).map((m) => [m, t]))
-  const recv = (m, v, demo) => {
+  const H = [...Object.keys(FCS), ...Object.keys(HUBS), ...Object.keys(STATIONS)].filter((k) => cityOK(hubCity(k)))
+  const k = H.includes(BAG_UI.rcvHub) ? BAG_UI.rcvHub : H.find((x) => STATIONS[x]) || H[0]
+  BAG_UI.rcvHub = k
+  const T = NETWORK.trips.filter((t) => (t.to === k || (HUBS[k] && hubOf(t.to) === k && t.kind === 'Line-haul')) && ['Departed', 'Arrived'].includes(t.st)).slice(-10).reverse()
+  const B = T.flatMap((t) => (t.mfs || []).map(gm).filter(Boolean).map((m) => [t, m]))
+  const read = (m, raw) => {
+    const v = raw.trim().toUpperCase()
+    if (!v || m.bscan) return
+    if (readOnly) return toast('Not allowed for this role', true)
     m.bscan = Date.now()
-    m.bsealR = demo ? m.seal : v.trim().toUpperCase()
-    m.bseal = m.bsealR === m.seal
-    if (!m.bseal) caseOpen(m, 'Tamper', `Seal read ${m.bsealR} at receiving, expected ${m.seal}`)
+    m.bsealR = v
+    m.bseal = v === m.seal
+    if (!m.bseal) caseOpen(m, 'Tamper', `Seal read ${v} at receiving, expected ${m.seal}`)
+    beep(m.bseal)
     bump()
     toast(m.bseal ? `${bagOf(m)} received · seal verified` : `Seal mismatch on ${bagOf(m)} · investigation opened`, !m.bseal)
+  }
+  const demo = (m) => {
+    Object.assign(m, { bscan: Date.now(), bseal: true, bsealR: m.seal })
+    bump()
+    toast(`${bagOf(m)} received · seal verified`)
   }
 
   return (
@@ -31,29 +41,38 @@ export default function BagReceiving({ readOnly }) {
       <PageHead
         title="Bag receiving"
         sub="Expected bags against bags received at the hub, with the seal read and verified on every bag."
-        actions={<select aria-label="Hub" className="min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5" value={k} onChange={(e) => { BAG_UI.rcvHub = e.target.value; bump() }}>{hubs.map((h) => <option key={h} value={h}>{hubName(h)}</option>)}</select>}
+        actions={<select aria-label="Hub" className="min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5" value={k ?? ''} onChange={(e) => { BAG_UI.rcvHub = e.target.value; bump() }}>{H.map((x) => <option key={x} value={x}>{hubName(x)}</option>)}</select>}
       />
-      <Kpis items={[{ v: rows.length, l: 'Expected' }, { v: rows.filter(([m]) => m.bscan).length, l: 'Received' }, { v: rows.filter(([m, t]) => t.st === 'Arrived' && !m.bscan).length, l: 'Arrived, not scanned' }, { v: rows.filter(([m]) => m.bseal === false).length, l: 'Seal mismatch', tone: rows.some(([m]) => m.bseal === false) ? 'r' : '' }]} />
+      <Kpis items={[
+        { v: B.length, l: 'Expected' },
+        { v: B.filter(([, m]) => m.bscan).length, l: 'Received' },
+        { v: B.filter(([t, m]) => t.st === 'Arrived' && !m.bscan).length, l: 'Arrived, not scanned' },
+        { v: B.filter(([, m]) => m.bseal === false).length, l: 'Seal mismatch', tone: 'r' },
+      ]} />
       <Card title="Expected bags">
-        {rows.length ? (
-          <Table cols={['Bag', 'Trip', 'Vehicle status', 'Expected seal', 'Seal read', '']}>
-            {rows.map(([m, t]) => (
-              <tr key={m.id}>
-                <Td className="font-mono">{bagOf(m)}<br /><small className="font-sans text-muted">{m.ids.length} shipments</small></Td>
+        <Sub>A seal that does not match the manifest opens a tamper investigation automatically.</Sub>
+        {B.length ? (
+          <HT cols={['Bag', 'Trip', 'Vehicle status', 'Expected seal', 'Seal read', '']}>
+            {B.map(([t, m]) => (
+              <tr key={t.id + m.id} className={m.bseal === false ? '[&>td]:bg-[#fdf0f1]' : ''}>
+                <Td className="font-mono">{bagOf(m)}<br /><small className="font-sans">{plural(m.ids.length, 'shipment')}</small></Td>
                 <Td className="font-mono">{t.id}</Td>
                 <Td>{t.st === 'Arrived' ? `Arrived ${fT(t.arr)}` : `ETA ${fT(t.eta)}`}</Td>
                 <Td className="font-mono">{m.seal}</Td>
                 <Td>
-                  {m.bscan ? (m.bseal === false ? <b className="text-accent">Mismatch: {m.bsealR}</b> : <b className="text-ok">Verified</b>) : t.st === 'Arrived' ? (
-                    !readOnly && <span className="flex flex-col gap-1"><input className="min-h-9 w-36 rounded-md border border-line px-2 font-mono" placeholder="Scan seal" onKeyDown={(e) => e.key === 'Enter' && recv(m, e.currentTarget.value)} onBlur={(e) => e.target.value && recv(m, e.target.value)} /><LinkBtn className="text-xs" onClick={() => recv(m, '', true)}>use manifest seal (demo)</LinkBtn></span>
-                  ) : <small className="text-muted">In transit</small>}
+                  {m.bscan ? (m.bseal === false ? <span className="font-semibold text-accent">Mismatch: {m.bsealR}</span> : <span className="font-semibold text-ok">Verified</span>)
+                    : t.st === 'Arrived' ? (
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <input aria-label={`Seal for ${bagOf(m)}`} placeholder="Scan seal" className="min-h-9 w-[150px] rounded-md border-[1.5px] border-line px-2" onBlur={(e) => read(m, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && read(m, e.currentTarget.value)} />
+                        {!readOnly && <LinkBtn onClick={() => demo(m)}>use manifest seal (demo)</LinkBtn>}
+                      </span>
+                    ) : <small>In transit</small>}
                 </Td>
-                <Td>{m.bscan && !m.deb && <LinkBtn onClick={() => { BAG_UI.dbg = m.id; navigate('/courier-bags/de-bagging') }}>De-bag</LinkBtn>}</Td>
+                <Td>{m.bscan && <LinkBtn onClick={() => { Object.assign(BAG_UI, { dbg: m.id, dbs: new Set(), dbx: [], dbseal: '' }); navigate(`${P}de-bagging`) }}>De-bag</LinkBtn>}</Td>
               </tr>
             ))}
-          </Table>
+          </HT>
         ) : <Empty>No bags expected at this hub. Choose a delivery station or gateway hub.</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">A seal that does not match the manifest opens a tamper investigation automatically.</p>
       </Card>
     </>
   )

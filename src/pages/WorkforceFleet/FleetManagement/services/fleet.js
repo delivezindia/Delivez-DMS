@@ -22,13 +22,13 @@ const dt = (o) => ymd(now() + o * DAY)
 
 /* ---------- classes ---------- */
 export const VCLS = [['2W', 'Two-wheeler', 'Parcels up to 20 kg'], ['ECL', 'Electric cargo loader', 'EV three-wheeler, up to 500 kg'], ['C3W', 'Cargo three-wheeler', 'Up to 600 kg, bulk last mile'], ['MINI', 'Mini-truck', 'Up to 1.2 t, intra-city'], ['T14', '8–14 ft truck', 'Feeder and shuttle, up to 3 t'], ['T32', '17–32 ft truck', 'Line-haul, 3–9 t'], ['REEF', 'Refrigerated vehicle', 'Cold chain, 2–8 °C'], ['SPEC', 'Specialized vehicle', 'Medical, secure and fragile cargo']]
-const TCLS = { 'Two-wheeler': '2W', 'Electric cargo loader': 'ECL', 'Cargo three-wheeler': 'C3W', 'Mini-truck': 'MINI', 'Tata Ace': 'MINI', 'Bolero Pickup': 'MINI', '14 ft': 'T14', '17 ft': 'T32', '20 ft': 'T32', '24 ft': 'T32', '32 ft SXL': 'T32', '32 ft MXL': 'T32', 'Refrigerated vehicle': 'REEF', 'Secure van': 'SPEC' }
+const TCLS = { 'EV scooter': '2W', Motorbike: '2W', 'EV cargo loader': 'ECL', 'Cargo 3W': 'C3W', 'Tata Ace': 'MINI', 'Bolero Pickup': 'MINI', '14 ft': 'T14', '17 ft': 'T32', '20 ft': 'T32', '24 ft': 'T32', '32 ft SXL': 'T32', '32 ft MXL': 'T32', 'Reefer 14 ft': 'REEF', 'Medical van': 'SPEC', 'Secure van': 'SPEC', 'Fragile-cargo van': 'SPEC', 'Refrigerated vehicle': 'REEF' }
 export const clsOf = (f) => TCLS[f.t] ?? 'T14'
 export const clsName = (k) => VCLS.find((c) => c[0] === k)?.[1] ?? k
-export const isEV = (f) => / EV /.test(f.id) || clsOf(f) === 'ECL'
-const KMCT = { 'Two-wheeler': 1.2, 'Electric cargo loader': 4, 'Cargo three-wheeler': 7, 'Mini-truck': 14, 'Refrigerated vehicle': 38, 'Secure van': 30 }
-export const KMC = (f) => (isEV(f) && clsOf(f) === '2W' ? 1.2 : KMCT[f.t] ?? VCOST[f.t] ?? 20)
-export const KMPL = { '32 ft MXL': 3.5, '32 ft SXL': 3.5, '24 ft': 4.5, '20 ft': 5, '17 ft': 5.5, '14 ft': 7, 'Tata Ace': 14, 'Bolero Pickup': 12, 'Mini-truck': 13, 'Cargo three-wheeler': 22, 'Two-wheeler': 55, 'Refrigerated vehicle': 5.5, 'Secure van': 9 }
+export const isEV = (f) => /EV/.test(f.t) || clsOf(f) === 'ECL'
+const KMCT = { 'EV cargo loader': 4, 'Cargo 3W': 7, 'Reefer 14 ft': 38, 'Medical van': 26, 'Secure van': 30, 'Fragile-cargo van': 24, 'Refrigerated vehicle': 38 }
+export const KMC = (f) => KMCT[f.t] ?? VCOST[f.t] ?? (f.t === 'EV scooter' ? 1.2 : f.t === 'Motorbike' ? 2.6 : 20)
+export const KMPL = { '32 ft MXL': 3.5, '32 ft SXL': 3.5, '24 ft': 4.5, '20 ft': 5, '17 ft': 5.5, '14 ft': 7, 'Tata Ace': 14, 'Bolero Pickup': 12, 'Reefer 14 ft': 5.5, 'Refrigerated vehicle': 5.5, 'Secure van': 9 }
 export const DIESEL = 92
 
 /* ---------- the vehicle list ---------- */
@@ -83,7 +83,7 @@ export function fInfo(f) {
 }
 
 /* ---------- specifications ---------- */
-const MAKE = { 'Two-wheeler': ['Ather 450S', 'EV', 145000, '125 kg'], 'Electric cargo loader': ['Euler HiLoad EV', 'EV', 395000, '1.2 t'], 'Cargo three-wheeler': ['Bajaj Maxima Cargo', 'CNG', 305000, '1.0 t'], 'Mini-truck': ['Tata Ace Gold', 'Diesel', 560000, '1.6 t'], 'Tata Ace': ['Tata Ace Gold', 'Diesel', 560000, '1.6 t'], 'Bolero Pickup': ['Mahindra Bolero Pik-Up', 'Diesel', 890000, '2.9 t'], '14 ft': ['Eicher Pro 2049', 'Diesel', 1650000, '4.9 t'], '17 ft': ['Tata LPT 1109', 'Diesel', 1950000, '11 t'], '20 ft': ['Ashok Leyland Ecomet 1215', 'Diesel', 2300000, '12 t'], '24 ft': ['Tata LPT 1618', 'Diesel', 2900000, '16 t'], '32 ft SXL': ['Tata Prima 4028', 'Diesel', 3900000, '25 t'], '32 ft MXL': ['BharatBenz 2823R', 'Diesel', 4300000, '28 t'], 'Refrigerated vehicle': ['Eicher Pro 2059 Reefer', 'Diesel', 2600000, '6 t'], 'Secure van': ['Tata Winger (armoured)', 'Diesel', 2800000, '3.5 t'] }
+const MAKE = { 'EV scooter': ['Ather 450S', 'EV', 145000, '125 kg'], Motorbike: ['Honda Shine 100', 'Petrol', 72000, '120 kg'], 'EV cargo loader': ['Euler HiLoad EV', 'EV', 395000, '1.2 t'], 'Cargo 3W': ['Bajaj Maxima Cargo', 'CNG', 305000, '1.0 t'], 'Tata Ace': ['Tata Ace Gold', 'Diesel', 560000, '1.6 t'], 'Bolero Pickup': ['Mahindra Bolero Pik-Up', 'Diesel', 890000, '2.9 t'], '14 ft': ['Eicher Pro 2049', 'Diesel', 1650000, '4.9 t'], '17 ft': ['Tata LPT 1109', 'Diesel', 1950000, '11 t'], '20 ft': ['Ashok Leyland Ecomet 1215', 'Diesel', 2300000, '12 t'], '24 ft': ['Tata LPT 1618', 'Diesel', 2900000, '16 t'], '32 ft SXL': ['Tata Prima 4028', 'Diesel', 3900000, '25 t'], '32 ft MXL': ['BharatBenz 2823R', 'Diesel', 4300000, '28 t'], 'Reefer 14 ft': ['Eicher Pro 2059 Reefer', 'Diesel', 2600000, '6 t'], 'Medical van': ['Force Traveller (medical fit-out)', 'Diesel', 2200000, '3.5 t'], 'Secure van': ['Tata Winger (armoured)', 'Diesel', 2800000, '3.5 t'], 'Fragile-cargo van': ['Force Traveller (air suspension)', 'Diesel', 2100000, '3.5 t'], 'Refrigerated vehicle': ['Eicher Pro 2059 Reefer', 'Diesel', 2600000, '6 t'] }
 export function spec(f) {
   const m = MAKE[f.t] ?? ['Market vehicle', 'Diesel', 1500000, '—']
   const ev = isEV(f)
@@ -411,7 +411,7 @@ export function tco(f) {
 /* ---------- add a vehicle ---------- */
 export function addVehicle(stn) {
   const id = `KA ${10 + Math.floor(Math.random() * 80)} EV ${1000 + Math.floor(Math.random() * 8999)}`
-  FLEET.push({ id, t: 'Electric cargo loader', cap: 500, own: 'Leased (3 yrs)', base: stn, who: '', odo: 12, next: 5000, ins: dt(365), fit: dt(730), st: 'Active' })
+  FLEET.push({ id, t: 'EV cargo loader', cap: 500, own: 'Leased (3 yrs)', base: stn, who: '', odo: 12, next: 5000, ins: dt(365), fit: dt(730), st: 'Active' })
   bump()
   return `${id} added to the vehicle master`
 }

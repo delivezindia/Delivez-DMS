@@ -11,7 +11,7 @@ const TOKEN_KEY = 'dms_token'
 const PWD = {}
 const pwdOf = (u) => PWD[u.email.toLowerCase()] ?? DEMO_PASSWORD
 
-const AuthContext = createContext(null)
+export const AuthContext = createContext(null)
 
 function readStoredUser() {
   try {

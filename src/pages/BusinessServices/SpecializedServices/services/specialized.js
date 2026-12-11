@@ -71,7 +71,7 @@ export function svNew(k, i, t = now()) {
   const stn = pk(stns, k + i + 's')
   const fc = pk(fcs, k + i + 'f')
   const n = k === 'pm' ? 24 : k === 'lug' ? 2 : k === 'it' ? 3 : 2
-  const j = { id: `SJ${7000 + SJ.length}`, svc: k, awb: `DZS${++awbSeq}${awbSeq % 7}`, cust: c.cust[Math.floor(h * c.cust.length)], from: FCS[fc].name, to: `${STATIONS[stn].name}, ${STATIONS[stn].city}`, t, step: 0, st: 'Active', d: { f: {}, ck: {}, sc: {}, ph: {}, ack: {}, codes: {}, v: {} }, log: [] }
+  const j = { id: `SJ${7000 + SJ.length}`, svc: k, awb: `DZS${++awbSeq}${awbSeq % 7}`, cust: c.cust[Math.floor(h * c.cust.length)], from: FCS[fc].name, to: `${STATIONS[stn].name}, ${STATIONS[stn].cn}`, t, step: 0, st: 'Active', d: { f: {}, ck: {}, sc: {}, ph: {}, ack: {}, codes: {}, v: {} }, log: [] }
   Object.entries(c.caps).forEach(([ck, cp]) => {
     if (cp.t === 'scan') j.d.codes[ck] = Array.from({ length: n }, (_, x) => `${cp.pre}-${String(10000 + Math.floor(h01(j.id + ck + x) * 89999))}`)
   })

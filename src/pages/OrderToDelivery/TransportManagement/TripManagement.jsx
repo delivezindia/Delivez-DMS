@@ -1,66 +1,89 @@
+import { useReducer } from 'react'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { dest } from '@/data/hub.js'
-import { bump } from '@/data/store.js'
-import { Button, Card, Chip, Empty, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
-import { fmtN, plural } from '@/utils/format.js'
-import { TM_UI, TYPES, bagOf, bagWt, gm, hubLabel, tType, tpGo, vSug, waitBags } from './services/transport.js'
-import { Sel, TripSt, useTM } from './components/parts.jsx'
+import { HUBS } from '@/data/network.js'
+import { bagOf, dest } from '@/data/hub.js'
+import { Button, Card, Chip, Kpis, PageHead, Td, inputCls, useToast } from '@/components/ui'
+import { plural } from '@/utils/format.js'
+import { TM_UI, createTrip, dist, hubOf, tType, vSug } from './services/transport.js'
+import { Frm, HT, useTM } from './components/parts.jsx'
+
+const TYPES = ['Single', 'Round', 'Multi-stop', 'Intercity']
+const CAP = {
+  Single: 'One origin to one destination, one way.',
+  Round: 'Out to a destination and back to origin, carrying returns on the way back.',
+  'Multi-stop': 'One origin, several destinations in order.',
+  Intercity: 'Gateway to gateway in another city.',
+}
 
 export default function TripManagement({ readOnly }) {
-  const { trips, drs, cityOK } = useTM()
+  const { trips, drs, bags } = useTM()
   const toast = useToast()
+  const [, rerender] = useReducer((x) => x + 1, 0)
   const s = TM_UI.tp
-  const W = waitBags(cityOK)
-  s.ids = s.ids.filter((id) => W.some((m) => m.id === id))
-  const bags = s.ids.map(gm)
-  const fc0 = bags[0]?.fc
-  const multiFc = new Set(bags.map((m) => m.fc)).size > 1
-  const D = new Set(bags.map((m) => m.to))
-  const n = (ty) => trips.filter((t) => tType(t) === ty).length
-  const set = (p) => { Object.assign(s, p); bump() }
+  const TPS = new Set(s.ids)
+  const W = bags.filter((m) => !m.trip && m.st === 'Closed')
+  const sel = W.filter((m) => TPS.has(m.id))
+  const wt = sel.reduce((a, m) => a + m.wt, 0)
+  const dests = [...new Set(sel.map((m) => m.to))]
+  const fcs = new Set(sel.map((m) => m.fc))
+  const tog = (id) => (e) => {
+    s.ids = e.target.checked ? [...s.ids, id] : s.ids.filter((x) => x !== id)
+    rerender()
+  }
   const go = () => {
-    const r = tpGo(s.type, bags)
-    if (r.err) return toast(r.err, true)
-    toast(`${r.t.id}: ${s.type.toLowerCase()} trip · ${r.t.stops.map((k) => dest(k)).join(' → ')}`)
-    set({ ids: [] })
+    const L = W.filter((m) => TPS.has(m.id))
+    if (!L.length) return
+    if (new Set(L.map((m) => m.fc)).size > 1) return toast('Pick bags from one warehouse', true)
+    const D = [...new Set(L.map((m) => m.to))]
+    const tp = s.type
+    const h = FCS[L[0].fc].city
+    if (tp === 'Single' && D.length > 1) return toast('A single trip has one destination', true)
+    if (tp === 'Multi-stop' && D.length < 2) return toast('Pick bags for at least two destinations', true)
+    if (tp === 'Intercity' && D.every((d) => hubOf(d) === h)) return toast('Intercity needs a destination in another city', true)
+    const t = createTrip(L, { vt: vSug(L.reduce((a, m) => a + m.wt, 0), L.every((m) => m.direct)) })
+    t.type = tp
+    t.stops = D.sort((a, b) => dist(h, a) - dist(h, b))
+    const lt = t.stops.at(-1)
+    if (!!STATIONS[lt] === !!STATIONS[t.to]) t.to = lt
+    s.ids = []
+    toast(`${t.id}: ${tp.toLowerCase()} trip · ${t.stops.map(dest).join(' → ')}`)
   }
 
   return (
     <>
       <PageHead title="Trip management" sub="Single, round, multi-stop and intercity trips. Build a trip from sealed bags waiting for a vehicle." />
-      <Kpis items={[
-        { v: n('Single'), l: 'Single trips' }, { v: n('Round'), l: 'Round trips' }, { v: n('Multi-stop'), l: 'Multi-stop trips' }, { v: n('Intercity'), l: 'Intercity trips' },
-        { v: drs.filter((d) => d.st === 'Open').length, l: 'Multi-stop rider runs' },
-      ]} />
+      <Kpis items={[...TYPES.map((x) => ({ v: trips.filter((t) => tType(t) === x).length, l: `${x} trips` })), { v: drs.filter((d) => d.st === 'Open').length, l: 'Multi-stop rider runs' }]} />
       <Card title="Plan a trip">
-        <Sel label="Trip type" value={s.type} onChange={(v) => set({ type: v })} className="max-w-xs">
-          {TYPES.map(([k]) => <option key={k}>{k}</option>)}
-        </Sel>
-        <p className="mb-3 mt-1 text-[14px] text-muted">{TYPES.find((x) => x[0] === s.type)[1]}</p>
-        {W.length ? (
-          <Table cols={['', 'Bag', 'From', 'To', 'Weight#']}>
-            {W.map((m) => (
-              <tr key={m.id}>
-                <Td><input type="checkbox" className="size-4" disabled={readOnly || (!!fc0 && m.fc !== fc0 && !s.ids.includes(m.id))} checked={s.ids.includes(m.id)} onChange={(e) => set({ ids: e.target.checked ? [...s.ids, m.id] : s.ids.filter((x) => x !== m.id) })} /></Td>
-                <Td className="font-mono">{bagOf(m)}</Td><Td>{FCS[m.fc].name}</Td><Td>{dest(m.to)}</Td><Td num>{m.wt} kg</Td>
-              </tr>
-            ))}
-          </Table>
-        ) : <Empty>No sealed bags waiting for a vehicle</Empty>}
-        <p className="mt-3 text-[14px]">{plural(bags.length, 'bag')} · {fmtN(bagWt(bags))} kg · {plural(D.size, 'destination')}{bags.length ? ` · suggested ${vSug(bagWt(bags), bags.every((m) => STATIONS[m.to]))}` : ''}</p>
-        {multiFc && <p className="text-[14px] text-accent">Bags must leave from the same warehouse.</p>}
-        {!readOnly && <Button variant="primary" className="mt-2" disabled={!bags.length} onClick={go}>Create {s.type.toLowerCase()} trip</Button>}
-      </Card>
-      <Card title="Trips">
-        <Table cols={['Trip', 'Type', 'Route', 'Vehicle', 'Status']}>
-          {trips.slice(-30).reverse().map((t) => (
-            <tr key={t.id}>
-              <Td className="font-mono">{t.id}</Td><Td><Chip>{tType(t)}</Chip></Td>
-              <Td>{hubLabel(t.fc || t.from)} → {(t.stops || [t.to]).map(dest).join(' → ')}{tType(t) === 'Round' ? ' → back' : ''}</Td>
-              <Td>{t.veh}<br /><small className="text-muted">{t.vt}</small></Td><Td><TripSt t={t} /></Td>
+        <Frm>
+          <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>Trip type</span>
+            <select className={inputCls} value={s.type} onChange={(e) => { s.type = e.target.value; rerender() }}>{TYPES.map((x) => <option key={x}>{x}</option>)}</select>
+          </label>
+        </Frm>
+        <p className="mb-2 text-[13.5px] text-muted">{CAP[s.type]}</p>
+        <HT cols={['', 'Bag', 'From', 'To', 'Weight#']}>
+          {W.map((m) => (
+            <tr key={m.id}>
+              <Td><input type="checkbox" className="size-5" checked={TPS.has(m.id)} onChange={tog(m.id)} disabled={readOnly || (sel.length > 0 && !fcs.has(m.fc))} aria-label={`Select ${bagOf(m)}`} /></Td>
+              <Td className="font-mono">{bagOf(m)}</Td><Td>{m.fc}</Td><Td>{dest(m.to)}</Td><Td num>{m.wt} kg</Td>
             </tr>
           ))}
-        </Table>
+        </HT>
+        {sel.length > 0 && <p className="my-2.5">{plural(sel.length, 'bag')} · {wt.toFixed(0)} kg · {plural(dests.length, 'destination')} · suggested {vSug(wt, sel.every((m) => m.direct))}</p>}
+        {!readOnly && <Button variant="yellow" disabled={!sel.length} onClick={go}>Create {s.type.toLowerCase()} trip</Button>}
+        {fcs.size > 1 && <p className="mt-2 text-[14px] font-semibold text-accent">Bags must leave from the same warehouse.</p>}
+      </Card>
+      <Card title="Trips">
+        <HT cols={['Trip', 'Type', 'Route', 'Vehicle', 'Status']}>
+          {trips.slice(-30).reverse().map((t) => (
+            <tr key={t.id}>
+              <Td className="font-mono">{t.id}</Td>
+              <Td><Chip>{tType(t)}</Chip></Td>
+              <Td>{HUBS[t.from]?.name ?? t.from} → {(t.stops || [t.to]).map(dest).join(' → ')}{tType(t) === 'Round' ? ' → back' : ''}</Td>
+              <Td>{t.veh}<br /><small className="text-muted">{t.vt}</small></Td>
+              <Td>{t.st}</Td>
+            </tr>
+          ))}
+        </HT>
       </Card>
     </>
   )

@@ -2,7 +2,7 @@
 // Mutable sample data; screens change it and call bump().
 import { STATIONS } from '@/config/scope.js'
 import { RIDERS } from './network.js'
-import { FLEET, riderVehicle, vehicleOk } from './fleet.js'
+import { FLEET, riderVehicle } from './fleet.js'
 
 export const MER = ['Kaveri Retail', 'Nilgiri Electronics', 'Trailhead Sports', 'Banyan Home Store', 'Lumen Optics', 'Saffron Kitchenware', 'Indigo Threads', 'Urban Pantry']
 export const PKCARGO = ['Parcels', 'Apparel cartons', 'Electronics', 'Fragile', 'Documents', 'Heavy cartons']
@@ -44,10 +44,6 @@ export const winPassed = (date, win) => winEnd(date, win) < Date.now()
 export const nxParse = (nx) => ({ off: nx.startsWith('Day after') ? 2 : nx.startsWith('Tomorrow') ? 1 : 0, win: nx.replace(/^(Today|Tomorrow|Day after)\s*/, '') })
 export const nxOptions = () => PKNX.filter((x) => !winPassed(day0(nxParse(x).off), nxParse(x).win))
 
-const riderFor = (k, j, wt) => {
-  const own = RIDERS[k][j]
-  return vehicleOk(riderVehicle(own), wt) ? own : RIDERS[k].find((r) => vehicleOk(riderVehicle(r), wt)) ?? own
-}
 
 function fill(p) {
   const h = h01(p.id + 'x')
@@ -81,17 +77,12 @@ Object.keys(STATIONS).forEach((k, i) => {
         id, mer: MER[Math.floor(h01(k + j + 'm') * MER.length)], stn: k, wt,
         addr: `${['Unit', 'Shop', 'Plot'][j]} ${10 + Math.floor(h * 80)}, ${STATIONS[k].area}`,
         slot: PKSLOTS[Math.floor(h * 3)], pk: n, got: st === 'Picked' ? n : 0, st,
-        r: st === 'Requested' ? '' : riderFor(k, j, wt), t: day0() + (8 + j * 3) * 3600e3,
+        r: st === 'Requested' ? '' : RIDERS[k][j], t: day0() + (8 + j * 3) * 3600e3,
         ho: st === 'Picked' && h < 0.75 ? day0() + 15 * 3600e3 : 0, why: st === 'Failed' ? 'Merchant not ready' : '',
       }),
     )
   })
 })
-
-// Extra approved requests at two stations so bulk consolidation has something to combine.
-;[['BLR-KRM', 'Urban Pantry'], ['BLR-KRM', 'Indigo Threads'], ['BOM-ADH', 'Lumen Optics'], ['BOM-ADH', 'Kaveri Retail']].forEach(([k, m], i) =>
-  seed.push(fill({ id: `PK${4180 + i}`, mer: m, stn: k, addr: `Shop ${21 + i * 7}, ${STATIONS[k].area}`, slot: PKSLOTS[i % 3], pk: 4 + i * 3, got: 0, st: 'Requested', r: '', t: day0() + 9 * 3600e3, ho: 0, why: '', ap: true })),
-)
 
 export const PICKUPS = seed
 export const SCHEDULES = MER.slice(0, 5).map((m, i) => {

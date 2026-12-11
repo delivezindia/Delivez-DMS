@@ -33,14 +33,14 @@ export default function DriverAssignment({ readOnly }) {
   return (
     <>
       {head}
-      {!raVehOk(t) && <p className="mb-3 text-[13.5px] text-muted">Vehicle not matched yet. <Link to="/resource-assignment/vehicle-matching" className="font-semibold text-info">Match a vehicle</Link> first so the licence check uses the right vehicle.</p>}
+      {!raVehOk(t) && <p className="mb-3 text-[13.5px] text-muted">Vehicle not matched yet. <Link to="/resource-assignment/vehicle-matching" className="font-semibold text-info hover:underline">Match a vehicle</Link> first so the licence check uses the right vehicle.</p>}
       <Grid cols="g21">
-        <Card title={`Drivers for ${t.id}`} scroll>
+        <Card title={`Drivers for ${t.id}`}>
           <Table cols={['Driver', 'Licence', 'Home hub', 'Driven in 24 h#', 'Skills', 'Rating#', 'Score', '']}>
             {C.map((d, i) => (
               <tr key={d.n} className={d.hard.length ? '[&>td]:bg-[#fde8ea]' : ''}>
-                <Td><b>{d.n}</b> <small className="font-mono text-muted">{d.id}</small>{d.hard.length ? <><br /><small className="text-accent">{d.hard.join(' · ')}</small></> : d.soft.length > 0 && <><br /><small className="text-muted">{d.soft.join(' · ')}</small></>}</Td>
-                <Td>{d.lic}<br /><small className={daysTo(d.exp) < 30 ? 'text-accent' : 'text-muted'}>valid to {fD(new Date(d.exp).getTime())}</small></Td>
+                <Td><b>{d.n}</b> <small className="font-mono">{d.id}</small>{d.hard.length ? <><br /><small className="text-accent">{d.hard.join(' · ')}</small></> : d.soft.length > 0 && <><br /><small>{d.soft.join(' · ')}</small></>}</Td>
+                <Td>{d.lic}<br /><small className={daysTo(d.exp) < 30 ? 'text-accent' : ''}>valid to {fD(new Date(d.exp).getTime())}</small></Td>
                 <Td>{HUBS[d.home].name}</Td><Td num>{d.hrs} h</Td><Td><small>{d.sk.join(', ') || '—'}</small></Td><Td num>{d.rating}</Td>
                 <Td>{d.hard.length ? <Badge tone="r">Not eligible</Badge> : <b>{d.score}</b>}</Td>
                 <Td>
@@ -55,10 +55,10 @@ export default function DriverAssignment({ readOnly }) {
             ))}
           </Table>
         </Card>
-        <Card title="Assignment" sticky>
+        <Card title="Assignment">
           <KV rows={[
             ['Trip', <>{t.id} · {t.hrs} h{co && <b> · two drivers required</b>}</>], ['Vehicle', `${t.veh} · ${t.vt}`],
-            ['Driver', x.drv ? <><b>{t.drv}</b> · {crewId(t)}<br /><small className="text-muted">Assigned by {x.dby} · notified on the Delivez Crew app</small></> : 'Not assigned'],
+            ['Driver', x.drv ? <><b>{t.drv}</b> · {crewId(t)}<br /><small>Assigned by {x.dby} · notified on the Delivez Crew app</small></> : 'Not assigned'],
             ...(co ? [['Co-driver', t.drv2 ? <b>{t.drv2}</b> : <span className="text-accent">Required</span>]] : []),
             ['Rest rule', 'Maximum 11 hours driving in 24 hours per driver'],
           ]} />

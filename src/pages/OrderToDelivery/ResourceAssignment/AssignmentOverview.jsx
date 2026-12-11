@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { dest, tripWt } from '@/data/hub.js'
 import { Badge, Card, Empty, Kpis, LinkBtn, PageHead, Table, Td } from '@/components/ui'
-import { fT } from '@/utils/format.js'
+import { fT, fmtN } from '@/utils/format.js'
 import { CBK, RA_UI, raDrvOk, raNeedCo, raVehOk } from './services/resource.js'
 import { Pipeline, hubLabel, useRA } from './components/parts.jsx'
 
@@ -25,9 +25,9 @@ export default function AssignmentOverview() {
             {T.map((t) => (
               <tr key={t.id}>
                 <Td className="font-mono">{t.id}</Td>
-                <Td>{hubLabel(t.fc)} → {dest(t.to)}<br /><small className="text-muted">{t.kind} · {t.hrs} h</small></Td>
-                <Td>{Math.round(tripWt(t)).toLocaleString('en-IN')} kg</Td>
-                <Td className="whitespace-nowrap">{fT(t.etd)}</Td>
+                <Td>{hubLabel(t.fc)} → {dest(t.to)}<br /><small>{t.kind} · {t.hrs} h</small></Td>
+                <Td>{fmtN(tripWt(t))} kg</Td>
+                <Td>{fT(t.etd)}</Td>
                 <Td>{raVehOk(t) ? <Badge tone="g">{t.veh}</Badge> : <LinkBtn onClick={() => go(t, 'vehicle-matching')}>Match vehicle</LinkBtn>}</Td>
                 <Td>{raDrvOk(t) ? <Badge tone="g">{t.drv}{t.drv2 ? ` + ${t.drv2}` : ''}</Badge> : <LinkBtn onClick={() => go(t, 'driver-assignment')}>Assign driver</LinkBtn>}</Td>
               </tr>

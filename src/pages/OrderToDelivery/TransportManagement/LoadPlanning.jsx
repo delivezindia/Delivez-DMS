@@ -1,50 +1,49 @@
 import { VCAP, VCOST } from '@/data/network.js'
 import { dest } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
-import { Button, Card, Empty, PageHead, Table, Td, useToast } from '@/components/ui'
+import { Button, Card, Empty, Grid, PageHead, Td, useToast } from '@/components/ui'
 import { fmtN, inr } from '@/utils/format.js'
-import { VVOL, bagOf, ldFit, loadSeq, mVol, tType, tVol, tripKm, tripWt } from './services/transport.js'
-import { Bar, useTM } from './components/parts.jsx'
+import { FD_VT, LH_VT, VVOL, bagOf, gm, loadSeq, mVol, tType, tripKm, tripWt } from './services/transport.js'
+import { HT, UBar, useTM } from './components/parts.jsx'
 
 export default function LoadPlanning({ readOnly }) {
   const { trips } = useTM()
   const toast = useToast()
   const P = trips.filter((t) => t.st === 'Planned')
+  const ldDown = (t, vt) => {
+    t.vt = vt
+    bump()
+    toast(`${t.id} now on a ${t.vt}`)
+  }
 
   return (
     <>
       <PageHead title="Load planning" sub="Weight and volume against each vehicle, chargeable weight, loading order, and a smaller vehicle when the load allows." />
-      {!P.length && <Empty>No trips waiting to load</Empty>}
-      {P.map((t) => {
-        const w = tripWt(t) || t.wt || 0
-        const cap = VCAP[t.vt] || 5000
-        const v = tVol(t)
-        const vc = VVOL[t.vt] || 20
-        const vw = Math.round((v * 1e6) / 5000)
-        const fit = ldFit(t)
-        const seq = loadSeq(t)
+      {P.length ? P.map((t) => {
+        const w = tripWt(t)
+        const cw = VCAP[t.vt] || 5000
+        const v = (t.mfs || []).map(gm).filter(Boolean).reduce((a, m) => a + mVol(m), 0)
+        const cv = VVOL[t.vt] || 20
+        const vw = (v * 1e6) / 5000
+        const ch = Math.max(w, vw)
+        const fit = Object.keys(VVOL).filter((x) => (t.kind === 'Feeder' ? FD_VT : LH_VT).includes(x) && VCAP[x] >= w * 1.1 && VVOL[x] >= v * 1.1).sort((a, b) => VCAP[a] - VCAP[b])[0]
         return (
           <Card key={t.id} title={`${t.id} · ${t.vt} · ${tType(t)}`}>
-            <div className="mb-3 grid gap-3 sm:grid-cols-2">
-              <div><b className="text-[14px]">Weight</b><Bar p={(w / cap) * 100} label={`${fmtN(w)} of ${fmtN(cap)} kg`} /></div>
-              <div><b className="text-[14px]">Volume</b><Bar p={(v / vc) * 100} label={`${v} of ${vc} m³ · volumetric ${fmtN(vw)} kg · chargeable ${fmtN(Math.max(w, vw))} kg`} /></div>
-            </div>
-            {fit && (
-              <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-ok bg-[#e1f4ea] p-3 text-[14.5px]">
-                <span>Fits a <b>{fit}</b> · saves {inr(((VCOST[t.vt] || 40) - (VCOST[fit] || 40)) * tripKm(t))}</span>
-                {!readOnly && <Button small onClick={() => { t.vt = fit; bump(); toast(`${t.id} now on a ${fit}`) }}>Switch to {fit}</Button>}
-              </div>
+            <Grid>
+              <div><p className="mb-1">Weight</p><UBar u={Math.round((w / cw) * 100)} /><small className="text-muted">{w} of {fmtN(cw)} kg</small></div>
+              <div><p className="mb-1">Volume</p><UBar u={Math.round((v / cv) * 100)} /><small className="text-muted">{v.toFixed(2)} of {cv} m³ · volumetric {fmtN(vw)} kg · chargeable {fmtN(ch)} kg</small></div>
+            </Grid>
+            {fit && fit !== t.vt && VCAP[fit] < cw && (
+              <p className="my-2.5 font-semibold text-ok">Fits a {fit} · saves {inr((VCOST[t.vt] - VCOST[fit]) * tripKm(t))} {!readOnly && <Button small onClick={() => ldDown(t, fit)}>Switch to {fit}</Button>}</p>
             )}
-            {seq.length ? (
-              <Table cols={['Load order#', 'Bag', 'Destination', 'Weight#', 'Volume#', 'Position']}>
-                {seq.map(([m, pos], i) => (
-                  <tr key={m.id}><Td num>{i + 1}</Td><Td className="font-mono">{bagOf(m)}</Td><Td>{dest(m.to)}</Td><Td num>{m.wt} kg</Td><Td num>{mVol(m).toFixed(2)} m³</Td><Td>{pos}</Td></tr>
-                ))}
-              </Table>
-            ) : <p className="text-muted">No bags recorded on this trip.</p>}
+            <HT cols={['Load order#', 'Bag', 'Destination', 'Weight#', 'Volume#', 'Position']}>
+              {loadSeq(t).map(([m, pos], i) => (
+                <tr key={m.id}><Td num>{i + 1}</Td><Td className="font-mono">{bagOf(m)}</Td><Td>{dest(m.to)}</Td><Td num>{m.wt} kg</Td><Td num>{mVol(m).toFixed(2)} m³</Td><Td>{pos}</Td></tr>
+              ))}
+            </HT>
           </Card>
         )
-      })}
+      }) : <Empty>No trips waiting to load</Empty>}
     </>
   )
 }

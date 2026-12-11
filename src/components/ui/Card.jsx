@@ -5,6 +5,7 @@ import { Children } from 'react'
 export default function Card({ title, action, children, className = '', sticky = false, scroll = false }) {
   return (
     <section
+      data-card
       className={`mb-4 min-w-0 rounded-lg border border-line bg-panel p-[18px] ${
         sticky ? 'xl:sticky xl:top-[74px] xl:max-h-[calc(100vh-92px)] xl:self-start xl:overflow-auto' : ''
       } ${className}`}

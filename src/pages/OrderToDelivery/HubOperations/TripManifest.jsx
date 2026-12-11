@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { ROLES } from '@/config/roles.js'
 import { VCAP } from '@/data/network.js'
@@ -27,7 +27,8 @@ export default function TripManifest({ readOnly }) {
   const { trips } = useHub()
   const { user } = useAuth()
   const toast = useToast()
-  const [sel, setSel] = useState('')
+  const [params] = useSearchParams()
+  const [sel, setSel] = useState(() => params.get('trip') || '')
   const [dlg, setDlg] = useState('')
   const [err, setErr] = useState('')
   const [f, setF] = useState({ reason: REASONS[0], text: '' })

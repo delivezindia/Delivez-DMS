@@ -1,108 +1,114 @@
 import { useState } from 'react'
 import { HUBS, LANES } from '@/data/network.js'
-import { Badge, Button, Card, Empty, Field, Grid, Kpis, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
+import { dest } from '@/data/hub.js'
+import { Badge, Button, Card, Empty, Grid, Kpis, Modal, PageHead, Td, inputCls, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
-import { INCT, TINC, activeTrips, isLate, logIncident, resolveInc, tDelay, tPos, tincSeed } from './services/transport.js'
-import { Bar, route, useTM } from './components/parts.jsx'
+import { INCT, TINC, logIncident, resolveInc, tDelay, tPos, tincSeed } from './services/transport.js'
+import { Frm, HT, MErr, Sub, useTM } from './components/parts.jsx'
 
 const MIN = 60e3
+const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
+const Lgd = ({ c }) => <span className="mx-1 inline-block size-2.5 rounded-full align-middle" style={{ background: c }} />
 
 export default function TripMonitoring({ readOnly }) {
   const { trips } = useTM()
   const toast = useToast()
   const [dlg, setDlg] = useState(null)
-  const [f, setF] = useState({})
   const [err, setErr] = useState('')
   tincSeed()
-  const ids = new Set(trips.map((t) => t.id))
-  const A = activeTrips().filter((t) => ids.has(t.id)).sort((a, b) => (b.st === 'Departed') - (a.st === 'Departed') || (a.eta || 0) - (b.eta || 0))
-  const inc = TINC.filter((i) => ids.has(i.trip))
-  const open = (t) => inc.filter((i) => i.trip === t.id && i.st === 'Open').length
-  const lhOn = A.filter((t) => t.st === 'Departed' && t.kind === 'Line-haul')
-  const dot = (t) => (open(t) ? '#D40511' : t.eta + tDelay(t) * MIN > t.eta + 30 * MIN ? '#e06a00' : '#2f5bea')
+  const T = trips.filter((t) => t.st !== 'Arrived').sort((a, b) => (a.st === 'Departed' ? 0 : 1) - (b.st === 'Departed' ? 0 : 1) || a.eta - b.eta)
+  const I = TINC.filter((i) => T.some((t) => t.id === i.trip) || i.st === 'Open')
+  const openI = I.filter((i) => i.st === 'Open')
 
-  const save = () => {
-    if (!f.note?.trim()) return setErr('Add a short note')
-    const i = logIncident(dlg, f.ty, f.dl, f.note.trim())
-    toast(`${i.id} logged; ETA updated`)
+  const tiGo = () => {
+    const n = dlg.note.trim()
+    if (!n) return setErr('Add a short note')
+    const i = logIncident(dlg.t, dlg.ty, Math.max(0, +dlg.dl || 0), n)
     setDlg(null)
+    toast(`${i.id} logged; ETA updated`)
+  }
+  const tiRes = (i) => {
+    resolveInc(i)
+    toast(`${i.id} resolved`)
   }
 
   return (
     <>
       <PageHead title="Trip monitoring" sub="Every trip on the road: actual departure, current location, live ETA and incidents reported by drivers or detected from GPS." />
       <Kpis items={[
-        { v: A.filter((t) => t.st === 'Departed').length, l: 'On the road' },
-        { v: A.filter((t) => t.st === 'Planned').length, l: 'Waiting to depart' },
-        { v: A.filter(isLate).length, l: 'Left late' },
-        { v: inc.filter((i) => i.st === 'Open').length, l: 'Open incidents', tone: 'r' },
+        { v: T.filter((t) => t.st === 'Departed').length, l: 'On the road' },
+        { v: T.filter((t) => t.st === 'Planned').length, l: 'Waiting to depart' },
+        { v: T.filter((t) => t.st === 'Departed' && t.dep > t.etd + 30 * MIN).length, l: 'Left late' },
+        { v: openI.length, l: 'Open incidents', tone: openI.length ? 'r' : undefined },
       ]} />
-      <Grid cols="g21">
+      <Grid>
         <Card title="Network">
-          <svg viewBox="0 0 400 470" className="mx-auto w-full max-w-[420px]" role="img" aria-label="Line-haul trips on the network">
-            {LANES.map(([a, b]) => <line key={a + b} x1={HUBS[a].x} y1={HUBS[a].y} x2={HUBS[b].x} y2={HUBS[b].y} stroke="#d6d3c8" strokeWidth="2" />)}
+          <svg viewBox="0 0 400 470" className="w-full" role="img" aria-label="Trips on the network">
+            <rect width="400" height="470" fill="var(--color-panel)" />
+            {LANES.map(([a, b]) => <line key={a + b} x1={HUBS[a].x + 20} y1={HUBS[a].y + 20} x2={HUBS[b].x + 20} y2={HUBS[b].y + 20} stroke="var(--color-line)" strokeWidth="2" />)}
             {Object.entries(HUBS).map(([k, h]) => (
               <g key={k}>
-                <rect x={h.x - 7} y={h.y - 7} width="14" height="14" fill="#111" stroke="#FFCC00" strokeWidth="2" />
-                <text x={h.x + 11} y={h.y + 4} fontSize="12" fontWeight="700" fill="#111">{k}</text>
+                <rect x={h.x + 14} y={h.y + 14} width="12" height="12" rx="3" fill="#111" stroke="#FFCC00" strokeWidth="2" />
+                <text x={h.x + 30} y={h.y + 24} fontSize="11" fill="currentColor">{k}</text>
               </g>
             ))}
-            {lhOn.map((t) => {
+            {T.filter((t) => t.st === 'Departed' && t.kind === 'Line-haul').map((t) => {
               const p = tPos(t)
-              return <circle key={t.id} cx={p.x} cy={p.y} r="7" fill={dot(t)} stroke="#fff" strokeWidth="2"><title>{`${t.id} · ${p.txt}`}</title></circle>
+              const late = t.eta + tDelay(t) * MIN > t.eta + 30 * MIN
+              return <circle key={t.id} cx={p.x + 20} cy={p.y + 20} r="7" fill={TINC.some((i) => i.trip === t.id && i.st === 'Open') ? '#d64545' : late ? '#e0a800' : '#1f4fd1'}><title>{`${t.id} · ${p.txt}`}</title></circle>
             })}
           </svg>
-          <div className="mt-2 flex flex-wrap gap-3 text-[13px]">
-            <span><i className="mr-1 inline-block size-3 rounded-full bg-[#2f5bea]" />On schedule</span>
-            <span><i className="mr-1 inline-block size-3 rounded-full bg-accent" />Open incident</span>
-            <span><i className="mr-1 inline-block size-3 bg-ink" />Hub</span>
-          </div>
+          <p className="mt-2 text-[13.5px] text-muted"><Lgd c="#1f4fd1" />On schedule <Lgd c="#d64545" />Open incident <Lgd c="#111" />Hub</p>
         </Card>
         <Card title="Incidents">
-          {inc.length ? (
-            <Table cols={['Incident', 'Trip', 'Type', 'Delay#', 'Status', '']}>
-              {inc.slice(0, 12).map((i) => (
+          {I.length ? (
+            <HT cols={['Incident', 'Trip', 'Type', 'Delay#', 'Status', '']}>
+              {I.slice(0, 12).map((i) => (
                 <tr key={i.id}>
                   <Td className="font-mono">{i.id}<br /><small className="font-sans text-muted">{fT(i.t)}</small></Td>
                   <Td className="font-mono">{i.trip}</Td>
                   <Td>{i.ty}<br /><small className="text-muted">{i.note}</small></Td>
                   <Td num>{i.dl} min</Td>
                   <Td><Badge tone={i.st === 'Open' ? 'r' : 'g'}>{i.st}</Badge></Td>
-                  <Td>{i.st === 'Open' && !readOnly && <Button small onClick={() => { resolveInc(i); toast(`${i.id} resolved`) }}>Resolve</Button>}</Td>
+                  <Td>{i.st === 'Open' && !readOnly && <Button small onClick={() => tiRes(i)}>Resolve</Button>}</Td>
                 </tr>
               ))}
-            </Table>
+            </HT>
           ) : <Empty>No incidents</Empty>}
         </Card>
       </Grid>
       <Card title="Trips">
-        {A.length ? (
-          <Table cols={['Trip', 'Route', 'Departure (planned / actual)', 'Current location', 'ETA', 'Incidents', '']}>
-            {A.map((t) => {
+        <Sub>Location is interpolated between hubs from departure time and ETA until live GPS is connected.</Sub>
+        {T.length ? (
+          <HT cols={['Trip', 'Route', 'Departure (planned / actual)', 'Current location', 'ETA', 'Incidents', '']}>
+            {T.map((t) => {
               const p = tPos(t)
-              const d = tDelay(t)
+              const dl = tDelay(t)
+              const n = TINC.filter((i) => i.trip === t.id && i.st === 'Open').length
               return (
                 <tr key={t.id}>
                   <Td className="font-mono">{t.id}<br /><small className="font-sans text-muted">{t.veh} · {t.drv}</small></Td>
-                  <Td>{route(t)}</Td>
-                  <Td className="whitespace-nowrap">{t.etd ? fT(t.etd) : '—'}{t.dep && <><br /><small className={isLate(t) ? 'text-accent' : 'text-muted'}>Left {fT(t.dep)}</small></>}</Td>
-                  <Td>{p.txt}{t.st === 'Departed' && <Bar p={p.p * 100} />}</Td>
-                  <Td className="whitespace-nowrap">{t.eta ? fT(t.eta + d * MIN) : '—'}{d > 0 && <><br /><small className="text-accent">+{d} min from incidents</small></>}</Td>
-                  <Td>{open(t) ? <Badge tone="r">{open(t)} open</Badge> : '—'}</Td>
-                  <Td>{!readOnly && <Button small onClick={() => { setDlg(t); setF({ ty: INCT[0], dl: 30, note: '' }); setErr('') }}>Log incident</Button>}</Td>
+                  <Td>{(HUBS[t.from]?.name ?? t.from).replace(' Gateway', '')} → {dest(t.to).replace(' Gateway', '')}</Td>
+                  <Td>{fT(t.etd)}<br /><small className={t.dep > t.etd + 30 * MIN ? 'font-semibold text-accent' : 'text-muted'}>{t.dep ? `Left ${fT(t.dep)}` : 'Not departed'}</small></Td>
+                  <Td><small className="text-muted">{p.txt}</small>{t.st === 'Departed' && <div className="mt-1 h-1.5 overflow-hidden rounded bg-panel-2"><i className="block h-full bg-info" style={{ width: `${Math.round(p.p * 100)}%` }} /></div>}</Td>
+                  <Td>{fT(t.eta + dl * MIN)}{dl > 0 && <><br /><small className="font-semibold text-accent">+{dl} min from incidents</small></>}</Td>
+                  <Td>{n ? <Badge tone="r">{n} open</Badge> : '—'}</Td>
+                  <Td>{!readOnly && <Button small onClick={() => { setErr(''); setDlg({ t, ty: INCT[0], dl: 30, note: '' }) }}>Log incident</Button>}</Td>
                 </tr>
               )
             })}
-          </Table>
+          </HT>
         ) : <Empty>No trips on the road</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">Location is interpolated between hubs from departure time and ETA until live GPS is connected.</p>
       </Card>
+
       {dlg && (
-        <Modal title={`Log incident on ${dlg.id}`} onClose={() => setDlg(null)} footer={<><Button onClick={() => setDlg(null)}>Cancel</Button><Button variant="primary" onClick={save}>Log incident</Button></>}>
-          <Field label="Type"><select className={inputCls} value={f.ty} onChange={(e) => setF({ ...f, ty: e.target.value })}>{INCT.map((x) => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Expected delay (min)"><input type="number" min="0" className={inputCls} value={f.dl} onChange={(e) => setF({ ...f, dl: e.target.value })} /></Field>
-          <Field label="Note"><textarea className={`${inputCls} py-2`} rows="3" placeholder="What happened and where" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
-          {err && <p className="text-[14px] font-semibold text-accent">{err}</p>}
+        <Modal title={`Log incident on ${dlg.t.id}`} onClose={() => setDlg(null)} footer={<><Button onClick={() => setDlg(null)}>Cancel</Button><Button variant="primary" onClick={tiGo}>Log incident</Button></>}>
+          <Frm>
+            <Fld label="Type"><select className={inputCls} value={dlg.ty} onChange={(e) => setDlg({ ...dlg, ty: e.target.value })}>{INCT.map((x) => <option key={x}>{x}</option>)}</select></Fld>
+            <Fld label="Expected delay (min)"><input type="number" min="0" className={inputCls} value={dlg.dl} onChange={(e) => setDlg({ ...dlg, dl: e.target.value })} /></Fld>
+            <Fld label="Note"><input className={inputCls} value={dlg.note} placeholder="What happened and where" onChange={(e) => setDlg({ ...dlg, note: e.target.value })} /></Fld>
+          </Frm>
+          <MErr>{err}</MErr>
         </Modal>
       )}
     </>

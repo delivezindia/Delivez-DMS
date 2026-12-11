@@ -13,7 +13,7 @@ import { BCP, bcpDrill, bcpOf, health } from '@/pages/InsightsGovernance/Securit
 const now = () => Date.now()
 const MIN = 6e4
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
-export const stName = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].city}` : k)
+export const stName = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].cn}` : k)
 export const stLabel = (s) => ST[s]?.[0] ?? s
 export { OFFLINE }
 export const OFF_UI = { k: '', manK: '' }

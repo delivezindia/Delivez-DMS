@@ -1,126 +1,134 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { VCAP } from '@/data/network.js'
-import { dest } from '@/data/hub.js'
-import { bump } from '@/data/store.js'
+import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { loadOk, tripOrders, tripWt } from '@/data/hub.js'
 import { arriveTrip, startTrip } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
-import { Badge, Button, Card, Empty, Field, Kpis, LinkBtn, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { fT, fmtN } from '@/utils/format.js'
-import { FD_VT, LH_VT, TM_UI, hubLabel, tripWt } from './services/transport.js'
-import { HUB_FLEET } from '@/pages/OrderToDelivery/ResourceAssignment/services/resource.js'
-import { Segment } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
-import { Bar, TripSheet, TripSt, useTM } from './components/parts.jsx'
+import { vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
+import { Badge, Button, Card, Empty, Modal, PageHead, Td, inputCls, useToast } from '@/components/ui'
+import { fT, plural } from '@/utils/format.js'
+import { DRV8, FD_VT, LH_VT, createTrip, newPh, newSeal } from './services/transport.js'
+import { DocLink, Frm, HT, MErr, PBar, useTM } from './components/parts.jsx'
+
+// Artifact laneKey: feeder runs by FC and station, line-haul by origin city and destination.
+const laneKey = (m) => (m.direct ? `F|${m.fc}|${m.to}` : `L|${FCS[m.fc]?.city ?? m.fc}|${m.to}`)
+const pick = (L) => L[Math.floor(Math.random() * L.length)]
+const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
 
 export default function LineHaulTrips({ readOnly }) {
-  const { trips } = useTM()
+  const { trips, bags } = useTM()
   const toast = useToast()
-  // header search can ask for a tab (the found trip's status); used once
-  const [tab, setTab] = useState(() => {
-    const t = TM_UI.lhTab || 'Planned'
-    TM_UI.lhTab = ''
-    return t
-  })
   const [plan, setPlan] = useState(null)
   const [arr, setArr] = useState(null)
-  const [sheet, setSheet] = useState(null)
-  const [f, setF] = useState({})
-  const L = trips.filter((t) => t.st === tab).sort((a, b) => (a.etd || 0) - (b.etd || 0))
+  const [err, setErr] = useState('')
+  const g = {}
+  bags.filter((m) => !m.trip).forEach((m) => (g[laneKey(m)] ??= []).push(m))
 
-  const openPlan = (t) => { setPlan(t); setF({ vt: t.vt, veh: '' }) }
-  const savePlan = () => {
-    const v = HUB_FLEET.find((x) => x.id === f.veh)
-    plan.vt = v ? v.t : f.vt
-    if (v) plan.veh = v.id
-    bump()
-    toast(`${plan.id} planned on a ${plan.vt}${v ? ` · ${v.id}` : ''}`)
+  const openPlan = (k) => {
+    const [f, a] = k.split('|')
+    const h = f === 'F' ? FCS[a].city : a
+    setErr('')
+    setPlan({ k, f, veh: vehNo(h), vt: (f === 'F' ? FD_VT : LH_VT)[0], drv: pick(DRV8), ph: newPh(), seal: newSeal() })
+  }
+  const planGo = () => {
+    const L = bags.filter((m) => !m.trip && laneKey(m) === plan.k)
+    const veh = plan.veh.trim()
+    const seal = plan.seal.trim()
+    if (!veh || !seal) return setErr('Vehicle number and seal are required')
+    if (!L.length) return setPlan(null)
+    const t = createTrip(L, { veh, vt: plan.vt, drv: plan.drv, ph: plan.ph, seal })
     setPlan(null)
+    toast(`Trip ${t.id} planned`)
   }
   const depart = (t) => {
-    if (!startTrip(t)) return toast('Warehouse handover pending · confirm it in Hub operations', true)
-    toast(`${t.id} departed · seal ${t.seal}`)
+    if (!t.handover) return toast(`${t.id}: dispatch blocked · finish warehouse handover scans and checks first`, true)
+    if (!loadOk(t)) return toast(`${t.id}: dispatch blocked · load ${tripWt(t)} kg exceeds ${t.vt} capacity`, true)
+    if (startTrip(t) === false) return
+    toast(`${t.id} departed`)
   }
-  const arrive = () => {
-    const ok = (f.seal || '').trim().toUpperCase() === String(arr.seal).toUpperCase()
-    arriveTrip(arr)
-    arr.sealOk = ok
-    arr.sealIn = f.seal
-    bump()
-    toast(ok ? `${arr.id} arrived · seal intact` : `${arr.id} arrived · seal exception recorded`, !ok)
+  const arrGo = () => {
+    const t = arr.t
+    const s = arr.s.trim().toUpperCase()
+    if (!s) return setErr('Scan or type the seal number')
+    if (s !== t.seal && !arr.w) {
+      setArr({ ...arr, w: 1 })
+      return setErr('Seal does not match. Press Record arrival again to log a seal exception.')
+    }
+    arriveTrip(t, s)
+    t.sealIn = s
     setArr(null)
+    toast(s === t.seal ? `${t.id} arrived, seal intact` : `${t.id} arrived with seal exception`, s !== t.seal)
   }
-  const vts = plan ? (plan.kind === 'Feeder' ? FD_VT : LH_VT) : []
+  const set = (k) => (e) => setPlan({ ...plan, [k]: e.target.value })
+  const nPlan = plan ? bags.filter((m) => !m.trip && laneKey(m) === plan.k).length : 0
 
   return (
     <>
-      <PageHead title="Line-haul & feeder trips" sub="Plan the vehicle, depart after warehouse handover, and record arrival with the seal check. Every trip has a printable trip sheet." />
-      <Kpis items={[
-        { v: trips.filter((t) => t.st === 'Planned').length, l: 'Planned' },
-        { v: trips.filter((t) => t.st === 'Departed').length, l: 'In transit' },
-        { v: trips.filter((t) => t.st === 'Arrived').length, l: 'Arrived' },
-        { v: trips.filter((t) => t.sealOk === false).length, l: 'Seal exceptions', tone: 'r' },
-      ]} />
-      <Segment value={tab} onChange={setTab} items={[['Planned', 'Planned'], ['Departed', 'Departed'], ['Arrived', 'Arrived']]} />
-      <Card title={`${tab} trips`}>
-        {L.length ? (
-          <Table cols={['Trip', 'Lane', 'Vehicle', 'Load', 'Times', 'Status', '']}>
-            {L.map((t) => {
-              const w = tripWt(t) || t.wt || 0
-              const cap = VCAP[t.vt] || 5000
+      <PageHead title="Line-haul & feeder trips" sub="Plan vehicles for closed manifests, seal the truck, and track it gateway to gateway. Arrival requires a seal check before shipments move to station inbound." />
+      <Card title="Manifests waiting for a vehicle">
+        {Object.keys(g).length ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2.5">
+            {Object.entries(g).map(([k, ms]) => {
+              const [f, a, b] = k.split('|')
               return (
-                <tr key={t.id}>
-                  <Td className="font-mono">{t.id}<br /><small className="font-sans text-muted">{t.kind}</small></Td>
-                  <Td>{hubLabel(t.fc || t.from)} → {dest(t.to)}</Td>
-                  <Td>{t.veh}<br /><small className="text-muted">{t.vt} · {t.drv}</small></Td>
-                  <Td><Bar p={(w / cap) * 100} label={`${fmtN(w)} of ${fmtN(cap)} kg`} /></Td>
-                  <Td className="whitespace-nowrap text-[13.5px]">
-                    {t.st === 'Planned' ? `ETD ${fT(t.etd)}` : `Left ${fT(t.dep)}`}<br />
-                    {t.st === 'Arrived' ? `Arrived ${fT(t.arr)}` : `ETA ${fT(t.eta || t.etd + t.hrs * 36e5)}`}
-                  </Td>
-                  <Td>
-                    <TripSt t={t} />
-                    {t.st === 'Arrived' && <><br /><Badge tone={t.sealOk === false ? 'r' : 'g'}>{t.sealOk === false ? 'Seal exception' : 'Seal intact'}</Badge></>}
-                    {t.st === 'Planned' && !t.handover && <><br /><Link to="/hub-operations/warehouse-handover" className="text-[13px] font-semibold text-info">Handover pending</Link></>}
-                  </Td>
-                  <Td className="whitespace-nowrap">
-                    <div className="flex flex-wrap gap-1.5">
-                      {!readOnly && t.st === 'Planned' && <><Button small onClick={() => openPlan(t)}>Plan vehicle</Button><Button small variant="primary" onClick={() => depart(t)}>Depart</Button></>}
-                      {!readOnly && t.st === 'Departed' && <Button small variant="primary" onClick={() => { setArr(t); setF({ seal: '' }) }}>Arrive</Button>}
-                      <LinkBtn onClick={() => setSheet(t)}>Trip sheet</LinkBtn>
-                    </div>
-                  </Td>
-                </tr>
+                <div key={k} className="rounded-lg border border-line bg-white p-3">
+                  <h3 className="font-display text-[15.5px] font-bold">{f === 'F' ? `Feeder · ${a} → ${STATIONS[b]?.name ?? b}` : `${a} → ${b} line-haul`}</h3>
+                  <p className="my-1.5 text-[13.5px] text-muted">{plural(ms.length, 'manifest')} · {ms.reduce((x, m) => x + m.ids.length, 0)} shipments · {ms.reduce((x, m) => x + m.wt, 0).toFixed(1)} kg</p>
+                  {!readOnly && <Button small variant="primary" onClick={() => openPlan(k)}>Plan vehicle</Button>}
+                </div>
               )
             })}
-          </Table>
-        ) : <Empty>No {tab.toLowerCase()} trips in this scope</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">A trip departs only after the warehouse releases it and the driver accepts custody.</p>
+          </div>
+        ) : <Empty>All manifests have a vehicle.</Empty>}
+      </Card>
+      <Card title="Trips">
+        <HT cols={['Trip', 'Lane', 'Vehicle', 'Driver', 'Seal', 'Load#', 'Progress', 'Status', '']}>
+          {trips.slice().reverse().map((t) => {
+            const os = tripOrders(t)
+            const pc = t.st === 'Arrived' ? 100 : t.st === 'Planned' ? 0 : Math.min(95, Math.max(3, ((Date.now() - t.dep) / (t.eta - t.dep)) * 100))
+            return (
+              <tr key={t.id}>
+                <Td className="font-mono">{t.id}<br /><small className="font-sans text-muted">{t.kind}</small></Td>
+                <Td>{t.from} → {STATIONS[t.to] ? STATIONS[t.to].name : t.to}</Td>
+                <Td><span className="font-mono">{t.veh}</span><br /><small className="text-muted">{t.vt}</small></Td>
+                <Td>{t.drv}<br /><small className="text-muted">{t.ph}</small></Td>
+                <Td className="font-mono">{t.seal}{t.sealOk === false && <><br /><Badge tone="r">Seal exception</Badge></>}</Td>
+                <Td num>{os.length} shp<br /><small className="text-muted">{(t.mfs || []).length} bags</small></Td>
+                <Td className="min-w-[120px]"><PBar p={pc} /><small className="text-muted">{t.st === 'Arrived' ? `Arrived ${fT(t.arr)}` : t.st === 'Departed' ? `ETA ${fT(t.eta)}` : `ETD ${fT(t.etd)}`}</small></Td>
+                <Td><Badge tone={t.st === 'Arrived' ? 'g' : t.st === 'Departed' ? 'b' : 'y'}>{t.st}</Badge></Td>
+                <Td className="whitespace-nowrap">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!readOnly && t.st === 'Planned' && <Button small variant="primary" onClick={() => depart(t)}>Depart</Button>}
+                    {!readOnly && t.st === 'Departed' && <Button small variant="yellow" onClick={() => { setErr(''); setArr({ t, s: '' }) }}>Arrive</Button>}
+                    <DocLink t="trip" id={t.id}>Trip sheet</DocLink>
+                  </div>
+                </Td>
+              </tr>
+            )
+          })}
+        </HT>
       </Card>
 
       {plan && (
-        <Modal title={`Plan vehicle · ${plan.id}`} onClose={() => setPlan(null)} footer={<><Button onClick={() => setPlan(null)}>Cancel</Button><Button variant="primary" onClick={savePlan}>Save</Button></>}>
-          <p className="mb-3 text-[14px] text-muted">Load {fmtN(tripWt(plan) || plan.wt)} kg</p>
-          <Field label="Vehicle type">
-            <select className={inputCls} value={f.vt} onChange={(e) => setF({ ...f, vt: e.target.value, veh: '' })}>
-              {vts.map((v) => <option key={v} value={v}>{v} · {fmtN(VCAP[v])} kg</option>)}
-            </select>
-          </Field>
-          <Field label="Vehicle">
-            <select className={inputCls} value={f.veh} onChange={(e) => setF({ ...f, veh: e.target.value })}>
-              <option value="">Keep {plan.veh}</option>
-              {HUB_FLEET.filter((v) => v.t === f.vt && v.st === 'Active').map((v) => <option key={v.id} value={v.id}>{v.id} · {v.base}</option>)}
-            </select>
-          </Field>
+        <Modal title="Plan vehicle" onClose={() => setPlan(null)} footer={<><Button onClick={() => setPlan(null)}>Cancel</Button><Button variant="primary" onClick={planGo}>Create trip</Button></>}>
+          <p className="mb-2">{plan.f === 'F' ? 'Same-city feeder run' : 'Line-haul'} for {nPlan} manifests.</p>
+          <Frm>
+            <Fld label="Vehicle number"><input className={inputCls} value={plan.veh} onChange={set('veh')} /></Fld>
+            <Fld label="Vehicle type"><select className={inputCls} value={plan.vt} onChange={set('vt')}>{(plan.f === 'F' ? FD_VT : LH_VT).map((v) => <option key={v}>{v}</option>)}</select></Fld>
+            <Fld label="Driver"><input className={inputCls} value={plan.drv} onChange={set('drv')} /></Fld>
+            <Fld label="Driver phone"><input className={inputCls} value={plan.ph} onChange={set('ph')} /></Fld>
+            <Fld label="Vehicle seal no."><input className={inputCls} value={plan.seal} onChange={set('seal')} /></Fld>
+          </Frm>
+          <MErr>{err}</MErr>
         </Modal>
       )}
       {arr && (
-        <Modal title={`Arrive · ${arr.id}`} onClose={() => setArr(null)} footer={<><Button onClick={() => setArr(null)}>Cancel</Button><Button variant="primary" onClick={arrive}>Record arrival</Button></>}>
-          <p className="mb-3 text-[14px] text-muted">Scan or type the seal number on the vehicle door. Expected seal: <b className="font-mono">{arr.seal}</b></p>
-          <Field label="Seal number on arrival">
-            <input className={inputCls} value={f.seal} onChange={(e) => setF({ seal: e.target.value })} placeholder={arr.seal} autoFocus />
-          </Field>
+        <Modal title={`Arrival · ${arr.t.id}`} onClose={() => setArr(null)} footer={<><Button onClick={() => setArr(null)}>Cancel</Button><Button variant="primary" onClick={arrGo}>Record arrival</Button></>}>
+          <p className="mb-2">{arr.t.veh} from {arr.t.from} with {plural((arr.t.mfs || []).length, 'bag')}. Scan the vehicle seal before unloading.</p>
+          <Fld label={<>Seal scanned <em>expected {arr.t.seal}</em></>}>
+            <input className={inputCls} value={arr.s} onChange={(e) => setArr({ ...arr, s: e.target.value })} placeholder={arr.t.seal} autoFocus />
+          </Fld>
+          <MErr>{err}</MErr>
         </Modal>
       )}
-      {sheet && <TripSheet t={sheet} onClose={() => setSheet(null)} />}
     </>
   )
 }

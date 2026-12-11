@@ -236,7 +236,7 @@ const ENG = {
       const far = L.filter((o) => kmFromStation(o) > 7.5)
       if (far.length < 4 || far.length < L.length * 0.4 || NETP.some((p) => p.k === k)) return null
       const pin = far[0].pin
-      return { id: `net:${k}`, title: `New satellite station near PIN ${pin} (${STATIONS[k].city})`, why: [`${Math.round((far.length / L.length) * 100)}% of ${STATIONS[k].name} deliveries are over 7.5 km away`, `About ${Math.round((far.length / 7) * 30)} deliveries a month in the cluster`, 'Would cut drive time per drop and free a rider'], conf: 0.65, risk: 'High', act: { t: 'hub', k, pin }, lab: 'Send to network planning' }
+      return { id: `net:${k}`, title: `New satellite station near PIN ${pin} (${STATIONS[k].cn})`, why: [`${Math.round((far.length / L.length) * 100)}% of ${STATIONS[k].name} deliveries are over 7.5 km away`, `About ${Math.round((far.length / 7) * 30)} deliveries a month in the cluster`, 'Would cut drive time per drop and free a rider'], conf: 0.65, risk: 'High', act: { t: 'hub', k, pin }, lab: 'Send to network planning' }
     }).filter(Boolean)
   },
 }

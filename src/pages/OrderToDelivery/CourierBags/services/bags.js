@@ -4,6 +4,7 @@ import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, LANES, NETWORK, ST, hubDist } from '@/data/network.js'
 import { DISC, MFS, SEQ, bagOf, crewId, dest, fo, gt, isHL, mfDest } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
+import { fT } from '@/utils/format.js'
 import { log } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 
 const NOW = () => Date.now()
@@ -13,13 +14,18 @@ export const btOf = (m) => m.bt || (m.wt > 35 ? 'B2B pallet' : m.wt > 15 ? 'Larg
 export const assetOf = (m) => m.asset || `RB-${20000 + +m.id.slice(2)}`
 export const hubOf = (k) => (STATIONS[k] ? STATIONS[k].city : FCS[k] ? FCS[k].city : k)
 export const oVol = (o) => {
-  const [l, w, h] = String(o.dims || '30×20×15').split('×').map(Number)
-  return ((l * w * h) / 1e6) * (o.pcs || 1)
+  const d = String(o.dims).split('×').map(Number)
+  return d.length === 3 ? ((d[0] * d[1] * d[2]) / 1e6) * o.pcs : 0.02 * o.pcs
 }
-export const BAG_UI = { sel: '', fill: '', seal: '', sealF: {}, dbg: '', dbs: new Set(), dbx: [], dbseal: '', rcvHub: '', cust: '' }
+// Station display city as on the artifact (Saket DS, New Delhi · Noida DS, Noida).
+
+export const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
+export const bdest = (k) => (STATIONS[k] ? stnName(k) : dest(k))
+export const BAG_UI = { sel: '', mf: '', fill: '', seal: '', sealF: null, dbg: '', dbs: new Set(), dbx: [], dbseal: '', rcvHub: '', cust: '', bgf: null, fz: {} }
 
 /* ---------- states ---------- */
 export const bagSt = (m) => (m.rec ? 'Reconciled' : m.st === 'Closed' ? (m.trip ? 'Loaded' : 'Sealed') : m.st)
+// Dashboard state. The artifact calls bagS2 without defining it; this keeps the dashboard working.
 export const bagS2 = (m) => (m.deb || m.rec || m.xd ? 'Received' : m.st === 'In transit' || (m.trip && gt(m.trip)?.st === 'Departed') ? 'In transit' : m.st === 'Received' ? 'Arrived' : m.st === 'Closed' ? 'Sealed' : 'Active')
 export function bagAge(m) {
   const t = m.trip && gt(m.trip)
@@ -27,7 +33,7 @@ export function bagAge(m) {
     m.st === 'Open' ? [m.ct || m.t, 12, 'Open over 12 h']
       : m.st === 'Ready to seal' ? [m.ct || m.t, 2, 'Waiting to be sealed over 2 h']
         : m.st === 'Closed' && !m.trip ? [m.t, 6, 'Sealed, not loaded over 6 h']
-          : m.st === 'Received' && !m.deb && !m.xd ? [t?.arr || m.t, 4, 'Arrived, not de-bagged over 4 h']
+          : m.st === 'Received' && !m.deb ? [t?.arr || m.t, 4, 'Arrived, not de-bagged over 4 h']
             : m.st === 'In transit' && t ? [t.eta, 0, 'In transit past ETA'] : null
   if (!L) return null
   const h = (NOW() - L[0]) / 3600e3
@@ -35,26 +41,29 @@ export function bagAge(m) {
 }
 export const bagCust = (m) => {
   const t = m.trip && gt(m.trip)
-  return m.deb || m.rec ? `Receiving supervisor, ${dest(m.to)}` : t?.st === 'Departed' ? `${t.drv} (${crewId(t)})` : t?.st === 'Arrived' ? `Receiving hub, ${dest(t.to)}` : `Hub supervisor, ${FCS[m.fc].name}`
+  return m.deb || m.rec ? `Receiving supervisor, ${bdest(m.to)}` : t?.st === 'Departed' ? `${t.drv} (${crewId(t)})` : t?.st === 'Arrived' ? `Receiving hub, ${bdest(t.to)}` : `Hub supervisor, ${FCS[m.fc].name}`
 }
 export const bagElig = (m, orders) => orders.filter((o) => o.st === 'RTD' && !o.blk && !o.bagO && o.fc === m.fc && mfDest(o) === m.to && !isHL(o))
-export const openBags = () => MFS.filter((m) => ['Open', 'Ready to seal'].includes(m.st))
+// Open bags in scope: the bag's FC city, destination station or destination city is in scope.
+export const openBags = (net) =>
+  MFS.filter((m) => ['Open', 'Ready to seal'].includes(m.st) && (net.scopeStns.includes(m.to) || net.cityOK(FCS[m.fc].city) || net.cityOK(STATIONS[m.to] ? STATIONS[m.to].city : m.to)))
+export const waitBags = (MF) => MF.filter((m) => m.st === 'Closed' && !m.trip)
 
 /* ---------- create, fill, seal ---------- */
 export function createBag(fc, to, bt, asset) {
-  const m = { id: `MF${++SEQ.mf}`, fc, to, direct: !!STATIONS[to], ids: [], seal: '', t: NOW(), ct: NOW(), st: 'Open', trip: '', wt: 0, bt, asset: asset || undefined }
-  if (!m.asset) m.asset = assetOf(m)
+  const m = { id: `MF${++SEQ.mf}`, fc, to, direct: !!STATIONS[to], ids: [], seal: '', t: NOW(), ct: NOW(), st: 'Open', trip: '', wt: 0, bt }
+  m.asset = asset || `RB-${20000 + +m.id.slice(2)}`
   MFS.push(m)
   bump()
   return m
 }
 export function bagScan(m, raw) {
   const v = String(raw).trim().toUpperCase()
-  const o = fo(v.split('-')[0]) || fo(v)
+  const o = fo(v)
   if (!o) return [false, `${v}: unknown AWB`]
   if (m.ids.includes(o.id)) return [false, `${o.awb}: already in this bag`]
   if (o.st !== 'RTD' || o.bagO) return [false, `${o.awb}: not ready for bagging (${o.bagO ? `in ${bagOf(MFS.find((x) => x.id === o.bagO))}` : ST[o.st][0].toLowerCase()})`]
-  if (o.fc !== m.fc || mfDest(o) !== m.to) return [false, `Misroute: ${o.awb} goes to ${dest(mfDest(o))}, not ${dest(m.to)}`]
+  if (o.fc !== m.fc || mfDest(o) !== m.to) return [false, `Misroute: ${o.awb} goes to ${bdest(mfDest(o))}, not ${bdest(m.to)}`]
   if (o.blk) return [false, `${o.awb}: blocked by WMS`]
   const c = BT[btOf(m)]
   const v2 = m.ids.map(fo).reduce((a, x) => a + oVol(x), 0) + oVol(o)
@@ -74,25 +83,53 @@ export function bagRemove(m, id) {
   if (o) delete o.bagO
   bump()
 }
+export function bagClose(m) {
+  if (!m.ids.length) return
+  m.st = 'Ready to seal'
+  bump()
+}
+export function bagDiscard(m) {
+  m.ids.map(fo).forEach((o) => o && delete o.bagO)
+  MFS.splice(MFS.indexOf(m), 1)
+  bump()
+}
+export const bagReady = (m) => {
+  m.st = 'Open'
+  bump()
+}
 export const bagVol = (m) => m.ids.map(fo).reduce((a, x) => a + oVol(x), 0)
-export function sealBag(m, seal, sup) {
-  m.seal = seal || `BS${400000 + Math.floor(Math.random() * 599999)}`
-  m.st = 'Closed'
-  m.t = NOW()
-  if (sup) m.sealBy = sup
+const manifest = (m, note) =>
   m.ids.map(fo).forEach((o) => {
     delete o.bagO
     o.mf = m.id
     o.st = 'MAN'
-    log(o, FCS[o.fc].name, `Bagged in ${bagOf(m)} (seal ${m.seal}${sup ? `, approved by ${sup}` : ''}) for ${dest(m.to)}`)
+    log(o, FCS[o.fc].name, note)
   })
+// Build board: random seal, no supervisor step.
+export function sealBag(m) {
+  m.seal = `BS${400000 + Math.floor(Math.random() * 599999)}`
+  m.st = 'Closed'
+  m.t = NOW()
+  manifest(m, `Bagged in ${bagOf(m)} (seal ${m.seal}) for ${bdest(m.to)}`)
+  bump()
+}
+// Bag sealing: seal number, photo and supervisor approval.
+export function sealApproved(m, f) {
+  m.seal = f.seal
+  m.st = 'Closed'
+  m.t = NOW()
+  m.sealPh = f.ph
+  m.sealBy = f.sup
+  manifest(m, `Bagged in ${bagOf(m)} (seal ${m.seal}, approved by ${f.sup}) for ${bdest(m.to)}`)
   bump()
 }
 export function reopenBag(m, why, by) {
-  ;(m.reo ??= []).push({ t: NOW(), by, why, seal: m.seal, sealT: m.t })
+  ;(m.reo ??= []).push({ t: NOW(), by, why, seal: m.seal })
   m.ids.map(fo).forEach((o) => {
-    o.st = 'RTD'
+    if (o?.st !== 'MAN') return
     o.bagO = m.id
+    delete o.mf
+    o.st = 'RTD'
     log(o, FCS[o.fc].name, `Bag ${bagOf(m)} reopened (seal ${m.seal} broken): ${why}`)
   })
   m.seal = ''
@@ -189,55 +226,47 @@ export function nextHub(m) {
 /* ---------- custody trail ---------- */
 export function custody(m) {
   const t = m.trip && gt(m.trip)
-  const E = [[m.ct || m.t, 'Created', `${bagOf(m)} for ${dest(m.to)} · asset ${assetOf(m)}`, 'Dock supervisor']]
-  const firstSeal = m.reo?.[0]?.seal || m.seal
-  if (firstSeal || !['Open', 'Ready to seal'].includes(m.st)) E.push([m.reo?.[0] ? m.reo[0].sealT : m.t, 'Sealed and manifested', `Seal ${firstSeal || '—'} · ${m.ids.length} shipments`, m.sealBy || 'Dock supervisor'])
+  const E = [[m.ct || m.t, 'Created', `${FCS[m.fc].name} · bag ${assetOf(m)}`, 'Dock supervisor']]
+  if (m.st !== 'Open' && m.st !== 'Ready to seal') E.push([m.t, 'Sealed and manifested', `Seal ${m.seal}`, 'Dock supervisor'])
+  if (t) {
+    if (t.hov?.ok) E.push([t.hov.ok, 'Handed to driver', `${t.drv} · ${crewId(t)} · ${t.id}`, t.drv])
+    if (t.dep) E.push([t.dep, 'Departed', `${t.veh} · trip seal ${t.seal}`, t.drv])
+    if (t.relay) E.push([t.relay.t, 'Driver relay', `${t.drv} → ${t.relay.drv} at ${HUBS[t.relay.at]?.name ?? t.relay.at}`, t.relay.drv])
+    if (t.arr) E.push([t.arr, 'Arrived', `${bdest(t.to)} · seal ${t.sealOk === false ? 'MISMATCH' : 'intact'}`, t.relay ? t.relay.drv : t.drv])
+  }
+  if (m.bscan) E.push([m.bscan, 'Bag scanned in', bdest(m.to), 'Hub inbound desk'])
+  if (m.deb) E.push([m.deb.t, 'De-bagged', `${m.deb.got.length} of ${m.ids.length} shipments${m.deb.miss.length ? ` · ${m.deb.miss.length} missing` : ''}`, 'Hub sorter'])
+  if (m.xd) E.push([m.xd.t, 'Cross-docked', 'Moved to station shuttle unopened', 'Hub supervisor'])
   ;(m.reo || []).forEach((r) => E.push([r.t, 'Seal broken and reopened', `Seal ${r.seal} · ${r.why}`, r.by]))
-  if (m.sealPh) E.push([m.sealPh, 'Seal approved', `${m.seal} · photo ${new Date(m.sealPh).toLocaleTimeString('en-IN', { hour12: false })}`, m.sealBy || 'Supervisor'])
-  if (t?.hov?.ok) E.push([t.hov.ok, 'Handed to driver', `${t.id} · ${t.veh}`, `${t.drv} (${crewId(t)})`])
-  if (t?.dep) E.push([t.dep, 'Departed', `${t.id} from ${t.from} · seal ${t.seal}`, t.drv])
-  if (t?.arr) E.push([t.arr, 'Arrived', `${dest(t.to)} · seal ${t.sealOk === false ? 'MISMATCH' : 'intact'}`, t.drv])
-  ;(m.rr || []).forEach((r) => E.push([r.t, 'Rerouted', `Found at ${r.at}, sent to ${r.to}`, r.by]))
-  if (m.bscan) E.push([m.bscan, m.bseal === false ? 'Seal mismatch at receiving' : 'Bag scanned in', m.bseal === false ? `Read ${m.bsealR}, expected ${m.seal}` : `Seal ${m.seal} verified`, m.bseal === false ? 'Receiving supervisor' : 'Hub inbound desk'])
-  if (m.deb) E.push([m.deb.t, 'De-bagged', `${m.deb.got.length} of ${m.ids.length} found`, 'Hub sorter'])
-  if (m.xd) E.push([m.xd.t, 'Cross-docked', `Moved to outbound shuttle unopened · ${m.xd.dw} min`, 'Hub supervisor'])
-  const ORDER = ['Created', 'Sealed and manifested', 'Seal broken and reopened']
-  return E.filter((e) => e[0]).map((e, i) => [...e, i]).sort((a, b) => a[0] - b[0] || ORDER.indexOf(a[1]) - ORDER.indexOf(b[1]) || a[4] - b[4]).map((e) => e.slice(0, 4))
+  if (m.sealBy) E.push([m.t, 'Seal approved', `${m.seal} · photo ${fT(m.sealPh)}`, m.sealBy])
+  ;(m.rr || []).forEach((r) => E.push([r.t, 'Rerouted', `Found at ${HUBS[r.at]?.name ?? r.at}, sent to ${bdest(r.to)}`, r.by]))
+  if (m.bscan && m.bseal === false) E.push([m.bscan, 'Seal mismatch at receiving', `Read ${m.bsealR}, expected ${m.seal}`, 'Receiving supervisor'])
+  return E.sort((a, b) => a[0] - b[0])
 }
 
 /* ---------- misroutes ---------- */
+// Seeded the first time Misroute management opens, from the bags in the network at that moment.
 export const MISR = []
-const misPool = MFS.filter((m) => m.trip && ['Received', 'In transit'].includes(m.st))
-;(misPool.filter((m) => h01(m.id + 'mis') < 0.3).length >= 2 ? misPool.filter((m) => h01(m.id + 'mis') < 0.3) : misPool).slice(0, 3).forEach((m) => {
-  const corr = hubOf(m.to)
-  const others = Object.keys(HUBS).filter((h) => h !== corr)
-  MISR.push({ id: `MR${901 + MISR.length}`, bag: m.id, cur: others[Math.floor(h01(m.id + 'mh') * others.length)], corr, t: gt(m.trip)?.arr || NOW() - 5 * 36e5, st: 'Open' })
-})
-// Demo seed: one bag being filled and one waiting to be sealed, so filling and sealing have work.
-;(() => {
-  const g = {}
-  NETWORK.orders.filter((o) => o.st === 'RTD' && !o.bagO && !o.blk && !isHL(o)).forEach((o) => (g[`${o.fc}>${mfDest(o)}`] ??= []).push(o))
-  const G = Object.values(g).sort((a, b) => b.length - a.length)
-  if (!G.length) return
-  const L = G[0].length >= 2 ? G[0] : [G[0][0], ...(G[1] ? [G[1][0]] : [])]
-  const mk = (os, st) => {
-    const m = { id: `MF${++SEQ.mf}`, fc: os[0].fc, to: mfDest(os[0]), direct: !!STATIONS[mfDest(os[0])], ids: os.map((o) => o.id), seal: '', t: NOW() - 3 * 36e5, ct: NOW() - 3 * 36e5, st, trip: '', wt: +os.reduce((a, o) => a + o.wt, 0).toFixed(1), bt: 'Large' }
-    m.asset = assetOf(m)
-    os.forEach((o) => (o.bagO = m.id))
-    MFS.push(m)
-  }
-  mk(L.slice(0, 1), 'Open')
-  if (L[1]) mk(G[0].length >= 2 ? L.slice(1, 3) : [L[1]], 'Ready to seal')
-})()
-
+let misS = 0
+export function misSeed() {
+  if (misS) return
+  misS = 1
+  MFS.filter((m) => m.trip && ['Received', 'In transit'].includes(m.st) && h01(m.id + 'mis') < 0.12).slice(0, 6).forEach((m) => {
+    const corr = hubOf(m.to)
+    const cur = Object.keys(HUBS).filter((h) => h !== corr)[Math.floor(h01(m.id + 'mh') * 6)]
+    MISR.push({ id: `MR${901 + MISR.length}`, bag: m.id, cur, corr, t: gt(m.trip)?.arr || NOW() - 5 * 36e5, st: 'Open' })
+  })
+}
 export const misroutedShipments = () => DISC.filter((d) => d.ty === 'Misrouted' && d.st === 'Open').length
 
 /* ---------- inventory ---------- */
 export const BINV = {}
+const invBase = (k) => Math.round(30 + h01(k + 'bi') * 90)
 export function siteInv(k) {
-  const base = 30 + Math.floor(h01(k + 'binv') * 90)
-  const created = MFS.filter((m) => m.fc === k).length
+  const out = MFS.filter((m) => m.fc === k).length
   const back = MFS.filter((m) => m.to === k && (m.deb || m.rec)).length
-  return { av: Math.max(0, base - Math.round(created * 0.3) + back + (BINV[k] || 0)), dmg: Math.floor(h01(k + 'bd') * 6), par: STATIONS[k] ? 30 : 120 }
+  return { av: Math.max(0, invBase(k) - Math.round(out * 0.3) + back + (BINV[k] || 0)), dmg: Math.round(h01(k + 'dm') * 5), par: STATIONS[k] ? 30 : 120 }
 }
-export const emptyBags = () => Object.keys(FCS).reduce((a, k) => a + 30 + Math.floor(h01(k + 'binv') * 90) + (BINV[k] || 0), 0)
+// Dashboard pool: base stock at the FCs in scope plus every empty-bag dispatch.
+export const emptyBags = (cityOK) =>
+  Object.keys(FCS).filter((k) => cityOK(FCS[k].city)).reduce((a, k) => a + invBase(k), 0) + Object.values(BINV).reduce((a, b) => a + b, 0)

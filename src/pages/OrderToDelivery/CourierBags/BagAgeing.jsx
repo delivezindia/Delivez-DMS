@@ -1,36 +1,34 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { MFS, bagOf, dest } from '@/data/hub.js'
-import { bump } from '@/data/store.js'
-import { Button, Card, Empty, PageHead, Table, Td, useToast } from '@/components/ui'
-import { BAG_UI, bagAge, caseOpen } from './services/bags.js'
-import { useBags } from './components/parts.jsx'
+import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
+import { MFS, bagOf } from '@/data/hub.js'
+import { Button, Card, PageHead, Td } from '@/components/ui'
+import { HT } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
+import { BAG_UI, bagAge, bdest, caseOpen } from './services/bags.js'
+import { P, useBags } from './components/parts.jsx'
 
 export default function BagAgeing({ readOnly }) {
   useBags()
-  const toast = useToast()
   const navigate = useNavigate()
-  const L = MFS.map((m) => [m, bagAge(m)]).filter(([, a]) => a).sort((a, b) => b[1].h - a[1].h)
+  const A = MFS.map((m) => [m, bagAge(m)]).filter(([, a]) => a).sort((a, b) => b[1].h - a[1].h)
   return (
     <>
-      <PageHead title={`${L.length} bags stuck`} sub="Bags that have stayed at one step longer than the limit: open 12 h, waiting to seal 2 h, sealed but not loaded 6 h, arrived but not de-bagged 4 h, or in transit past ETA." />
+      <PageHead title={`${A.length} bags stuck`} sub="Bags that have stayed at one step longer than the limit: open 12 h, waiting to seal 2 h, sealed but not loaded 6 h, arrived but not de-bagged 4 h, or in transit past ETA." />
       <Card title="Ageing bags">
-        {L.length ? (
-          <Table cols={['Bag', 'Where', 'Problem', 'Stuck for', '']}>
-            {L.map(([m, a]) => (
-              <tr key={m.id} className={a.h > 24 ? '[&>td]:bg-[#fde8ea]' : ''}>
-                <Td className="font-mono">{bagOf(m)}</Td>
-                <Td>{['Received', 'In transit'].includes(m.st) ? dest(m.to) : m.fc}</Td>
-                <Td>{a.why}</Td>
-                <Td className={a.h > 24 ? 'font-semibold text-accent' : ''}>{a.h < 48 ? `${a.h.toFixed(1)} h` : `${(a.h / 24).toFixed(1)} d`}</Td>
-                <Td>
-                  {!readOnly && m.st === 'Received' && <Button small onClick={() => { BAG_UI.dbg = m.id; navigate('/courier-bags/de-bagging') }}>De-bag</Button>}
-                  {m.st === 'Closed' && <Link to="/transport-management/freight-consolidation" className="font-semibold text-info">Find a vehicle</Link>}
-                  {!readOnly && m.st === 'In transit' && <Button small onClick={() => { caseOpen(m, 'Lost bag', 'Reported missing by operations'); bump(); toast('Lost bag case opened'); navigate('/courier-bags/bag-investigation') }}>Open lost bag case</Button>}
-                </Td>
-              </tr>
-            ))}
-          </Table>
-        ) : <Empty>No bags past their limit</Empty>}
+        <HT cols={['Bag', 'Where', 'Problem', 'Stuck for', '']}>
+          {A.map(([m, a]) => (
+            <tr key={m.id} className={a.h > 24 ? '[&>td]:bg-[#fdf0f1]' : ''}>
+              <Td className="font-mono">{bagOf(m)}</Td>
+              <Td>{m.st === 'Received' || m.st === 'In transit' ? bdest(m.to) : FCS[m.fc].name}</Td>
+              <Td>{a.why}</Td>
+              <Td className={a.h > 24 ? 'font-semibold text-accent' : ''}>{a.h < 48 ? `${Math.round(a.h)} h` : `${Math.round(a.h / 24)} d`}</Td>
+              <Td>
+                {m.st === 'Received' ? <Button small onClick={() => { Object.assign(BAG_UI, { dbg: m.id, dbs: new Set(), dbx: [], dbseal: '' }); navigate(`${P}de-bagging`) }}>De-bag</Button>
+                  : m.st === 'Closed' ? <Link to="/transport-management/freight-consolidation" className="font-semibold text-info">Find a vehicle</Link>
+                    : m.st === 'In transit' && !readOnly ? <Button small onClick={() => { caseOpen(m, 'Lost bag', 'Reported missing by operations'); navigate(`${P}bag-investigation`) }}>Open lost bag case</Button> : null}
+              </Td>
+            </tr>
+          ))}
+        </HT>
       </Card>
     </>
   )

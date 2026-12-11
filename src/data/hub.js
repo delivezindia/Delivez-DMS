@@ -56,7 +56,7 @@ export const crewId = (t) => `DRV-${1001 + Math.max(0, DRIVERS.indexOf(t.drv))}`
 export const sortCode = (o) => `${STATIONS[o.stn].city} · ${o.stn.split('-')[1]} · B${String((+o.pin.slice(-2) % 12) + 1).padStart(2, '0')}`
 export const bayOf = (o) => sortCode(o).split('· ')[2]
 export const mfDest = (o) => (FCS[o.fc].city === STATIONS[o.stn].city ? o.stn : STATIONS[o.stn].city)
-export const dest = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].city}` : HUBS[k] ? HUBS[k].name : FCS[k]?.name ?? k)
+export const dest = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].cn}` : HUBS[k] ? HUBS[k].name : FCS[k]?.name ?? k)
 export const isHL = (o) => o.ch !== 'B2B' && FCS[o.fc].city === STATIONS[o.stn].city && ['Same day', 'Express', 'Scheduled slot'].includes(o.opt)
 export const tripOrders = (t) => (t.mfs?.length ? t.mfs.flatMap((id) => gm(id)?.ids ?? []) : NETWORK.orders.filter((o) => o.trip === t.id).map((o) => o.id)).map(fo).filter(Boolean)
 export const tripWt = (t) => +tripOrders(t).reduce((a, o) => a + o.wt, 0).toFixed(1)
