@@ -43,8 +43,8 @@ export function rtApply(d) {
 
 /* ---------- dynamic routing ---------- */
 export const RDYN = [] // { t, d, k: 'Traffic' | 'Failed stop' | 'Capacity change', c, by }
-export function dynTriggers(stations) {
-  const D = NETWORK.drs.filter((d) => d.st === 'Open' && stations.includes(d.stn))
+export function dynTriggers(drs) {
+  const D = drs.filter((d) => d.st === 'Open')
   const traf = D.map((d) => {
     const p = pendOf(d)
     const t = trafAt(d.stn + d.rider)
@@ -53,13 +53,13 @@ export function dynTriggers(stations) {
   const capc = D.map((d) => {
     const p = pendOf(d)
     const f = FLEET.find((x) => x.who === d.rider)
-    const u = +p.reduce((a, o) => a + o.wt, 0).toFixed(1)
-    const why = !vAvail(d.rider) ? 'Vehicle or licence no longer valid' : f && u > f.cap ? `Load ${u} kg over ${f.cap} kg capacity` : p.length > RULE.maxDrops ? `${p.length} stops, above ${RULE.maxDrops}` : ''
+    const u = p.reduce((a, o) => a + o.wt, 0)
+    const why = !vAvail(d.rider) ? 'Vehicle or licence no longer valid' : f && u > f.cap ? `Load ${u.toFixed(1)} kg over ${f.cap} kg capacity` : p.length > RULE.maxDrops ? `${p.length} stops, above ${RULE.maxDrops}` : ''
     return { d, p, why }
   }).filter((x) => x.why && x.p.length)
   const fail = D.map((d) => {
     const os = d.ids.map(fo).filter(Boolean)
-    return { d, f: os.filter((o) => o.st === 'NDR').length, p: pendOf(d) }
+    return { d, f: os.filter((o) => o.drs === d.id && o.st === 'NDR').length, p: pendOf(d) }
   }).filter((x) => x.f && x.p.length)
   return { traf, capc, fail }
 }
@@ -72,7 +72,8 @@ export function rtDyn(d, k, by) {
   RDYN.unshift({ t: now(), d: d.id, k, c: `${plural(p.length, 'stop')} re-sequenced${u.length ? `, ${u.length} urgent first` : ''}`, by })
   bump()
 }
-let drsSeq = 950
+// Next run sheet id after the highest one in the network (artifact S.seq.drs).
+const nextDrs = () => `DRS${NETWORK.drs.reduce((m, d) => Math.max(m, +String(d.id).replace(/\D/g, '') || 0), 0) + 1}`
 export function rtMove(d, by) {
   const p = pendOf(d)
   let n = 0
@@ -83,7 +84,7 @@ export function rtMove(d, by) {
     const r = C[0].r
     let nd = NETWORK.drs.find((x) => x.st === 'Open' && x.rider === r && x.stn === d.stn)
     if (!nd) {
-      nd = { id: `DRS${++drsSeq}`, stn: d.stn, rider: r, ids: [], t: now(), st: 'Open', ct: 0, cash: 0, cashExp: 0 }
+      nd = { id: nextDrs(), stn: d.stn, rider: r, ids: [], t: now(), st: 'Open', ct: 0, cash: 0, cashExp: 0 }
       NETWORK.drs.push(nd)
     }
     d.ids = d.ids.filter((i) => i !== o.id)
@@ -158,22 +159,27 @@ export function hubPick(a, b, w, bags) {
   const mc = Math.max(...L.map((x) => x.cost))
   return L.map((x) => ({ ...x, score: rScore(w, { dist: x.km / mk, time: x.tot / mt, sla: (x.tot / 48) * (bags ? 1 : 0.5), load: 0.5, cong: x.cg / 150, cost: x.cost / mc, work: x.tot > 10 ? 0.8 : 0.3, traf: 0.3 }) })).sort((p, q) => q.score - p.score)
 }
-export function hubPairs(cityOK = () => true) {
+// Bags waiting for a trip that hold a shipment in scope (artifact waitBags over MF()).
+export const scopedWaitBags = (orders) => {
+  const ids = new Set(orders.map((o) => o.id))
+  return waitBags().filter((m) => m.ids.some((id) => ids.has(id)))
+}
+export function hubPairs(wb = waitBags()) {
   const s = new Set()
-  waitBags().forEach((m) => {
+  wb.forEach((m) => {
     const a = FCS[m.fc]?.city
     const b = hubOf(m.to)
     if (a && b && a !== b && HUBS[a] && HUBS[b]) s.add(`${a}>${b}`)
   })
   ;[['BLR', 'DEL'], ['BLR', 'CCU'], ['MAA', 'NAG'], ['BOM', 'MAA'], ['HYD', 'CCU'], ['DEL', 'MAA']].forEach(([a, b]) => s.add(`${a}>${b}`))
-  return [...s].map((x) => x.split('>')).filter(([a, b]) => cityOK(a) || cityOK(b))
+  return [...s].map((x) => x.split('>'))
 }
 export const pairProfile = (a, b) => (dist(a, b) * 7 > 700 ? 'ic' : 'hub')
-export const bagsOnLane = (a, b) => waitBags().filter((m) => FCS[m.fc]?.city === a && hubOf(m.to) === b).length
+export const bagsOnLane = (a, b, wb = waitBags()) => wb.filter((m) => FCS[m.fc]?.city === a && hubOf(m.to) === b).length
 
 /* ---------- route templates ---------- */
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-export const VCLS = ['Two-wheeler', 'Electric cargo loader', 'Cargo three-wheeler', 'Mini-truck', '14 ft truck', '17–32 ft truck']
+export const VCLS = ['Two-wheeler', 'Electric cargo loader', 'Cargo three-wheeler', 'Mini-truck', '8–14 ft truck', '17–32 ft truck', 'Refrigerated vehicle', 'Specialized vehicle']
 export const RTPL = [
   { id: 'RT01', n: 'Koramangala morning run', ty: 'Daily', ev: 1, days: [1, 1, 1, 1, 1, 1, 1], org: 'BLR-KRM', stops: '560034, 560095', v: 'Two-wheeler', prof: 'hl', on: 1 },
   { id: 'RT02', n: 'Whitefield enterprise drops', ty: 'Weekly', ev: 1, days: [1, 0, 1, 0, 1, 0, 0], org: 'BLR-WFD', stops: '560066, 560048, 560037', v: 'Electric cargo loader', prof: 'ent', on: 1 },
@@ -254,9 +260,9 @@ export function simDisp(w, stations) {
   M.score = M.n ? Math.round(M.score / M.n) : 0
   return M
 }
-export function simHub(w, cityOK) {
+export function simHub(w, wb) {
   const M = { n: 0, km: 0, cost: 0, h: 0, hops: 0, cong: 0, score: 0 }
-  hubPairs(cityOK).forEach(([a, b]) => {
+  hubPairs(wb).forEach(([a, b]) => {
     const x = hubPick(a, b, w, 1)[0]
     M.n++
     M.km += x.km

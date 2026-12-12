@@ -1,32 +1,42 @@
 import { useSearchParams } from 'react-router-dom'
-import { useNetwork } from '@/hooks/useNetwork.js'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { CITIES, STATIONS } from '@/config/scope.js'
-import { RIDERS, ST, fcCity, metrics, stationCity } from '@/data/network.js'
+import { HUBS, RIDERS, ST, fcCity, metrics, stationCity } from '@/data/network.js'
+import { fo } from '@/data/hub.js'
 import { Badge, Bars, Card, Empty, Grid, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fmtN, inr, pct } from '@/utils/format.js'
 import CityMap from './components/CityMap.jsx'
-import { HeadSelect, ScopeNote, SetInHeader, countBy, useNow } from './components/shared.jsx'
+import { CcTabs, HeadSelect, ScopeNote, SetInHeader, countBy, useNow, useTower } from './components/shared.jsx'
+
+const hash = (s) => {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return ((h >>> 0) % 10000) / 10000
+}
 
 export default function CityDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
-  const net = useNetwork()
-  // Only cities inside the header region can be picked; an unknown ?city= falls back to the first of them.
-  const allowed = Object.keys(CITIES).filter((k) => net.cityOK(k))
+  const net = useTower()
+  // Any gateway city can be picked; an unknown ?city= falls back to Bengaluru.
+  const allowed = Object.keys(HUBS)
   const q = params.get('city')
-  const h = scope.city || (allowed.includes(q) ? q : allowed[0])
+  const h = scope.city || (allowed.includes(q) ? q : 'BLR')
   const L = net.orders.filter((o) => o.city === h || fcCity(o.fc) === h)
   const Ld = L.filter((o) => o.city === h)
   const m = metrics(Ld)
   const sts = Object.keys(STATIONS).filter((k) => stationCity(k) === h)
   const runs = net.drs.filter((d) => sts.includes(d.stn))
   const c = countBy(Ld)
-  const feeders = net.trips.filter((t) => t.kind === 'Feeder' && (t.to === h || sts.includes(t.to))).length
+  const feeders = net.T.filter((t) => t.kind === 'Feeder' && (t.to === h || sts.includes(t.to))).length
   useNow(20e3) // the live map refreshes every 20 seconds
 
   return (
     <>
+      <CcTabs />
       <PageHead
         title={`${CITIES[h]}: ${m.ofd} out for delivery, ${m.late} late`}
         sub="Live city map, orders, local fleet and crew."
@@ -67,19 +77,19 @@ export default function CityDashboard() {
           <Table cols={['Rider', 'Station', 'On run#', 'Delivered#', 'Failed#', 'COD held#', 'Status']}>
             {sts.flatMap((k) =>
               RIDERS[k].map((r) => {
-                const mine = Ld.filter((o) => o.rider === r)
-                const onRun = runs.filter((d) => d.rider === r && d.st === 'Open')
-                const open = onRun.length > 0
-                const runIds = new Set(onRun.flatMap((d) => d.ids))
-                const del = mine.filter((o) => o.st === 'DEL')
+                // every run sheet of this rider in scope, and the shipments on them
+                const ds = runs.filter((d) => d.rider === r)
+                const os = ds.flatMap((d) => d.ids.map(fo)).filter(Boolean)
+                const del = os.filter((o) => o.pod && o.pod.rider === r)
+                const open = ds.some((d) => d.st === 'Open')
                 return (
                   <tr key={r}>
                     <Td><b>{r}</b></Td>
                     <Td>{STATIONS[k].name}</Td>
-                    <Td num>{mine.filter((o) => o.st === 'OFD').length}</Td>
+                    <Td num>{os.filter((o) => o.st === 'OFD').length}</Td>
                     <Td num>{del.length}</Td>
-                    <Td num>{mine.filter((o) => ['NDR', 'RTO'].includes(o.st)).length}</Td>
-                    <Td num>{inr(del.filter((o) => runIds.has(o.id) && o.pod?.pm === 'Cash').reduce((a, o) => a + o.cod, 0))}</Td>
+                    <Td num>{os.filter((o) => ['NDR', 'RTO'].includes(o.st)).length}</Td>
+                    <Td num>{inr(open ? del.filter((o) => o.pod.pm === 'Cash').reduce((a, o) => a + o.cod, 0) : 0)}</Td>
                     <Td><Badge tone={open ? 'y' : 'n'}>{open ? 'On run' : 'At station'}</Badge></Td>
                   </tr>
                 )
@@ -90,11 +100,11 @@ export default function CityDashboard() {
         </Card>
         <Card title="Crew on shift">
           <Table cols={['Station', 'Supervisors#', 'Sorters#', 'Riders#', 'Workload#']}>
-            {sts.map((k, i) => (
+            {sts.map((k) => (
               <tr key={k}>
                 <Td><b>{STATIONS[k].name}</b></Td>
                 <Td num>1</Td>
-                <Td num>{2 + ((i * 3 + k.length) % 4)}</Td>
+                <Td num>{2 + Math.round(hash(k) * 3)}</Td>
                 <Td num>{RIDERS[k].length}</Td>
                 <Td num>{Ld.filter((o) => o.stn === k && ['INB', 'DS', 'OFD', 'HOLD'].includes(o.st)).length} shipments</Td>
               </tr>

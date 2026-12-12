@@ -1,14 +1,13 @@
 // Dark operations wall: KPI strip, national map, critical events and response teams.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useNetwork } from '@/hooks/useNetwork.js'
 import { CITIES } from '@/config/scope.js'
 import { HUBS, LANES, metrics, stationCity } from '@/data/network.js'
 import { SevBadge, useToast } from '@/components/ui'
 import { useShipmentDrawer } from '@/components/shipment/ShipmentDrawer.jsx'
 import { clock, fT, pct } from '@/utils/format.js'
 import { projector } from './components/NetworkMap.jsx'
-import { useScopeLabel } from './components/shared.jsx'
+import { useScopeLabel, useTower } from './components/shared.jsx'
 import { TEAMS, useAlerts } from './hooks/useAlerts.js'
 
 function WarMap({ orders, trips, alerts, now }) {
@@ -63,7 +62,7 @@ function WarMap({ orders, trips, alerts, now }) {
 }
 
 export default function WarRoom() {
-  const { orders, trips } = useNetwork()
+  const { orders, T: trips } = useTower()
   const label = useScopeLabel()
   const { alerts, now } = useAlerts()
   const openDrawer = useShipmentDrawer()

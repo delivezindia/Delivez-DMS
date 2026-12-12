@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
-import { MER, PKSLOTS, PK_MAX, addPickup, day0, nextPkId } from '@/data/pickups.js'
+import { MER, PKSLOTS, addPickup, day0, nextPkId } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Field, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { CargoCell, PickupBadge, usePickupDialogs, usePickups } from './components/parts.jsx'
@@ -26,9 +26,7 @@ export default function PickupRequests({ readOnly }) {
   }
   const create = () => {
     if (!f.addr.trim()) return setErr('Enter the pickup address')
-    if (!STATIONS[f.stn]) return setErr('Choose a station')
-    const pk = Number(f.pk)
-    if (!Number.isInteger(pk) || pk < 1 || pk > PK_MAX) return setErr(`Packages must be a whole number from 1 to ${PK_MAX}`)
+    const pk = +f.pk || 1
     addPickup({ id: nextPkId(5000), mer: f.mer, stn: f.stn, addr: f.addr.trim(), slot: f.slot, pk })
     bump()
     setNewDlg(false)

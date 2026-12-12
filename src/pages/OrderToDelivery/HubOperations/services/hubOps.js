@@ -1,14 +1,19 @@
 // Hub operations logic: stats, scanning, handover, arrival, unloading, cross-dock, staging,
 // trip manifests, gate/yard, docks, inventory, returns and stock transfers.
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, NETWORK, RIDERS, SKUS, VCAP } from '@/data/network.js'
+import { HUBS, NETWORK, RIDERS, SEED_SEQ, SKUS, ST, VCAP, hubDist } from '@/data/network.js'
+import { CFG } from '@/data/admin.js'
+import { UI_STATE } from '@/data/store.js'
+import { nextEwb } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
 import { FLEET } from '@/data/fleet.js'
 import { bump } from '@/data/store.js'
+import { rangeOK } from '@/hooks/useNetwork.js'
 import {
-  DISC, HMASTER, HOVX, MFS, SCAN, addDisc, bagOf, crewId, dest, fo, gm, gt, hubCity, hubKind, hubName, loadOk, newTrip, pkgs, tripOrders, tripWt,
+  DISC, HMASTER, HOVX, MFS, SCAN, SEQ, addDisc, bagOf, crewId, dest, fo, gm, gt, hubCity, hubKind, hubName, loadOk, newTrip, pkgs, tripOrders, tripWt,
 } from '@/data/hub.js'
 import { arriveTrip, assignRider, inboundScan, log, startTrip } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { nnSeq, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
+import { attOf, crew } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { plural } from '@/utils/format.js'
 
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
@@ -31,8 +36,23 @@ export function selectedHub(cityOK, scopeHub = '') {
   return HUB_UI.hub
 }
 
+/* ---------- artifact scope lists ---------- */
+// MF(): bags with at least one shipment in scope. TR(): trips carrying such a bag.
+// STO(): stock transfers in the date range touching the scoped city or hub (none outside Delivez Fulfilment).
+export function scopeLists(orders, scope, cityOK) {
+  const ids = new Set(orders.map((o) => o.id))
+  const MF = MFS.filter((m) => m.ids.some((i) => ids.has(i)))
+  const mfIn = new Set(MF.map((m) => m.id))
+  const TR = NETWORK.trips.filter((t) => (t.mfs || []).some((id) => mfIn.has(id)))
+  const STO = scope.biz && scope.biz !== 'ful' ? [] : NETWORK.transfers.filter((x) => rangeOK(scope.rng, x.t) && (scope.hub ? x.from === scope.hub || x.to === scope.hub : cityOK(FCS[x.from].city) || cityOK(FCS[x.to].city)))
+  // scopeStns(): stations of the scoped city, or the scoped station, or every station in the scoped FC's city.
+  const stns = Object.keys(STATIONS).filter((k) => (scope.hub ? k === scope.hub || (FCS[scope.hub] && STATIONS[k].city === FCS[scope.hub].city) : cityOK(STATIONS[k].city)))
+  return { MF, TR, STO, ids, stns }
+}
+
 /* ---------- dashboard ---------- */
-const crewPresence = (k) => Math.round(84 + h01(k + new Date().toDateString()) * 12)
+export const ymd2 = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const crewPresence = (k) => Math.round(84 + h01(k + ymd2(NOW())) * 12)
 export function hubStats(k) {
   const kd = hubKind(k)
   const os = NETWORK.orders
@@ -51,7 +71,7 @@ export function hubStats(k) {
       in: n((o) => o.st === 'LH' && o.city === k), sort: n((o) => o.st === 'INB' && o.city === k),
       stg: MFS.filter((m) => FCS[m.fc]?.city === k && m.st === 'Closed' && !m.trip).reduce((a, m) => a + m.ids.length, 0),
       out: T.filter((t) => t.from === k && t.st !== 'Arrived').reduce((a, t) => a + tripOrders(t).length, 0),
-      ret: n((o) => o.st === 'RTO' && o.city === k), dis: DISC.filter((d) => d.st === 'Open' && hubCity(d.hub) === k).length, cap: 150,
+      ret: n((o) => o.st === 'RTO' && o.city === k), dis: DISC.filter((d) => d.st === 'Open' && hubCity(d.hub) === k && HUBS[d.hub]).length, cap: 150,
     }
   return {
     in: n((o) => o.stn === k && o.st === 'INB'), sort: n((o) => o.stn === k && o.st === 'DS' && !o.drs), stg: n((o) => o.stn === k && ['HOLD', 'NDR'].includes(o.st)),
@@ -59,18 +79,21 @@ export function hubStats(k) {
     ret: n((o) => o.stn === k && o.st === 'RTO') + NETWORK.returns.filter((r) => r.stn === k && ['Pickup scheduled', 'Out for pickup', 'Picked up'].includes(r.st)).length, dis, cap: 40,
   }
 }
-export function hubBars(k, s) {
+// drs: run sheets in scope (artifact DR()). Crew availability: share of the station crew present or late today.
+export function hubBars(k, s, drs = NETWORK.drs) {
   const kd = hubKind(k)
   const hm = HMASTER[k]
   const act = s.in + s.sort + s.stg + s.out
+  const C = crew().filter((c) => c.stn === k)
+  const pres = C.length ? Math.round((C.filter((c) => ['Present', 'Late'].includes(attOf(c))).length / C.length) * 100) : crewPresence(k)
   const busy = kd === 'ds'
-    ? Math.min(hm.docks, NETWORK.drs.filter((d) => d.stn === k && d.st === 'Open' && NOW() - d.t < 36e5).length)
+    ? Math.min(hm.docks, drs.filter((d) => d.stn === k && d.st === 'Open' && NOW() - d.t < 36e5).length)
     : Math.min(hm.docks, DAP.filter((a) => a.f === k && a.st !== 'Done' && a.s <= NOW() && a.e > NOW()).length + NETWORK.trips.filter((t) => t.fc === k && t.st === 'Planned').length)
   return [
     ['Handling capacity', Math.min(100, Math.round((act / s.cap) * 100))],
     ['Staging utilisation', Math.min(100, Math.round((s.stg / ((kd === 'ds' ? CAPS.stn.stage : CAPS.fc.stage) * 1.5)) * 100))],
     ['Dock occupancy', Math.round((busy / hm.docks) * 100)],
-    ['Crew availability', crewPresence(k)],
+    ['Crew availability', pres],
   ]
 }
 
@@ -113,9 +136,9 @@ export function scanIn(k, m, raw) {
   if (!hit) {
     if (x.extra.includes(v)) return [false, `${v} already recorded as extra`]
     x.extra.push(v)
-    const o = fo(v.split('-')[0])
+    const o = fo(v.replace(/-\d{3}$/, ''))
     const mis = o && hubKind(k) === 'ds' && o.stn !== k
-    addDisc(mis ? 'Misrouted' : 'Extra', k, o, `Inbound scan on ${m.id}`)
+    addDisc(mis ? 'Misrouted' : 'Extra', k, o, `Inbound scan on ${m.id}`, { o: o?.id ?? v, awb: v })
     return [false, `${v} is not on manifest ${m.id}. Recorded as ${mis ? 'misrouted' : 'extra'}; put it in the exceptions cage.`]
   }
   if (x.sc.includes(v)) return [false, `${v} already scanned`]
@@ -130,15 +153,20 @@ export function closeReceiving(k, m) {
   x.cl = NOW()
   let moved = 0
   if (hubKind(k) === 'ds')
-    m.ids.map(fo).filter((o) => o?.st === 'INB' && pkgs(o).every((p) => x.sc.includes(p))).forEach((o) => {
-      if (inboundScan(o)[0]) moved++
+    [...new Set(P.filter(([p]) => x.sc.includes(p)).map(([, o]) => o))].forEach((o) => {
+      if (o.st === 'INB' && o.stn === k && pkgs(o).every((p) => x.sc.includes(p))) {
+        inboundScan(o)
+        moved++
+      }
     })
-  x.dmg.forEach((p) => addDisc('Damaged', k, fo(p.split('-')[0]), `Inbound scan on ${m.id}`))
-  m.bscan ??= NOW()
+  x.dmg.forEach((p) => {
+    const o = fo(p.replace(/-\d{3}$/, ''))
+    addDisc('Damaged', k, o, `Inbound scan on ${m.id}`, { o: o ? o.id : p, awb: p })
+  })
   bump()
   return [true, `Receiving closed${moved ? ` · ${plural(moved, 'shipment')} moved to station stock` : ''}`]
 }
-export function scanOut(t, raw) {
+export function scanOut(t, raw, inScope) {
   const v = raw.trim().toUpperCase()
   const x = outSess(t.id)
   const ms = (t.mfs || []).map(gm)
@@ -148,13 +176,14 @@ export function scanOut(t, raw) {
     x.bags.push(v)
     return [true, `${v} loaded (${plural(bag.ids.length, 'shipment')})`]
   }
-  const sealBag = ms.find((m) => m.seal === v)
+  const sealBag = ms.find((m) => (m.seal || '').toUpperCase() === v)
   if (sealBag) {
-    if (x.seals.includes(v)) return [false, `Seal ${v} already checked`]
-    x.seals.push(v)
+    if (x.seals.includes(sealBag.seal)) return [false, `Seal ${v} already checked`]
+    x.seals.push(sealBag.seal)
     return [true, `Seal ${v} intact on ${bagOf(sealBag)}`]
   }
-  const other = MFS.find((m) => bagOf(m) === v || m.seal === v)
+  // Artifact MF(): bags with a shipment in scope.
+  const other = MFS.find((m) => bagOf(m) === v && (!inScope || m.ids.some((id) => inScope.has(id))))
   if (other) return [false, `${v} belongs to ${other.trip || 'no trip'} going to ${dest(other.to)}, not this vehicle`]
   return [false, `${v} is not a bag or seal on trip ${t.id}`]
 }
@@ -215,7 +244,7 @@ export function arrScan(raw) {
   }
   const o = fo(vr)
   if (!o) return [false, `${v}: not a trip, vehicle, bag or AWB`]
-  if (o.st !== 'INB') return [false, `${o.awb}: already ${o.st === 'DS' ? 'at station' : o.st.toLowerCase()}`]
+  if (o.st !== 'INB') return [false, `${o.awb}: already ${(ST[o.st]?.[0] ?? o.st).toLowerCase()}`]
   return inboundScan(o)
 }
 
@@ -252,7 +281,7 @@ export function mfRecon(t) {
   const sc = t.hov?.ok || t.dep ? ms.map(bagOf) : x.bags
   return {
     exp: ms.length, sc: ms.filter((m) => sc.includes(bagOf(m))).length, miss: t.dep ? ms.filter((m) => !sc.includes(bagOf(m))).length : 0,
-    unexp: DISC.filter((d) => d.ty === 'Extra' && (t.mfs || []).some((i) => d.src.includes(i))).length, inb: ms.filter((m) => m.bscan).length,
+    unexp: DISC.filter((d) => d.ty === 'Extra' && /on /.test(d.src) && (t.mfs || []).some((i) => d.src.includes(i))).length, inb: ms.filter((m) => m.bscan).length,
   }
 }
 
@@ -265,12 +294,14 @@ export const YARD = {} // tripId → { f, dir, in, sec, qt, bay, dock, dkT, ld, 
 export const DAP = [] // dock appointments
 export const gStep = (y) => (!y?.in ? 0 : !y.sec ? 1 : !y.qt ? 2 : !y.bay && !y.dock ? 3 : !y.dock ? 4 : !y.ld ? 5 : !y.out ? 6 : 7)
 export const facilities = (cityOK) => [...Object.keys(FCS).filter((k) => cityOK(FCS[k].city)), ...Object.keys(HUBS).filter((h) => cityOK(h) && !Object.values(FCS).some((f) => f.city === h))]
-export function selectedFac(cityOK, scopeHub = '') {
+// Gate and yard share one facility choice (artifact PL.yf); dock management keeps its own (PL.df).
+export function selectedFac(cityOK, scopeHub = '', k = 'fac') {
   const L = facilities(cityOK)
-  if (scopeHub && L.includes(scopeHub) && HUB_UI.seenScopeFac !== scopeHub) HUB_UI.fac = scopeHub
-  HUB_UI.seenScopeFac = scopeHub
-  if (!L.includes(HUB_UI.fac)) HUB_UI.fac = L[0]
-  return HUB_UI.fac
+  const seen = `seenScope_${k}`
+  if (scopeHub && L.includes(scopeHub) && HUB_UI[seen] !== scopeHub) HUB_UI[k] = scopeHub
+  HUB_UI[seen] = scopeHub
+  if (!L.includes(HUB_UI[k])) HUB_UI[k] = L[0]
+  return HUB_UI[k]
 }
 const YH = {}
 export function yardHistory(f) {
@@ -309,13 +340,14 @@ export function bookDock(f, t, kind) {
 }
 const DSB = {}
 export function dockBoard(f) {
-  const key = f + new Date().toDateString()
+  const d = ymd2(NOW())
+  const key = `${f}|${d}`
   if (DSB[key]) return DSB[key]
   const L = []
   const ty = ['Inbound', 'Outbound', 'Line-haul', 'Loading', 'Receiving', 'Cold chain', 'Returns']
   const nd = Math.min(5, HMASTER[f]?.docks ?? 5)
   for (let i = 0; i < nd; i++) {
-    let s = 6 + h01(f + i) * 1.5
+    let s = 6 + h01(f + i + d) * 1.5
     while (s < 21) {
       const dur = 0.8 + h01(f + i + s) * 1.8
       const g = 0.2 + h01(f + i + s + 'g') * 1.4
@@ -363,6 +395,7 @@ export const binSug = (x) => (x.st === 'RTO' ? 'Restock' : /Damaged/.test(x.reas
 
 /* ---------- stock transfers ---------- */
 export const STO = NETWORK.transfers
+SEQ.sto ??= SEED_SEQ.sto // next STO id continues the artifact seed (STO59)
 STO.forEach((s, i) => {
   s.lines ??= [[['EL-PH-128', 120], ['EL-SW-02', 200]], [['HM-MX-750', 80], ['HM-BS-QN', 150], ['BT-SK-05', 300]], [['GR-RC-05', 400]]][i % 3].map(([sku, q]) => {
     const k = SKUS.find((x) => x.sku === sku)
@@ -376,16 +409,27 @@ STO.forEach((s, i) => {
 })
 export function newSTO(from, to, lines, vt) {
   const L = lines.filter((l) => +l.q > 0).map((l) => {
-    const k = SKUS.find((s) => s.sku === l.sku)
+    const k = SKUS.find((x) => x.sku === l.sku)
     return { sku: k.sku, n: k.n, q: +l.q, p: k.p, w: k.w, rq: null, dmg: 0 }
   })
-  const s = { id: `STO${56 + STO.length}`, from, to, lines: L, val: L.reduce((a, l) => a + l.q * l.p, 0), wt: +L.reduce((a, l) => a + l.q * l.w, 0).toFixed(1), vt, st: 'Draft', t: NOW(), units: L.reduce((a, l) => a + l.q, 0), dc: `DC/${FCS[from].city}/${4100 + STO.length}` }
+  const s = {
+    id: `STO${++SEQ.sto}`, from, to, lines: L, val: L.reduce((a, l) => a + l.q * l.p, 0), wt: +L.reduce((a, l) => a + l.q * l.w, 0).toFixed(1), vt, st: 'Draft', t: NOW(),
+    dc: `DC/${FCS[from].city}/${1000 + Math.floor(Math.random() * 9000)}`, ev: [{ t: NOW(), note: 'Transfer order created from WMS replenishment' }],
+  }
+  s.pcs = Math.max(1, Math.ceil(s.wt / 20))
+  s.units = L.reduce((a, l) => a + l.q, 0)
   STO.push(s)
   bump()
   return s
 }
+// Artifact dispatchSTO: next e-way bill number (over ₹50,000), next AWB, ETA from lane distance.
 export function dispatchSTO(s, p) {
-  Object.assign(s, { veh: p.veh, drv: p.drv, seal: p.seal, ewb: s.val > 50000 ? `EWB 1812${5000 + STO.indexOf(s)}${Math.floor(Math.random() * 900 + 100)}` : '', awb: `DZ5021${STO.indexOf(s)}${Date.now() % 1000}`, dep: NOW(), eta: NOW() + 14 * 3600e3, st: 'In transit' })
+  const n = ++UI_STATE.seq.awb
+  Object.assign(s, {
+    veh: p.veh, drv: p.drv, seal: p.seal, ewb: s.val > 50000 ? nextEwb() : '', awb: `${CFG.awb}${n}${n % 7}`, dep: NOW(),
+    eta: NOW() + (2 + hubDist(FCS[s.from].city, FCS[s.to].city) * 0.045) * 3600e3, st: 'In transit',
+  })
+  ;(s.ev ??= []).push({ t: NOW(), note: `Dispatched on ${s.veh} (${s.vt}) · seal ${s.seal}${s.ewb ? ` · ${s.ewb}` : ''}` })
   bump()
 }
 export function receiveSTO(s, rq, dmg) {
@@ -397,6 +441,7 @@ export function receiveSTO(s, rq, dmg) {
   s.st = v ? 'Received with variance' : 'Received'
   s.arr = NOW()
   if (v) s.short = s.lines.reduce((a, l) => a + (l.q - l.rq) + l.dmg, 0)
+  ;(s.ev ??= []).push({ t: NOW(), note: `GRN posted to WMS at ${FCS[s.to].name}${v ? ' · variance raised' : ''}` })
   bump()
 }
 

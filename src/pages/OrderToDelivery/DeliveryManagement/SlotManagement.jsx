@@ -4,15 +4,15 @@ import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
 import { UI_STATE, bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Field, Meter, Note, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { fD, plural } from '@/utils/format.js'
+import { fD } from '@/utils/format.js'
 import { day0, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { slotCap, slotClosed, slotUsed, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
-import { slotHours } from './services/lifecycle.js'
+import { stnName } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 
 const NEW_SLOTS = ['07:00–10:00', '21:00–23:00', '12:00–14:00 (lunch)']
 const liveHolds = () => UI_STATE.slotRes.filter((r) => r.exp > Date.now())
 const holdsOf = (k, s, d) => liveHolds().filter((r) => r.k === k && r.s === s && r.d === d).length
-const isPast = (s, d) => d === day0() && new Date().getHours() + new Date().getMinutes() / 60 >= slotHours(s)[1]
+const isPast = (s, d) => d === day0() && new Date().getHours() + new Date().getMinutes() / 60 > +s.slice(6, 8)
 
 export default function SlotManagement({ readOnly }) {
   const { stations } = useNetwork()
@@ -38,7 +38,7 @@ export default function SlotManagement({ readOnly }) {
   const head = <PageHead title="Delivery slots" sub="Bookable time windows per station with capacity, bookings and checkout reservations. Close a slot or change its capacity." />
   if (!stations.length) return <>{head}<Empty>No delivery station in the current scope. Choose a city or a delivery station in the header.</Empty></>
 
-  const blackouts = UI_STATE.blackouts.filter((b) => b.d && STATIONS[b.k])
+  const blackouts = UI_STATE.blackouts.filter((b) => STATIONS[b.k])
   const extra = Object.entries(UI_STATE.slotExtra).filter(([k, L]) => STATIONS[k] && L.length)
   const createSlot = () => {
     const w = form.slot.replace(' (lunch)', '')
@@ -48,7 +48,6 @@ export default function SlotManagement({ readOnly }) {
     toast(`Slot ${w} created at ${STATIONS[stn].name}`)
   }
   const addBlackout = () => {
-    if (!form.bd) return toast('Choose a date', true)
     UI_STATE.blackouts.push({ k: stn, d: form.bd, r: form.br })
     bump()
     toast('Blackout added')
@@ -75,7 +74,7 @@ export default function SlotManagement({ readOnly }) {
             </div>
             <div className="mb-2 flex flex-wrap gap-2">
               <Button variant="primary" onClick={createSlot}>Create slot</Button>
-              <Button onClick={() => { const n = UI_STATE.slotRes.length; UI_STATE.slotRes = []; bump(); toast(`${plural(n, 'held reservation')} released`) }}>Release held reservations</Button>
+              <Button onClick={() => { const n = liveHolds().length; UI_STATE.slotRes = []; bump(); toast(`${n} held reservations released`) }}>Release held reservations</Button>
             </div>
           </>
         )}
@@ -113,7 +112,7 @@ export default function SlotManagement({ readOnly }) {
       </div>
 
       {stations.map((k) => (
-        <Card key={k} title={STATIONS[k].name}>
+        <Card key={k} title={stnName(k)}>
           <Table cols={['Slot', 'Booked', 'Capacity', 'Reserved at checkout#', 'Status', '']}>
             {slotsOf(k).map((s) => {
               const res = holdsOf(k, s, d)

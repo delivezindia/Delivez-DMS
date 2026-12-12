@@ -2,20 +2,21 @@ import { Link } from 'react-router-dom'
 import { Badge, Card, Kpis, PageHead } from '@/components/ui'
 import { plural } from '@/utils/format.js'
 import { PLOG, POOLS, ROUTES, holidayOf, i2d, next7, plCap, plDay } from './services/planning.js'
-import { NoStations, usePlanning } from './components/parts.jsx'
+import { NoStations, Sub, usePlanning } from './components/parts.jsx'
 
 export default function PlanningHome() {
   const { L, stations } = usePlanning()
-  const sp = POOLS.filter((p) => stations.includes(p.stn))
+  // Pools, routes and optimiser history are counted network-wide, as in the artifact.
+  const sp = POOLS
   const built = L.filter((o) => o.src === 'Shipment builder').length
   const saved = Math.round(sp.filter((p) => p.st !== 'Rejected').reduce((a, p) => a + p.solo - p.km, 0))
-  const optSaved = PLOG.filter((x) => stations.includes(x.k)).reduce((a, x) => a + x.saved, 0)
+  const optSaved = PLOG.reduce((a, x) => a + x.saved, 0)
   const cap = stations.reduce((a, k) => a + plCap(k), 0)
   const steps = [
     ['1', 'Shipment builder', plural(built, 'built shipment'), 'shipment-builder'],
     ['2', 'Shipment pool', plural(L.length, 'shipment'), 'shipment-pool'],
     ['3', 'Pooling engine', `${sp.filter((p) => p.st === 'Proposed').length} proposed · ${sp.filter((p) => p.st === 'Approved').length} approved`, 'pooling-engine'],
-    ['4', 'Route builder', plural(ROUTES.filter((r) => stations.includes(r.stn) && ['Draft', 'Optimised'].includes(r.st)).length, 'open route'), 'route-builder'],
+    ['4', 'Route builder', plural(ROUTES.filter((r) => ['Draft', 'Optimised'].includes(r.st)).length, 'open route'), 'route-builder'],
     ['5', 'Optimization engine', `${Math.round(optSaved)} km saved`, 'optimization-engine'],
   ]
   return (
@@ -46,10 +47,11 @@ export default function PlanningHome() {
           { v: L.filter((o) => !o.plan && o.st !== 'DS').length, l: 'Unplanned shipments', to: '/planning/shipment-planner' },
           { v: L.filter((o) => o.st === 'DS').length, l: 'At station, ready to route', to: '/planning/shipment-pool' },
           { v: `${saved} km`, l: 'Saved by pooling' },
-          { v: ROUTES.filter((r) => stations.includes(r.stn) && r.st === 'Published').length, l: 'Routes sent to dispatch', to: '/planning/route-builder' },
+          { v: ROUTES.filter((r) => r.st === 'Published').length, l: 'Routes sent to dispatch', to: '/planning/route-builder' },
         ]}
       />
       <Card title="Next 7 days: planned shipments against crew capacity">
+        <Sub>Capacity is riders × maximum drops per run. Open the calendar for detail.</Sub>
         {next7().map((d) => {
           const n = L.filter((o) => plDay(o) === d).length
           const pct = Math.round((n / Math.max(1, cap)) * 100)
@@ -64,7 +66,6 @@ export default function PlanningHome() {
             </div>
           )
         })}
-        <p className="mt-2 text-[13.5px] text-muted">Capacity is riders × maximum drops per run. Open the calendar for detail.</p>
       </Card>
     </>
   )

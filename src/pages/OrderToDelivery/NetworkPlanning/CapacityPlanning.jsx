@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
-import { RIDERS } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Field, Grid, LinkBtn, Meter, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fD, fmtN, plural } from '@/utils/format.js'
 import { VCLS, clsOf } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
-import { day0, shiftedOut, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
+import { day0, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { NETPLAN, capDay, capDetail, reserveCap, shiftRiders, slotsOf } from './services/networkPlan.js'
+import { Sub } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
 
 const SUB = 'Capacity at each hub by every constraint (weight, volume, sorting, staging, slots, crew hours, vehicles) against demand, with reservations and shifts.'
 const barTone = (u) => (u > 100 ? '#D40511' : u > 85 ? '#e09a00' : '#2aa26b')
@@ -37,26 +37,24 @@ export default function CapacityPlanning({ readOnly }) {
   const s = sim ?? { cap: Math.min(...rows.map((r) => r[1])), dem: det.dem }
   const u = s.cap ? (s.dem / s.cap) * 100 : 0
   const max = Math.max(2000, s.cap * 2)
+  // Hub, date and crew availability reset the simulator to actual; slot and vehicle type do not.
   const setFilter = (key, v) => {
     setF((q) => ({ ...q, [key]: v }))
-    setSim(null)
+    if (['hub', 'dt', 'crew'].includes(key)) setSim(null)
   }
   const others = stations.filter((x) => x !== k)
   const from = others.includes(res.from) ? res.from : others[0]
   const R = NETPLAN.capRes.filter((x) => x.k === k)
 
   const reserve = () => {
-    const n = +res.n
-    if (!Number.isInteger(n) || n < 1) return toast('Enter a whole number of shipments', true)
-    reserveCap(k, d, n, res.for.trim())
+    reserveCap(k, d, +res.n || 0, res.for)
     toast('Capacity reserved')
   }
   const shift = () => {
-    const n = +res.riders
-    if (!Number.isInteger(n) || n < 1) return toast('Enter a whole number of riders', true)
-    const moved = shiftRiders(k, from, d, n)
-    if (!moved.length) return toast(`${STATIONS[from].name} has no riders free`, true)
-    toast(`${plural(moved.length, 'rider')} shifted from ${STATIONS[from].name}`)
+    if (!from) return
+    const n = +res.riders || 1
+    shiftRiders(k, from, d, n)
+    toast(`${plural(n, 'rider')} shifted from ${STATIONS[from].name}`)
   }
 
   return (
@@ -87,6 +85,7 @@ export default function CapacityPlanning({ readOnly }) {
           <LinkBtn onClick={() => setSim(null)}>Reset to actual</LinkBtn>
         </Card>
         <Card title="Constraints">
+          <Sub>Demand {det.dem} shipments including {R.filter((x) => x.d === ymd(d)).reduce((a, x) => a + x.n, 0)} reserved.</Sub>
           <Table cols={['Constraint', 'Capacity#', 'Load', 'How it is worked out']}>
             {rows.map((r) => (
               <tr key={r[0]} className={r === bn ? '[&>td]:bg-brand-soft' : ''}>
@@ -97,7 +96,6 @@ export default function CapacityPlanning({ readOnly }) {
               </tr>
             ))}
           </Table>
-          <p className="mt-2 text-[13.5px] text-muted">Demand {det.dem} shipments including {R.filter((x) => x.d === ymd(d)).reduce((a, x) => a + x.n, 0)} reserved.</p>
         </Card>
       </Grid>
       <Card title="Reserve or shift capacity">
@@ -111,7 +109,7 @@ export default function CapacityPlanning({ readOnly }) {
             <Field label="Shift riders from"><select className={inputCls} value={from ?? ''} onChange={(e) => setRes((q) => ({ ...q, from: e.target.value }))}>{others.map((x) => <option key={x} value={x}>{STATIONS[x].name}</option>)}</select></Field>
             <Field label="Riders"><input type="number" min={1} className={inputCls} value={res.riders} onChange={(e) => setRes((q) => ({ ...q, riders: e.target.value }))} /></Field>
           </div>
-          {!readOnly && <div className="mt-2"><Button disabled={!from || !(RIDERS[from] || []).some((x) => !shiftedOut(from, d).includes(x))} onClick={shift}>Shift capacity to {STATIONS[k].name}</Button></div>}
+          {!readOnly && <div className="mt-2"><Button onClick={shift}>Shift capacity to {STATIONS[k].name}</Button></div>}
         </fieldset>
         {R.length > 0 && (
           <Table cols={['Reservation', 'Date', 'Shipments#', '']}>

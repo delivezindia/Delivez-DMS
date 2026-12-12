@@ -1,12 +1,12 @@
 import { useSearchParams } from 'react-router-dom'
-import { useNetwork } from '@/hooks/useNetwork.js'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HOUR, HUBS, fcCity, stationCity } from '@/data/network.js'
+import { fo, tripOrders } from '@/data/hub.js'
 import { Bars, Card, Empty, Grid, Kpis, PageHead, StatusBadge } from '@/components/ui'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { fT } from '@/utils/format.js'
-import { HeadSelect, ScopeNote, SetInHeader, useNow } from './components/shared.jsx'
+import { CcTabs, HeadSelect, ScopeNote, SetInHeader, useNow, useTower } from './components/shared.jsx'
 
 // Inbound / outbound list: reference, detail, time, note (no header row).
 const MiniTable = ({ rows, empty }) =>
@@ -32,7 +32,7 @@ const MiniTable = ({ rows, empty }) =>
 export default function HubDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
-  const net = useNetwork()
+  const net = useTower()
   const now = useNow(60e3)
   const L = net.orders
 
@@ -41,7 +41,8 @@ export default function HubDashboard() {
     ...Object.keys(HUBS).filter((k) => net.cityOK(k)).map((k) => [`GW:${k}`, `${HUBS[k].name} · gateway`]),
     ...Object.keys(STATIONS).filter((k) => net.cityOK(stationCity(k))).map((k) => [k, `${STATIONS[k].name} · station`]),
   ]
-  const wanted = scope.hub || params.get('hub')
+  // Koramangala DS opens first when it is in scope, as in the command centre.
+  const wanted = scope.hub || params.get('hub') || 'BLR-KRM'
   const h = list.some(([k]) => k === wanted) || (scope.hub && (FCS[wanted] || STATIONS[wanted])) ? wanted : list[0]?.[0]
 
   if (!h) return <Empty>No hubs in the current scope</Empty>
@@ -50,26 +51,25 @@ export default function HubDashboard() {
   if (FCS[h]) {
     name = FCS[h].name
     loc = name
-    inbound = net.transfers.filter((x) => x.to === h && x.st === 'In transit').map((x) => [x.id, `${x.from} → ${x.to}`, x.eta, `${x.units} units`])
-    outbound = net.trips.filter((t) => t.fc === h && t.st !== 'Arrived').map((t) => [t.id, `${t.from} → ${t.to} · ${t.veh}`, t.st === 'Planned' ? t.etd : t.dep, `${t.shp} shp · ${t.st}`])
+    inbound = net.STO.filter((x) => x.to === h && x.st === 'In transit').map((x) => [x.id, `${x.from} → ${x.to}`, x.eta, `${x.lines.reduce((a, l) => a + l.q, 0)} units`])
+    outbound = net.T.filter((t) => t.fc === h && t.st !== 'Arrived').map((t) => [t.id, `${t.from} → ${t.to} · ${t.veh}`, t.st === 'Planned' ? t.etd : t.dep, `${tripOrders(t).length} shp · ${t.st}`])
     sort = L.filter((o) => o.fc === h && ['NEW', 'RTD'].includes(o.st))
     pending = L.filter((o) => o.fc === h && ['NEW', 'RTD', 'MAN'].includes(o.st))
   } else if (h.startsWith('GW:')) {
     const g = h.slice(3)
     name = HUBS[g].name
     loc = name
-    inbound = net.trips.filter((t) => t.to === g && t.st === 'Departed').map((t) => [t.id, `${t.from} → ${t.to} · ${t.veh}`, t.eta, `${t.shp} shp`])
-    outbound = net.trips.filter((t) => t.from === g && t.kind === 'Line-haul' && t.st !== 'Arrived').map((t) => [t.id, `${t.from} → ${t.to}`, t.st === 'Planned' ? t.etd : t.dep, `${t.shp} shp · ${t.st}`])
+    inbound = net.T.filter((t) => t.to === g && t.st === 'Departed').map((t) => [t.id, `${t.from} → ${t.to} · ${t.veh}`, t.eta, `${tripOrders(t).length} shp`])
+    outbound = net.T.filter((t) => t.from === g && t.kind === 'Line-haul' && t.st !== 'Arrived').map((t) => [t.id, `${t.from} → ${t.to}`, t.st === 'Planned' ? t.etd : t.dep, `${tripOrders(t).length} shp · ${t.st}`])
     sort = L.filter((o) => o.city === g && o.st === 'INB')
     pending = L.filter((o) => o.city === g && ['INB', 'LH'].includes(o.st))
   } else {
     name = STATIONS[h].name
-    loc = `${name}, ${stationCity(h)}`
+    loc = `${name}, ${STATIONS[h].cn}`
     inbound = L.filter((o) => o.stn === h && o.st === 'INB').map((o) => [o.awb, `${o.cust} · from ${o.fc}`, o.sla, 'awaiting inbound scan'])
-    const byId = new Map(L.map((o) => [o.id, o]))
     outbound = net.drs
       .filter((d) => d.stn === h && d.st === 'Open')
-      .map((d) => [d.id, d.rider, d.t, `${d.ids.filter((i) => byId.get(i)?.st === 'OFD').length} still out`])
+      .map((d) => [d.id, d.rider, d.t, `${d.ids.map(fo).filter((o) => o?.st === 'OFD').length} still out`])
     sort = L.filter((o) => o.stn === h && o.st === 'DS')
     pending = L.filter((o) => o.stn === h && ['INB', 'DS', 'HOLD', 'NDR'].includes(o.st))
   }
@@ -90,6 +90,7 @@ export default function HubDashboard() {
 
   return (
     <>
+      <CcTabs />
       <PageHead
         title={`${name}: ${pending.length} shipments pending`}
         sub="Inbound, outbound, sorting and pending workload for one hub."

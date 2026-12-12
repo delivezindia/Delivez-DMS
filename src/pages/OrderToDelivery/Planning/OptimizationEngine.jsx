@@ -4,8 +4,8 @@ import { STATIONS } from '@/config/scope.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Grid, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fT, inr, plural } from '@/utils/format.js'
-import { CFG, OBJ, PLAN_UI, PLOG, ROUTES, applyOptimisation, fo, routesSig, runOptimisation } from './services/planning.js'
-import { DateSelect, Head, NoStations, RouteMap, StationSelect, usePlanning } from './components/parts.jsx'
+import { CFG, OBJ, PLAN_UI, PLOG, ROUTES, applyOptimisation, fo, runOptimisation } from './services/planning.js'
+import { DateSelect, Head, NoStations, RouteMap, StationSelect, Sub, usePlanning } from './components/parts.jsx'
 
 const late = (m) => m.late.length
 
@@ -14,9 +14,9 @@ export default function OptimizationEngine({ readOnly }) {
   const { user } = useAuth()
   const toast = useToast()
   const R = ROUTES.filter((r) => r.stn === stn && r.d === date && r.st !== 'Published')
-  // A result is shown only while its routes are unchanged (a stale result is never applied).
+  // The last result for this station and day (artifact S.ui.por), while its routes still exist.
   const raw = PLAN_UI.result
-  const res = raw && raw.k === stn && raw.d === date && raw.rows.every((x) => R.some((r) => r.id === x.id)) && raw.sig === routesSig(raw.rows.map((x) => R.find((r) => r.id === x.id))) ? raw : null
+  const res = raw && raw.k === stn && raw.d === date && raw.rows.every((x) => ROUTES.some((r) => r.id === x.id)) ? raw : null
 
   const run = () => {
     if (!R.length) return
@@ -25,10 +25,10 @@ export default function OptimizationEngine({ readOnly }) {
     bump()
   }
   const apply = () => {
-    const ok = applyOptimisation(res, stn, user?.roleLabel ?? 'Ops user')
+    applyOptimisation(res, stn, user?.roleLabel ?? 'Ops user')
     PLAN_UI.result = null
     bump()
-    toast(ok ? 'Optimised routes applied' : 'The routes changed since this run; run the optimisation again', !ok)
+    toast('Optimised routes applied')
   }
   const better = (x) => x.b.km < x.a.km - 0.05 || late(x.b) < late(x.a) || x.b.mins < x.a.mins || (res.obj === 'balanced' && x.b.stops !== x.a.stops)
   const first = res?.rows[0] && ROUTES.find((r) => r.id === res.rows[0].id)
@@ -49,7 +49,7 @@ export default function OptimizationEngine({ readOnly }) {
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {OBJ.map(([k, l]) => (
                   <label key={k} className="flex cursor-pointer items-center gap-2 py-1">
-                    <input type="radio" name="obj" className="size-4 accent-ink" checked={PLAN_UI.obj === k} onChange={() => { PLAN_UI.obj = k; PLAN_UI.result = null; bump() }} />
+                    <input type="radio" name="pob" value={k} className="size-4 accent-ink" checked={PLAN_UI.obj === k} onChange={() => { PLAN_UI.obj = k; PLAN_UI.result = null; bump() }} />
                     {l}
                   </label>
                 ))}
@@ -60,6 +60,7 @@ export default function OptimizationEngine({ readOnly }) {
             </Card>
             {res && (
               <Card title="Result">
+                <Sub>{OBJ.find((o) => o[0] === res.obj)[1]} · {fT(res.t)}</Sub>
                 <Kpis
                   items={[
                     { v: `${(res.b.km - res.a.km).toFixed(1)} km`, l: 'Distance change', tone: res.b.km <= res.a.km ? 'k' : 'r' },
@@ -94,15 +95,14 @@ export default function OptimizationEngine({ readOnly }) {
                     <Button onClick={() => { PLAN_UI.result = null; bump() }}>Discard</Button>
                   </div>
                 )}
-                <p className="mt-2 text-[13.5px] text-muted">{OBJ.find((o) => o[0] === res.obj)[1]} · {fT(res.t)}</p>
               </Card>
             )}
           </div>
           <div className="min-w-0">
             {first && (
               <Card title={`${first.id}: before and after`}>
+                <Sub>Dashed: current order · red: optimised order</Sub>
                 <RouteMap orders={res.rows[0].s.map(fo).filter(Boolean)} ghost={first.seq.map(fo).filter(Boolean)} late={res.rows[0].b.late} />
-                <p className="mt-2 text-[13.5px] text-muted">Dashed: current order · red: optimised order</p>
               </Card>
             )}
             <Card title="Constraints">
@@ -113,9 +113,9 @@ export default function OptimizationEngine({ readOnly }) {
               </ul>
             </Card>
             <Card title="Optimization history">
-              {PLOG.some((x) => stations.includes(x.k)) ? (
+              {PLOG.length ? (
                 <Table cols={['When', 'Station', 'Objective', 'Routes#', 'Saved#']}>
-                  {PLOG.filter((x) => stations.includes(x.k)).slice().reverse().slice(0, 8).map((x) => (
+                  {PLOG.slice().reverse().slice(0, 8).map((x) => (
                     <tr key={x.t + x.k}><Td>{fT(x.t)}</Td><Td>{STATIONS[x.k]?.name ?? x.k}</Td><Td>{x.o}</Td><Td num>{x.n}</Td><Td num>{x.saved.toFixed(1)} km</Td></tr>
                   ))}
                 </Table>

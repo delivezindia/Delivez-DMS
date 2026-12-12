@@ -6,7 +6,7 @@ import { SLA_H, metrics } from '@/data/network.js'
 import { Button, Card, Empty, Kpis, PageHead, SlaBadge, StatusBadge, Table, Td } from '@/components/ui'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { fT, fmtN, inr, pct } from '@/utils/format.js'
-import { ScopeNote, SetInHeader } from './components/shared.jsx'
+import { CcTabs, ScopeNote, SetInHeader } from './components/shared.jsx'
 
 const CH = { biz: 'B2B', exp: 'E-commerce', one: 'D2C' }
 const share = (a, b) => (b ? Math.round((a / b) * 100) : null)
@@ -28,7 +28,7 @@ export default function BusinessDashboard() {
     biz: [
       { v: fmtN(L.reduce((a, o) => a + o.pcs, 0)), l: 'Pieces (MPS)' },
       { v: L.filter((o) => o.ewb).length, l: 'With e-way bill' },
-      { v: pct(share(appt.filter((o) => o.pod && o.pod.t <= o.sla).length, appt.length)), l: 'Appointment adherence' },
+      { v: pct(L.some((o) => o.opt === 'Appointment') ? Math.round((appt.filter((o) => o.pod && o.pod.t <= o.sla).length / Math.max(1, appt.length)) * 100) : null), l: 'Appointment adherence' },
       { v: inr(m.n ? L.reduce((a, o) => a + o.val, 0) / m.n : 0), l: 'Avg invoice value' },
     ],
     exp: [
@@ -49,6 +49,7 @@ export default function BusinessDashboard() {
 
   return (
     <>
+      <CcTabs />
       <PageHead
         title={`${BUSINESSES.find((x) => x[0] === b)[1]}: ${pct(m.sla)} on time`}
         sub="Service-specific KPIs and SLA monitoring."

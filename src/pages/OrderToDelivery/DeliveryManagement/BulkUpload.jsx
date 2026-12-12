@@ -13,33 +13,14 @@ Anita Rao,+91 9845011122,12 MG Road,BLR-KRM,560034,AP-TS-M,2,Express,COD
 Faizal Khan,+91 9900223344,4 Lake View,BOM-PWI,400076,EL-SW-02,1,Standard,Prepaid
 Ritu Jain,+91 98,7 Park St,CCU-SLT,700091,BT-SK-05,1,Standard,Prepaid`
 
-// One CSV line → fields; double quotes protect commas, "" is a literal quote.
-function splitCsv(line) {
-  const out = []
-  let cur = ''
-  let q = false
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i]
-    if (q) {
-      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++ }
-      else if (c === '"') q = false
-      else cur += c
-    } else if (c === '"') q = true
-    else if (c === ',') { out.push(cur); cur = '' }
-    else cur += c
-  }
-  out.push(cur)
-  return out.map((x) => x.trim())
-}
-
 function parse(t) {
   return t
     .trim()
     .split(/\r?\n/)
     .filter(Boolean)
-    .filter((l) => !/^\s*"?name"?\s*,/i.test(l))
+    .filter((l) => !/^name,/i.test(l))
     .map((l, i) => {
-      const [name = '', ph = '', addr = '', stn = '', pin = '', sku = '', qty = '', svc = '', pay = ''] = splitCsv(l)
+      const [name = '', ph = '', addr = '', stn = '', pin = '', sku = '', qty = '', svc = '', pay = ''] = l.split(',').map((x) => (x || '').trim())
       const r = { i: i + 1, name, ph, addr, stn, pin, sku, qty: +qty || 1, svc: svc || 'Standard', pay: pay || 'Prepaid' }
       if (!name) r.err = 'Name required'
       else if (!/^\+?\d[\d\s]{9,}$/.test(ph)) r.err = 'Phone invalid'
@@ -75,7 +56,7 @@ export default function BulkUpload({ readOnly }) {
       const o = createOrder({ name: r.name, phone: r.ph, addr: r.addr, stn: r.stn, pin: r.pin, sku: r.sku, qty: r.qty, opt: r.svc, pay: r.pay, via: 'bulk upload', validate: false, ready: true })
       o.vld = true
     })
-    toast(`${valid.length} ${valid.length === 1 ? 'delivery' : 'deliveries'} created`)
+    toast(`${valid.length} deliveries created`)
     setTxt('')
     setRows(null)
     navigate('/delivery-management/all-deliveries')
@@ -99,7 +80,7 @@ export default function BulkUpload({ readOnly }) {
         </label>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <Button onClick={() => setRows(parse(txt))}>Validate</Button>
-          <Button variant="primary" disabled={!valid.length} onClick={create}>Create {valid.length} {valid.length === 1 ? 'delivery' : 'deliveries'}</Button>
+          <Button variant="primary" disabled={!valid.length} onClick={create}>Create {valid.length} deliveries</Button>
         </div>
       </Card>
       {rows && (

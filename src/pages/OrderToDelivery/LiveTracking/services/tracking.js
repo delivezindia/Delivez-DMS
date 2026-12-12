@@ -2,13 +2,14 @@
 // GPS device state, playback of the last four hours, alerts, shipment lookup and geofences.
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, NETWORK, RIDERS } from '@/data/network.js'
-import { BREAKDOWNS, FLEET } from '@/data/fleet.js'
+import { FLEET } from '@/data/fleet.js'
 import { fo } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { dkm, nnSeq, oxy } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { RULE, rVeh, onRun, trafAt } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { TINC } from '@/pages/OrderToDelivery/TransportManagement/services/transport.js'
-import { SJ, SVX, ccOf, excursions } from '@/pages/BusinessServices/SpecializedServices/services/specialized.js'
+import { SJ, SVX, excursions } from '@/pages/BusinessServices/SpecializedServices/services/specialized.js'
+import { BD } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
 
 export const now = () => Date.now()
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
@@ -61,7 +62,7 @@ export function cityVeh(h, T) {
   NETWORK.drs.filter((d) => d.ids.length && STATIONS[d.stn].city === h && d.t <= T && (d.st === 'Open' || (d.ct || 0) > T)).forEach((d) => {
     if (V.some((v) => v.who === d.rider)) return
     const tr = riderTrack(d, T, sp[d.stn])
-    const f = rVeh(d.rider, d.stn) || { id: `—${d.rider}`, t: 'EV scooter' }
+    const f = rVeh(d.rider, d.stn) || { id: '—', t: 'Two-wheeler' }
     V.push({ k: 'r', id: f.id, f, who: d.rider, stn: d.stn, run: d, tr, pos: tr.pos, hd: tr.hd, spd: tr.spd })
   })
   Object.keys(sp).forEach((k) => RIDERS[k].forEach((r, i) => {
@@ -81,11 +82,12 @@ export function cityVeh(h, T) {
 // Line-haul trucks on the road at time T (network map coordinates: hub x+30, y+20).
 export const NP = (k) => [HUBS[k].x + 30, HUBS[k].y + 20]
 export function netVeh(trips, T) {
-  return trips.filter((t) => t.kind === 'Line-haul' && t.dep && t.dep <= T && (!t.arr || t.arr > T) && HUBS[t.from] && HUBS[t.to]).map((t) => {
+  return trips.filter((t) => t.kind === 'Line-haul' && t.dep && t.dep <= T && (!t.arr || t.arr > T) && HUBS[t.from]).map((t) => {
     const a = NP(t.from)
-    const b = NP(t.to)
-    const p = Math.max(0, Math.min(1, (T - t.dep) / Math.max(1, (t.eta || t.dep + t.hrs * 36e5) - t.dep)))
-    const inc = TINC.some((i) => i.trip === t.id && i.t <= T && (i.st === 'Open' || (i.rt || 0) > T))
+    const tk = STATIONS[t.to]?.city ?? FCS[t.to]?.city ?? t.to
+    const b = HUBS[tk] ? NP(tk) : a
+    const p = Math.max(0, Math.min(1, (T - t.dep) / Math.max(1, t.eta - t.dep)))
+    const inc = TINC.some((i) => i.trip === t.id && i.st === 'Open' && i.t <= T)
     return { k: 'n', id: t.veh, who: t.drv, trip: t, pos: [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p], hd: hdg(a, b), spd: inc ? 0 : Math.round(42 + h01(t.id + Math.floor(T / 6e4)) * 30), inc, a, b, p }
   })
 }
@@ -102,23 +104,22 @@ export function gpsOf(f) {
   const ping = s?.t ? Math.round((now() - s.t) / 6e4) : Math.round(1 + h * (h < 0.08 ? 400 : 9))
   return { imei: `IMEI •••${s?.imei || String(100000 + Math.floor(h * 899999))}`, sim: ['Airtel IoT', 'Jio IoT', 'Vi IoT'][Math.floor(h * 3)], fw: h < 0.15 ? '2.3.1' : '2.4.0', ping, st: s?.st || (h < 0.04 ? 'Tampered' : ping > 60 ? 'Offline' : 'Online'), sig: Math.round(2 + h * 3) }
 }
-export const levelOf = (id) => Math.round(30 + h01(id + new Date().getHours()) * 60)
-export const isEV = (f) => /EV|Electric|Two-wheeler/.test(`${f?.id ?? ''} ${f?.t ?? ''}`)
+// Artifact ltDrawer: level for a vehicle with no fleet record.
+export const levelOf = (id) => Math.round(30 + h01(id + Math.floor(now() / 36e5)) * 60)
 
-export function vehAlerts(stations) {
+// Artifact vehAlerts: open breakdowns, line-haul breakdown incidents, cold-chain excursions and GPS faults (network-wide).
+export function vehAlerts() {
   const A = []
+  BD().filter((b) => b.st !== 'Resolved').forEach((b) => A.push(['Breakdown', 'r', `${b.veh}: ${b.iss}`, b.loc, b.t]))
   TINC.filter((i) => i.st === 'Open' && /Breakdown/.test(i.ty)).forEach((i) => A.push(['Breakdown', 'r', `${i.trip}: ${i.note}`, 'Line-haul', i.t]))
-  BREAKDOWNS.filter((b) => b.st !== 'Resolved').forEach((b) => A.push(['Breakdown', 'r', `${b.veh}: ${b.iss}`, b.loc, b.t]))
-  // Cold-chain jobs with an excursion nobody has acknowledged yet.
-  SJ.filter((j) => SVX[j.svc].caps.sensor && j.st !== 'Done').forEach((j) => {
-    const x = excursions(j).filter((e) => !j.d.ack[e.i]).at(-1)
-    if (x) A.push(['Temperature', 'r', `${j.id}: ${x.mx} °C, outside ${ccOf(j).lo}–${ccOf(j).hi} °C`, SVX[j.svc].n, x.t])
+  SJ.filter((j) => SVX[j.svc]?.caps?.sensor && !/Closed|Delivered|Completed|Done/.test(j.st || '')).forEach((j) => {
+    const x = excursions(j).at(-1)
+    if (x) A.push(['Temperature', 'r', `${j.id}: ${x.mx} °C, outside ${SVX[j.svc].caps.sensor.lo}–${SVX[j.svc].caps.sensor.hi} °C`, SVX[j.svc].n || j.svc, x.t])
   })
-  FLEET.filter((f) => stations.includes(f.base) && gpsOf(f).st !== 'Online' && (f.who ? onRun(f.who, f.base) : true)).slice(0, 6).forEach((f) => {
+  FLEET.filter((f) => gpsOf(f).st !== 'Online' && (f.who ? onRun(f.who, f.base) : true)).slice(0, 6).forEach((f) => {
     const g = gpsOf(f)
     A.push([`GPS ${g.st.toLowerCase()}`, 'y', `${f.id}: last ping ${g.ping} min ago`, f.who || 'Station pool', now() - g.ping * 6e4])
   })
-  FLEET.filter((f) => stations.includes(f.base) && f.st === 'Maintenance').forEach((f) => A.push(['Breakdown', 'r', `${f.id}: in maintenance`, STATIONS[f.base].name, now() - (1 + h01(f.id) * 5) * 36e5]))
   return A.sort((a, b) => b[4] - a[4])
 }
 export const trafNear = (k) => trafAt(k)
@@ -137,10 +138,10 @@ export function podBreaches(orders) {
 }
 RULE.gpsTol ??= 0.5
 export function setZone(k, v) {
-  GF[k] = Math.max(1, Math.min(30, +v || 8))
+  GF[k] = +v
   bump()
 }
 export function setTol(v) {
-  RULE.gpsTol = Math.max(0.1, +v || 0.5)
+  RULE.gpsTol = +v
   bump()
 }

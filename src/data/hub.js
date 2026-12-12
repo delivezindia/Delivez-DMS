@@ -79,7 +79,7 @@ export function createManifests(orders) {
     const m = newBag(os[0].fc, mfDest(os[0]), os)
     os.forEach((o) => {
       o.st = 'MAN'
-      ev(o, 'MAN', FCS[o.fc].name, `Bagged in ${bagOf(m)} (seal ${m.seal}) for ${dest(m.to)}`)
+      ev(o, 'MAN', FCS[o.fc].name, `Bagged in ${m.id} (seal ${m.seal}) for ${dest(m.to)}`)
     })
     return m
   })

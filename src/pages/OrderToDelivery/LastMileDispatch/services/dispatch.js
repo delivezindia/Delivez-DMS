@@ -2,21 +2,27 @@
 // auto-dispatch, reassignment with handover, crew-app task state, run sheets, inbound scan at the
 // station and delivery attempts. Mutates the sample network and calls bump().
 import { STATIONS } from '@/config/scope.js'
-import { NETWORK, RIDERS, VCOST } from '@/data/network.js'
+import { NETWORK, RIDERS, ST, VCOST } from '@/data/network.js'
 import { FLEET } from '@/data/fleet.js'
-import { fo, isHL } from '@/data/hub.js'
-import { devBlocked, devOf } from '@/data/security.js'
+import { fo, gm, gt, isHL } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { dkm, nnSeq, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { inr, plural } from '@/utils/format.js'
 import { rAct, rScore } from '@/pages/OrderToDelivery/RoutingEngine/services/rules.js'
+// networkPlan imports crew.js, which imports this module: load it lazily to avoid an init-order cycle.
+let heldReason = () => ''
+import('@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js').then((m) => { if (typeof m.heldReason === 'function') heldReason = m.heldReason })
 
 export const now = () => Date.now()
 const H = 36e5
 const MIN = 60e3
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 export const day0 = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
-export const ymd = (t) => new Date(t).toISOString().slice(0, 10)
+// Artifact ymd2: local calendar date (yyyy-mm-dd), so day keys and hashes follow the local day.
+export const ymd = (t) => {
+  const d = new Date(t)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 /* ---------- stores ---------- */
 export const RULE = { maxAtt: 3, autoRto: 1, codCap: 50000, maxDrops: 18 }
@@ -32,14 +38,15 @@ export const DSTOP = {} // crew id ('stn-Rn') → time the rider was stopped fro
 export const CODHOLD = {} // rider → COD collection on hold
 export const SUP_CODE = '4321'
 export const APPROVERS = ['super_admin', 'national_ops_head', 'city_ops_manager']
-let drsSeq = 900
+// Next run sheet id after the highest one in the network (artifact S.seq.drs).
+const nextDrs = () => `DRS${NETWORK.drs.reduce((m, d) => Math.max(m, +String(d.id).replace(/\D/g, '') || 0), 0) + 1}`
 
 export const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 export function setSt(o, s, loc, note) {
   o.st = s
   o.ev.push({ t: now(), s, loc, note })
 }
-export const otpOf = (o) => String(1000 + Math.floor(h01(o.id + 'otp') * 8999))
+export const otpOf = (o) => (o.otp ? String(o.otp) : String(1000 + Math.floor(h01(o.id + 'otp') * 8999)))
 export const sortCode = (o) => `${STATIONS[o.stn].city} · ${o.stn.split('-')[1]} · B${String((+o.pin.slice(-2) % 12) + 1).padStart(2, '0')}`
 export const NDR_R = ['Customer not available', 'Customer asked to reschedule', 'Address incomplete or not found', 'Customer refused', 'COD amount not ready', 'Premises closed', 'Entry restricted at gate', 'Phone unreachable']
 
@@ -47,7 +54,7 @@ export const NDR_R = ['Customer not available', 'Customer asked to reschedule', 
 export function createDRS(stn, rider, ids) {
   const os = ids.map(fo).filter((o) => o && o.st === 'DS' && o.stn === stn)
   if (!os.length) return ''
-  const d = { id: `DRS${++drsSeq}`, stn, rider, ids: os.map((o) => o.id), t: now(), st: 'Open', ct: 0, cash: 0, cashExp: 0 }
+  const d = { id: nextDrs(), stn, rider, ids: os.map((o) => o.id), t: now(), st: 'Open', ct: 0, cash: 0, cashExp: 0 }
   NETWORK.drs.push(d)
   os.forEach((o) => {
     o.drs = d.id
@@ -73,7 +80,7 @@ export const rLoad = (r, stn) => NETWORK.orders.filter((o) => o.st === 'OFD' && 
 export const sugR = (stn) => RIDERS[stn].slice().sort((a, b) => rLoad(a, stn) - rLoad(b, stn))[0]
 
 /* ---------- crew ---------- */
-const NPOOL = ['Shalini R', 'Vikram S', 'Meena K', 'Arjun P', 'Fatima B', 'Rohit G', 'Lakshmi N', 'Sameer T', 'Kavya M', 'Nikhil D', 'Pooja V', 'Zubair A', 'Anita J', 'Manoj H', 'Divya C', 'Ashok L', 'Rekha S', 'Tarun B', 'Neha Q', 'Siddharth K']
+const NPOOL = ['Lakshmi N', 'Venkat R', 'Pooja S', 'Anil K', 'Shabana M', 'Dev P', 'Kavya R', 'Mohit S', 'Sunita D', 'Raju B', 'Fatima K', 'Arvind T', 'Geeta P', 'Sanjay V', 'Nisha G', 'Ramesh C', 'Divya L', 'Prakash H', 'Asha J', 'Vikram N']
 let CREWC = null
 export const crew = () =>
   CREWC ||
@@ -100,7 +107,8 @@ export const RSK = (r) => ({ ob: h01(r + 'ob') > 0.25, qc: h01(r + 'qc') > 0.35,
 export const SKN = { ob: 'Open box', qc: 'Doorstep QC', b2b: 'B2B dock' }
 export const needSk = (o) => [o.ob && 'ob', o.qc && 'qc', o.ch === 'B2B' && 'b2b'].filter(Boolean)
 export const licExp = (n) => (LIC[n] ? new Date(`${LIC[n]}T00:00:00`).getTime() : day0() + Math.round(-20 + h01(n + 'lic') * 900) * 864e5)
-export const licOk = (r) => licExp(r) >= day0()
+// Artifact licOk: daysTo(expiry) >= 0, so a licence that expires today is no longer valid.
+export const licOk = (r) => Math.floor((licExp(r) - Date.now()) / 864e5) >= 0
 export const vAvail = (r) => {
   const v = FLEET.find((x) => x.who === r)
   return (!v || v.st === 'Active') && licOk(r)
@@ -158,13 +166,15 @@ const peak = () => ([8, 9, 10, 17, 18, 19, 20].includes(new Date().getHours()) ?
 export const trafAt = (k) => Math.min(1, (0.15 + h01(k + new Date().getHours()) * 0.5) * peak())
 export function hubLoad(k) {
   const floor = NETWORK.orders.filter((o) => o.stn === k && ['INB', 'DS', 'HOLD', 'NDR', 'OFD'].includes(o.st)).length
-  const inc = NETWORK.orders.filter((o) => o.stn === k && o.st === 'LH').length
+  // Artifact: only line-haul shipments whose trip arrives within 12 hours (tripOf: bag → trip).
+  const tripOf = (o) => { const m = o.mf && gm(o.mf); return m?.trip ? gt(m.trip) : null }
+  const inc = NETWORK.orders.filter((o) => o.stn === k && o.st === 'LH' && tripOf(o) && tripOf(o).eta - now() < 12 * H).length
   const cap = Math.round(8 + h01(k + 'hc') * 14)
   return { floor, inc, cap, u: Math.round(((floor + inc) / cap) * 100) }
 }
 export const urg = (o) => {
   const h = (o.sla - now()) / H
-  return (o.slot && h < 6) || h < 4 || o.svx || o.pri ? ['Critical', 'r', 0] : h < 12 || ['Express', 'Same day'].includes(o.opt) ? ['High', 'y', 1] : ['Normal', 'n', 2]
+  return (o.slot && h < 6) || h < 4 || o.svx ? ['Critical', 'r', 0] : h < 12 || ['Express', 'Same day'].includes(o.opt) ? ['High', 'y', 1] : ['Normal', 'n', 2]
 }
 
 // One rider's match for a set of shipments: hard blocks, soft rule breaches, ETA, extra km, cost and score.
@@ -188,7 +198,6 @@ export function dCand(os, r, k, w, cur, vid) {
   if (used + add > cap) hard.push(`Over vehicle capacity: ${(used + add).toFixed(1)} of ${cap} kg`)
   if (miss.length) hard.push(`Missing skill: ${miss.map((x) => SKN[x]).join(', ')}`)
   if (cod1 && CODHOLD[r]) hard.push('COD collection on hold')
-  if (devBlocked(r)) hard.push(`Phone not authorised: ${devOf(r).st.toLowerCase()}`)
   if (cod0 + cod1 > RULE.codCap) soft.push(`COD cash above ${inr(RULE.codCap)} cap`)
   if (cur.length + os.length > RULE.maxDrops) soft.push(`Above ${RULE.maxDrops} drops`)
   const seq = nnSeq([...cur, ...os])
@@ -274,14 +283,15 @@ export function dapDecide(a, ok, user) {
   if (!APPROVERS.includes(user.role)) return { err: `Only city operations or the network admin can ${ok ? 'approve' : 'reject'}` }
   if (ok && a.by === user.name && user.role !== 'super_admin') return { err: 'Someone other than the requester must approve' }
   const os = a.ids.map(fo).filter(Boolean)
-  os.forEach((o) => delete o.dapp)
   Object.assign(a, { ap: user.name, at: now() })
   if (!ok) {
+    os.forEach((o) => delete o.dapp)
     Object.assign(a, { st: 'Rejected', note: 'Returned to queue' })
     bump()
     return { msg: `${a.id} rejected; shipments back in the queue` }
   }
   const W = os.filter((o) => o.st === 'DS')
+  W.forEach((o) => delete o.dapp)
   const c = W.length ? dCand(W, a.r, a.stn, weights(profFor(W)), null, a.v || undefined) : null
   if (!W.length || c.hard.length) {
     Object.assign(a, { st: 'Rejected', note: !W.length ? 'Shipments no longer waiting' : `Blocked: ${c.hard[0]}` })
@@ -298,7 +308,7 @@ export function dapDecide(a, ok, user) {
 export function autoPlan(stations, orders) {
   const out = []
   stations.forEach((k) => {
-    const L = orders.filter((o) => o.st === 'DS' && o.stn === k && !o.hold && !o.dapp).sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) || a.pin.localeCompare(b.pin))
+    const L = orders.filter((o) => o.st === 'DS' && o.stn === k && !o.hold && !heldReason(o)).sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) || a.pin.localeCompare(b.pin))
     if (!L.length) return
     const P = RIDERS[k]
       .filter((r) => !stopped(r, k))
@@ -316,6 +326,7 @@ export function autoPlan(stations, orders) {
   })
   return out
 }
+// Artifact dpRun (last definition): per rider, dispatch what needs no approval and send the rest for approval as one request.
 export function dpRun(plan, by) {
   let n = 0
   let a = 0
@@ -323,13 +334,13 @@ export function dpRun(plan, by) {
     const os = p.ids.map(fo)
     const need = os.filter((o) => apprWhy([o]).length)
     const go = os.filter((o) => !need.includes(o))
-    need.forEach((o) => {
-      dapNew([o], p.r, 'Auto-dispatch', by)
-      a++
-    })
     if (go.length) {
       dispatchTo(go, p.r, 'Auto-dispatch', by)
       n += go.length
+    }
+    if (need.length) {
+      dapNew(need, p.r, 'Auto-dispatch', by)
+      a += need.length
     }
   })
   return { n, a }
@@ -340,11 +351,12 @@ export function reassign(d, ids, to, how, by, vid) {
   const os = ids.map(fo).filter((o) => o && o.st === 'OFD' && o.drs === d.id)
   let nd = NETWORK.drs.find((x) => x.st === 'Open' && x.rider === to && x.stn === d.stn)
   if (!nd) {
-    nd = { id: `DRS${++drsSeq}`, stn: d.stn, rider: to, ids: [], t: now(), st: 'Open', ct: 0, cash: 0, cashExp: 0 }
+    nd = { id: nextDrs(), stn: d.stn, rider: to, ids: [], t: now(), st: 'Open', ct: 0, cash: 0, cashExp: 0 }
     NETWORK.drs.push(nd)
     DTK[nd.id] = { st: 'Accepted', t: now(), at: now() }
   }
   os.forEach((o) => {
+    d.ids = d.ids.filter((i) => i !== o.id)
     nd.ids.push(o.id)
     o.drs = nd.id
     o.rider = to
@@ -372,16 +384,16 @@ export function dmRe(d) {
   bump()
 }
 export function dmNudge(d) {
-  DTK[d.id] = { ...(DTK[d.id] || { t: d.t }), st: 'Accepted', at: now() }
+  DTK[d.id] = { ...(DTK[d.id] || { t: now() }), st: 'Accepted', at: now() }
   bump()
 }
 
 /* ---------- station: inbound scan, run sheets, close ---------- */
 export function inbound(code, stn) {
-  const o = fo(code.trim())
+  const o = fo(code.trim().toUpperCase())
   if (!o) return ['er', `${code}: unknown AWB`]
-  if (o.stn !== stn) return ['er', `${o.awb}: misroute, belongs to ${STATIONS[o.stn].name}`]
-  if (o.st !== 'INB') return ['er', `${o.awb}: already ${o.st}`]
+  if (o.stn !== stn) return ['er', `${o.awb || o.id}: misroute, belongs to ${STATIONS[o.stn].name}`]
+  if (o.st !== 'INB') return ['er', `${o.awb}: already ${(ST[o.st]?.[0] ?? o.st).toLowerCase()}`]
   if (o.opt === 'Pickup point') {
     setSt(o, 'HOLD', stnName(stn), 'Inbound scanned · held at counter for customer pickup (5 days)')
     bump()

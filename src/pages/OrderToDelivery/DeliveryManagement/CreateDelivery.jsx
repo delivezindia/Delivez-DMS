@@ -11,7 +11,8 @@ import { MER, merOf } from '@/data/pickups.js'
 import { Badge, Button, Card, Field, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fD, inr } from '@/utils/format.js'
 import { day0, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
-import { capDay, lh, promise, slotsOf, svc as svcOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
+import { capDay, promise, slotsOf, svc as svcOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
+import { route } from '@/pages/OrderToDelivery/RoutingEngine/services/routing.js'
 import { newSTO } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 import { SVK, SVSEL, SVX, svCfg, svNew, svPath, svSteps } from '@/pages/BusinessServices/SpecializedServices/services/specialized.js'
 import { B2BC, acct, crHold } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
@@ -261,7 +262,7 @@ export default function CreateDelivery({ readOnly }) {
   const q = w.dAddr && r.k ? addrIQ(w.dAddr, w.dPin) : null
   const pathOf = () => {
     const f = fcOf(w)
-    const hp = (a, b) => (a === b ? [HUBS[a].name] : [HUBS[a].name, HUBS[b].name])
+    const hp = (a, b) => route(a, b).p.map((h) => HUBS[h].name)
     if (w.biz === 'ful') return hp(fcCity(f), fcCity(w.toFc))
     const k = stationOfPin(w.dPin)
     if (!k) return []
@@ -298,7 +299,7 @@ export default function CreateDelivery({ readOnly }) {
         })}
       </Table>
       {lk('pkgs') ? <p className="my-2"><From v={lk('pkgs')} /> packed dimensions and weight</p> : <Button small className="my-2" onClick={() => setW((x) => ({ ...x, pkgs: [...x.pkgs, { l: 30, w: 20, h: 15, wt: 1, q: 1 }] }))}>Add package</Button>}
-      <Cap>{pcsOf(w)} {pcsOf(w) === 1 ? 'piece' : 'pieces'} · actual {wtOf(w).toFixed(1)} kg · volumetric {volOf(w).toFixed(1)} kg · chargeable {Math.max(wtOf(w), volOf(w)).toFixed(1)} kg</Cap>
+      <Cap>{pcsOf(w)} pieces · actual {wtOf(w).toFixed(1)} kg · volumetric {volOf(w).toFixed(1)} kg · chargeable {Math.max(wtOf(w), volOf(w)).toFixed(1)} kg</Cap>
       <Field label={<>Contents <From v={lk('contents')} /></>}>
         <textarea className={`${inputCls} py-2`} placeholder="e.g. 2 × wireless headphones" value={w.contents} readOnly={!!lk('contents')} onChange={(e) => set('contents')(e.target.value)} />
       </Field>
@@ -400,7 +401,7 @@ export default function CreateDelivery({ readOnly }) {
             <tr><Td><b>Serviceability</b></Td><Td>{w.biz === 'ful' ? `${FCS[w.puFc].name} → ${FCS[w.toFc].name}` : r.k ? (r.ok ? <><span className="font-semibold text-ok">Serviceable</span> · {STATIONS[r.k].name}</> : er('Suspended')) : er('Not serviceable')}</Td></tr>
             <tr><Td><b>Capacity</b></Td><Td>{cd ? <>{STATIONS[k].name} today {cd.u}% ({cd.dem} of {cd.lim}){cd.u > 100 && <> · {er('over capacity, promise moves a day')}</>}</> : '—'}</Td></tr>
             <tr><Td><b>Pricing reference</b></Td><Td>{inr(p.tot)} · base {inr(p.base)} + service {inr(p.svc)} + {p.ch.toFixed(1)} kg {inr(p.kg)}{p.cod ? ` + COD ${inr(p.cod)}` : ''}{p.hnd ? ` + handling ${inr(p.hnd)}` : ''}</Td></tr>
-            <tr><Td><b>SLA</b></Td><Td>{pm ? (pm.no ? er(pm.no) : <><b>{fD(pm.d)}</b> · {pm.win}</>) : w.biz === 'ful' ? `${fcCity(w.puFc) === fcCity(w.toFc) ? 2 : lh(fcCity(w.puFc), fcCity(w.toFc))} h transit` : '—'}</Td></tr>
+            <tr><Td><b>SLA</b></Td><Td>{pm ? (pm.no ? er(pm.no) : <><b>{fD(pm.d)}</b> · {pm.win}</>) : w.biz === 'ful' ? `${route(fcCity(w.puFc), fcCity(w.toFc)).h} h transit` : '—'}</Td></tr>
             <tr>
               <Td><b>Validation</b></Td>
               <Td>{allErr.length ? <>{er(`${allErr.length} issue(s)`)}<br /><small>{allErr.map(([s, e]) => <span key={s + e} className="block">Step {s + 1}: {e}</span>)}</small></> : <span className="font-semibold text-ok">All checks passed</span>}</Td>

@@ -6,9 +6,9 @@ import { bhCands, bhGo } from './services/transport.js'
 import { HT, Sub, UBar, useTM } from './components/parts.jsx'
 
 export default function Backhaul({ readOnly }) {
-  const { trips, cityOK } = useTM()
+  const { trips, bags } = useTM()
   const toast = useToast()
-  const C = bhCands(trips, cityOK)
+  const C = bhCands(trips, bags)
   const go = (c) => {
     const m = bhGo(c)
     if (m) toast(m)

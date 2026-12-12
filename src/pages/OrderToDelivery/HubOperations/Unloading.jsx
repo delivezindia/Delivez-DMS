@@ -25,14 +25,14 @@ export default function Unloading({ readOnly }) {
         const arrived = t.st === 'Arrived'
         const finish = () => {
           u.done = Date.now()
-          bags.filter(({ m }) => (u.c[m.id] ?? 'Good') !== 'Good').forEach(({ m }) => addDisc('Damaged', k, fo(m.ids[0]), `Unloading ${t.id}: bag ${bagOf(m)} ${u.c[m.id]}`))
+          bags.filter(({ m }) => (u.c[m.id] ?? 'Good') !== 'Good').forEach(({ m }) => m.ids[0] && addDisc('Damaged', k, fo(m.ids[0]), `Unloading ${t.id}: bag ${bagOf(m)} ${u.c[m.id].toLowerCase()}`, { o: m.ids[0] }))
           bump()
           toast(`${t.id} unloaded at ${u.dock}`)
         }
         return (
           <Card key={t.id} title={<><span className="font-mono">{t.id}</span> · {t.veh}</>} action={
             <div className="flex items-center gap-2">
-              <select aria-label="Dock" disabled={readOnly || !!u.done} className="min-h-9 rounded-lg border border-line px-2" value={u.dock} onChange={(e) => { u.dock = e.target.value; bump() }}>
+              <select aria-label="Dock" disabled={readOnly} className="min-h-9 rounded-lg border border-line px-2" value={u.dock} onChange={(e) => { u.dock = e.target.value; bump() }}>
                 <option value="">Allocate dock</option>
                 {docks.map((d) => <option key={d}>{d}</option>)}
               </select>

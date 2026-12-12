@@ -1,11 +1,9 @@
 // Planning rules and algorithms: day/slot planning, pooling into loads, route metrics,
 // stop-order optimisation and publishing a route as a Last-mile run sheet.
 import { NETWORK, RIDERS } from '@/data/network.js'
-import { UI_STATE, bump } from '@/data/store.js'
-
-// Same event shape as Delivery lifecycle's log(). Kept local: lifecycle imports Network planning,
-// which imports this file, so importing lifecycle here would create a load-order cycle.
-const log = (o, loc, note) => (o.ev ??= []).push({ t: Date.now(), s: o.st, loc, note })
+import { bump } from '@/data/store.js'
+// Lazy use only (inside functions): dispatch.js imports this file too.
+import { RULE, createDRS } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 
 export const SLOTS = ['10:00–13:00', '13:00–16:00', '16:00–19:00', '19:00–21:00']
 export const PLCG = ['General', 'Fragile', 'High value', 'Cold chain', 'Pharma', 'Dangerous goods']
@@ -41,14 +39,8 @@ export const fromYmd = (s) => {
 export const i2d = (d) => (d === day0() ? 'Today' : d === day0(1) ? 'Tomorrow' : new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }))
 export const next7 = () => Array.from({ length: 7 }, (_, i) => day0(i))
 
-// Fixed-date holidays, on their next occurrence from today.
-const nextOn = (m, d) => {
-  const t = day0()
-  let y = new Date(t).getFullYear()
-  if (new Date(y, m - 1, d).getTime() < t) y++
-  return ymd(new Date(y, m - 1, d).getTime())
-}
-export const HOLIDAYS = [[nextOn(12, 25), 'Christmas'], [nextOn(1, 1), "New Year's Day"]].sort((a, b) => a[0].localeCompare(b[0]))
+// Sample service calendar, as the artifact seeds it: 18 and 25 days from today.
+export const HOLIDAYS = [[ymd(day0(18)), 'Christmas'], [ymd(day0(25)), "New Year's Day"]]
 export const holidayOf = (d) => HOLIDAYS.find((h) => h[0] === ymd(d))?.[1]
 export const B2B_OPT = ['Appointment', 'Dock delivery']
 // Why nothing can be delivered on day d for service `opt` ('' when it is a working day).
@@ -66,7 +58,6 @@ export const CFG_LIM = { maxStops: [4, 30], sectors: [1, 12], hvMax: [1, 6] }
 export const PLAN_HOOKS = { cap: null }
 let poolSeq = 100
 let routeSeq = 200
-let drsSeq = 700
 
 /* ---------- crew capacity (shared with Network planning) ---------- */
 // reps: relievers and riders shifted in; out: riders shifted away; res: reserved shipments.
@@ -76,9 +67,8 @@ export const relieversOf = (k, d) => CAPX.reps[kd(k, d)] ?? []
 export const shiftedOut = (k, d) => CAPX.out[kd(k, d)] ?? []
 export const ridersOn = (k, d = day0()) => Math.max(0, (RIDERS[k] || []).length - shiftedOut(k, d).length + relieversOf(k, d).length)
 export const reservedOn = (k, d) => CAPX.res.filter((r) => r.k === k && r.d === ymd(d)).reduce((a, r) => a + r.n, 0)
-// Station capacity for a day: riders × maximum drops per run, limited by vehicles, routes and hub
-// space (the same figure as Network planning › Capacity planning).
-export const plCap = (k, d = day0()) => (PLAN_HOOKS.cap ? PLAN_HOOKS.cap(k, d) : ridersOn(k, d) * MAX_DROPS)
+// Station capacity: riders × maximum drops per rider (Last-mile dispatch rule), as in the artifact.
+export const plCap = (k) => (RIDERS[k] || []).length * (RULE.maxDrops || MAX_DROPS)
 
 /* ---------- geometry (fake positions around the station at 0,0, in km) ---------- */
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
@@ -113,10 +103,6 @@ const ang = (o) => {
   const p = oxy(o)
   return (Math.atan2(p[1], p[0]) + TAU) % TAU
 }
-const angDiff = (a, b) => {
-  const x = Math.abs(a - b) % TAU
-  return Math.min(x, TAU - x)
-}
 
 /* ---------- shipments ---------- */
 export const fo = (id) => NETWORK.orders.find((o) => o.id === id)
@@ -141,14 +127,14 @@ export const vehFor = (wt) => (wt <= 20 ? '2W' : wt <= 150 ? '3W' : wt <= 600 ? 
 export const poolOf = (o) => POOLS.find((p) => p.ids.includes(o.id) && p.st !== 'Rejected')
 
 /* ---------- planner ---------- */
-// Shipments at station k whose (planned or estimated) day is d.
-export const dayCount = (k, d) => NETWORK.orders.filter((x) => x.stn === k && inPlanning(x) && plDay(x) === d).length
+// Shipments of L (the planning shipments in scope) at station k whose (planned or estimated) day is d.
+export const dayCount = (k, d, L) => L.filter((x) => x.stn === k && plDay(x) === d).length
 // First non-holiday day within a week, from the estimated day, with room at the station.
-export function suggestDay(o) {
+export function suggestDay(o, L) {
   const start = Math.max(plDay(o), day0())
   for (let i = 0; i < 7; i++) {
     const d = start + i * DAY
-    if (dayCount(o.stn, d) < plCap(o.stn, d) && !holidayOf(d)) return d
+    if (dayCount(o.stn, d, L) < plCap(o.stn) && !holidayOf(d)) return d
   }
   return start
 }
@@ -176,15 +162,10 @@ export function poolStats(ids) {
 }
 export const recalcPool = (p) => Object.assign(p, poolStats(p.ids))
 
-// L: every planning shipment the caller can see. Proposals for this station and day are
-// recomputed only when all their shipments are in L, so a narrower view never wipes others.
+// L: the planning shipments in scope (artifact PLO). Re-running replaces this station and day's
+// proposals; shipments already in an approved or routed load are left out.
 export function runPool(k, d, L) {
-  const seen = new Set(L.map((o) => o.id))
-  for (let i = POOLS.length - 1; i >= 0; i--) {
-    const p = POOLS[i]
-    if (p.stn === k && p.d === d && p.st === 'Proposed' && p.ids.every((id) => seen.has(id) || !fo(id) || !inPlanning(fo(id)))) POOLS.splice(i, 1)
-  }
-  const busy = new Set(POOLS.filter((p) => p.st !== 'Rejected').flatMap((p) => p.ids))
+  const busy = new Set(POOLS.filter((p) => ['Approved', 'Routed'].includes(p.st)).flatMap((p) => p.ids))
   const cand = L.filter((o) => o.stn === k && plDay(o) === d && !busy.has(o.id))
   const out = []
   const excluded = []
@@ -194,7 +175,7 @@ export function runPool(k, d, L) {
     if (o.wt > 600) return excluded.push([o.id, 'Over 600 kg: plan it through Transport as a dedicated vehicle'])
     const cl = CFG.sepDG && cg === 'Dangerous goods' ? 'DG' : CFG.sepTemp && cgCls(cg) === 'TEMP' ? 'TEMP' : 'GEN'
     const sl = CFG.sameSlot && slotWin(plSlot(o)) ? plSlot(o) : 'flex'
-    const sec = Math.min(CFG.sectors - 1, Math.floor((ang(o) / TAU) * CFG.sectors))
+    const sec = Math.floor((ang(o) / TAU) * CFG.sectors)
     ;(groups[[cl, sl, sec].join('|')] ??= []).push(o)
   })
   Object.entries(groups)
@@ -223,7 +204,7 @@ export function runPool(k, d, L) {
   // merge small loads (< 4 stops) into the nearest compatible load
   const mAng = (p) => {
     const os = p.ids.map(fo)
-    return (Math.atan2(os.reduce((a, o) => a + oxy(o)[1], 0), os.reduce((a, o) => a + oxy(o)[0], 0)) + TAU) % TAU
+    return Math.atan2(os.reduce((a, o) => a + oxy(o)[1], 0), os.reduce((a, o) => a + oxy(o)[0], 0))
   }
   const sWt = (p) => p.ids.map(fo).reduce((a, o) => a + o.wt, 0)
   const sHv = (p) => p.ids.filter((id) => cgOf(fo(id)) === 'High value').length
@@ -238,7 +219,7 @@ export function runPool(k, d, L) {
       const C = out
         .map((q, x) => [q, x])
         .filter(([q, x]) => x !== i && q.cl === p.cl && okSl(p, q) && q.ids.length + p.ids.length <= stopLimit(p.cl) && sWt(q) + sWt(p) <= 600 && sHv(q) + sHv(p) <= CFG.hvMax)
-        .sort((a, b) => angDiff(mAng(a[0]), mAng(p)) - angDiff(mAng(b[0]), mAng(p)))
+        .sort((a, b) => Math.abs(mAng(a[0]) - mAng(p)) - Math.abs(mAng(b[0]) - mAng(p)))
       if (C.length) {
         const q = C[0][0]
         q.ids.push(...p.ids)
@@ -249,6 +230,7 @@ export function runPool(k, d, L) {
       }
     }
   }
+  for (let i = POOLS.length - 1; i >= 0; i--) if (POOLS[i].stn === k && POOLS[i].d === d && POOLS[i].st === 'Proposed') POOLS.splice(i, 1)
   out.forEach((p) => {
     POOLS.push({ id: `PL-${++poolSeq}`, stn: k, d, cl: p.cl, sl: p.sl, ids: p.ids, ...poolStats(p.ids), st: 'Proposed', t: Date.now() })
   })
@@ -309,7 +291,7 @@ export function buildRoute(pool, by) {
   return r
 }
 
-export const routeReady = (r) => r.d === day0() && r.seq.length > 0 && r.seq.every((id) => fo(id)?.st === 'DS')
+export const routeReady = (r) => r.d === day0() && r.seq.map(fo).filter(Boolean).every((o) => o.st === 'DS')
 
 // Publishes a route that is today and fully at the station as a run sheet; otherwise schedules it.
 // Returns { err } | { drs } | { scheduled: true }.
@@ -322,18 +304,11 @@ export function publishRoute(r, by) {
     bump()
     return { scheduled: true }
   }
-  const id = `DRS${++drsSeq}`
-  NETWORK.drs.push({ id, stn: r.stn, rider: r.rider, ids: [...r.seq], st: 'Open', t: Date.now(), ct: 0, cashExp: 0, cash: 0 })
-  r.seq.map(fo).forEach((o) => {
-    o.st = 'OFD'
-    o.rider = r.rider
-    o.drs = id
-    log(o, 'Delivery station', `Out for delivery with ${r.rider} on ${id} (route ${r.id})`)
-  })
+  const id = createDRS(r.stn, r.rider, r.seq)
+  if (!id) return { err: 'Could not create a run sheet' }
   r.drs = id
   r.st = 'Published'
   r.hist.push(`Published to dispatch as ${id} by ${by}`)
-  UI_STATE.lastDrs = id
   bump()
   return { drs: id }
 }
@@ -344,7 +319,7 @@ export function plScore(r, seq, obj) {
   const pen = m.late.length * (obj === 'windows' ? 500 : obj === 'balanced' ? 60 : 40)
   return (obj === 'time' ? m.mins : obj === 'cost' ? m.cost : m.km * (obj === 'windows' ? 1 : 3)) + pen
 }
-// Best order for `ids`; never worse than `ids` in its current order.
+// Best order for `ids`: nearest-neighbour (or slot order) start, then 2-opt on the objective score.
 export function optSeq(r, ids, obj) {
   let s = obj === 'windows'
     ? ids.map(fo).sort((a, b) => (slotWin(plSlot(a)) || [24, 24])[1] - (slotWin(plSlot(b)) || [24, 24])[1]).map((o) => o.id)
@@ -366,18 +341,14 @@ export function optSeq(r, ids, obj) {
         }
       }
   }
-  return best < plScore(r, ids, obj) - 1e-6 ? s : ids.slice()
+  return s
 }
 
-// Fingerprint of the routes an optimisation was run on; a result is stale once this changes.
-export const routesSig = (R) => R.map((r) => [r.id, r.st, r.veh, r.rider, r.start, r.seq.join(',')].join(':')).join('|')
-const objMetric = { distance: 'km', time: 'mins', cost: 'cost', windows: 'late', balanced: 'mins' }
 
 // Returns { rows: [{ id, s (new seq), a (before), b (after) }], sp, a, b, note, k, d, sig }
 export function runOptimisation(R, obj, k, d) {
   let seqs = R.map((r) => r.seq.slice())
   let note = ''
-  let moved = false
   if (obj === 'balanced' && R.length > 1) {
     const all = R.flatMap((r) => r.seq).map(fo).filter(Boolean).sort((a, b) => ang(a) - ang(b))
     const per = Math.ceil(all.length / R.length)
@@ -387,37 +358,27 @@ export function runOptimisation(R, obj, k, d) {
     const over = R.some((r, i) => rMet(r, split[i]).fill > 100)
     if (sep) note = 'Routes carry segregated cargo, so stops were only re-ordered, not moved between riders'
     else if (over) note = 'Moving stops would overload a vehicle, so stops were only re-ordered'
-    else if (split.some((x) => !x.length)) note = 'Too few stops to share between riders, so stops were only re-ordered'
-    else {
-      seqs = split
-      moved = true
-    }
+    else seqs = split
   }
   const rows = R.map((r, i) => ({ id: r.id, s: optSeq(r, seqs[i], obj), a: rMet(r) }))
   rows.forEach((x, i) => (x.b = rMet(R[i], x.s)))
   const sum = (k2, key) => rows.reduce((a, x) => a + (key === 'late' ? x[k2].late.length : x[k2][key]), 0)
   const tot = (k2) => ({ km: +sum(k2, 'km').toFixed(1), mins: sum(k2, 'mins'), cost: sum(k2, 'cost'), late: sum(k2, 'late') })
   const spread = (k2) => (rows.length ? Math.max(...rows.map((x) => x[k2].mins)) - Math.min(...rows.map((x) => x[k2].mins)) : 0)
-  return { obj, t: Date.now(), rows, a: tot('a'), b: tot('b'), sp: [spread('a'), spread('b')], note, moved, k, d, sig: routesSig(R), metric: objMetric[obj] }
+  return { obj, t: Date.now(), rows, a: tot('a'), b: tot('b'), sp: [spread('a'), spread('b')], note, k, d }
 }
 
-// Applies a result only if its routes are unchanged since the run. Returns false when stale.
+// Applies a result to its routes and records the saving in the optimisation history.
 export function applyOptimisation(res, k, by) {
-  const R = res.rows.map((x) => ROUTES.find((y) => y.id === x.id))
-  if (R.some((r) => !r || r.st === 'Published') || routesSig(R) !== res.sig) return false
   const label = OBJ.find((o) => o[0] === res.obj)[1]
-  res.rows.forEach((x, i) => {
-    const r = R[i]
+  res.rows.forEach((x) => {
+    const r = ROUTES.find((y) => y.id === x.id)
+    if (!r) return
     r.seq = x.s
     r.st = 'Optimised'
     r.hist.push(`Optimised for ${label.toLowerCase()} by ${by}: ${x.a.km} → ${x.b.km} km`)
   })
-  if (res.moved)
-    R.forEach((r) => {
-      const p = POOLS.find((x) => x.id === r.pool)
-      if (p) recalcPool(Object.assign(p, { ids: r.seq.slice() }))
-    })
-  PLOG.push({ t: Date.now(), k, o: label, n: res.rows.length, saved: Math.max(0, +(res.a.km - res.b.km).toFixed(1)) })
+  PLOG.push({ t: Date.now(), k, o: label, n: res.rows.length, saved: Math.max(0, res.a.km - res.b.km) })
   bump()
   return true
 }

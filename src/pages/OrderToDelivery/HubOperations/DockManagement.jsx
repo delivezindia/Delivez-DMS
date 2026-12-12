@@ -3,14 +3,14 @@ import { HMASTER, hubCity, hubName } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, PageHead, Td, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
-import { DAP, DOCKS, DSBK, YARD, bookDock, day0, dockBoard, h01 } from './services/hubOps.js'
+import { DAP, DOCKS, DSBK, YARD, bookDock, day0, dockBoard, h01, yardList } from './services/hubOps.js'
 import { FacSelect, HT, useHub } from './components/parts.jsx'
 
 const BLK = { in: 'bg-brand', out: 'bg-[#6edb9c]', cold: 'bg-[#8ab9ea]', ret: 'bg-[#b8b8b8]' }
 const hm = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 export default function DockManagement({ readOnly }) {
-  const { fac: f, cityOK } = useHub()
+  const { dfac: f, cityOK } = useHub()
   const toast = useToast()
   const city = hubCity(f)
   const mine = DAP.filter((a) => a.f === f && a.e > day0())
@@ -31,7 +31,7 @@ export default function DockManagement({ readOnly }) {
   const nd = Math.min(5, HMASTER[f]?.docks ?? 5)
   const nowX = pct(Date.now())
   const occupied = Array.from({ length: nd }, (_, d) => d).filter((d) => blocks.some((b) => b.dock === d && b.s <= Date.now() && b.e > Date.now())).length
-  const waiting = Object.values(YARD).filter((y) => y.f === f && y.in && !y.dock && !y.out).length + Math.floor(h01(f + Math.floor(Date.now() / 36e5)) * 3)
+  const waiting = yardList(f).filter(([t]) => YARD[t.id]?.in && !YARD[t.id].dock).length + Math.floor(h01(f + Math.floor(Date.now() / 36e5)) * 3)
   const book = (t, kind) => {
     const a = bookDock(f, t, kind)
     bump()
@@ -41,7 +41,7 @@ export default function DockManagement({ readOnly }) {
   return (
     <>
       <PageHead title="Dock management" sub="Loading and unloading appointments per dock, booked in 15-minute steps without overlaps." />
-      <FacSelect cityOK={cityOK} value={f} />
+      <FacSelect cityOK={cityOK} value={f} field="dfac" />
       <div className="mb-3.5 rounded-[10px] bg-[#111214] p-4 text-[#f1f1ee]">
         <h3 className="font-display text-lg font-bold">Dock scheduling board</h3>
         <small className="text-[#b9b9b2]">{hubName(f)} · {h1 > 24 ? 'today and tomorrow' : 'today'} · {hh(h0)}–{hh(h1)}</small>

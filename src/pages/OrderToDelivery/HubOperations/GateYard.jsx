@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { loadOk, tripWt } from '@/data/hub.js'
+import { gt, loadOk, tripWt } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Chip, Empty, Kpis, Modal, PageHead, Td, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
@@ -16,31 +16,33 @@ export default function GateYard({ readOnly }) {
   const [ck, setCk] = useState([])
   const [err, setErr] = useState('')
   const list = yardList(f)
-  const hist = [...Object.entries(YARD).filter(([, y]) => y.f === f && y.out).map(([, y]) => ({ veh: y.veh, dir: y.dir, gin: y.in, dk: y.dkT, ld: y.ld, out: y.out })), ...yardHistory(f)]
+  const hist = [...Object.entries(YARD).filter(([, y]) => y.f === f && y.out).map(([id, y]) => ({ veh: gt(id)?.veh ?? id, dir: y.dir || 'Outbound', gin: y.in, dk: y.dkT || y.in, ld: y.ld || y.out, out: y.out })), ...yardHistory(f)]
   const m = (a, b) => Math.round((b - a) / 6e4)
   const steps = list.map(([t]) => gStep(YARD[t.id]))
 
   const next = (t, dir) => {
-    const y = (YARD[t.id] ??= { f, dir, veh: t.veh })
+    const y = (YARD[t.id] ??= { f })
+    y.f = f
+    y.dir = dir
     const s = gStep(y)
     if (s === 0) { y.in = Date.now(); toast(`${t.veh} entered at gate`) }
     else if (s === 1) { setCk([]); setErr(''); return setDlg({ k: 'sec', t, y }) }
     else if (s === 2) { y.qt = Date.now(); toast(`${t.veh} added to the dock queue`) }
     else if (s === 3) {
-      const used = new Set(Object.values(YARD).filter((x) => x.f === f && x.bay && !x.out).map((x) => x.bay))
+      const used = new Set(Object.values(YARD).filter((x) => x.f === f && x.bay && !x.out && !x.dock).map((x) => x.bay))
       const bay = BAYS.find((b) => !used.has(b))
       if (!bay) return toast('No free parking bay', true)
       y.bay = bay
       toast(`${t.veh} parked at ${bay}`)
     } else if (s === 4) {
-      const a = DAP.find((x) => x.trip === t.id && x.st !== 'Done') ?? bookDock(f, t, dir === 'Inbound' ? 'Unloading' : 'Loading')
+      const a = bookDock(f, t, dir === 'Inbound' ? 'Unloading' : 'Loading')
       if (!a) return toast('No dock free in the next 24 hours', true)
       a.st = 'Checked in'
       Object.assign(y, { dock: a.dock, dkT: Date.now(), bay: '' })
       toast(`${t.veh} assigned to dock ${a.dock}`)
     } else if (s === 5) {
       y.ld = Date.now()
-      const a = DAP.find((x) => x.trip === t.id && x.st === 'Checked in')
+      const a = DAP.find((x) => x.trip === t.id && x.st !== 'Done')
       if (a) a.st = 'Done'
       toast(dir === 'Inbound' ? 'Unloading complete' : 'Loading complete')
     } else if (s === 6) { setCk([]); setErr(''); return setDlg({ k: 'exit', t, y, dir }) }

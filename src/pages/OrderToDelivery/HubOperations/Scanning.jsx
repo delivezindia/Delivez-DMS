@@ -38,7 +38,7 @@ function Row({ code, sub, state, tone }) {
 }
 
 export default function Scanning({ readOnly }) {
-  const { hub: k, cityOK } = useHub()
+  const { hub: k, cityOK, orders } = useHub()
   const toast = useToast()
   const ref = useRef(null)
   const [v, setV] = useState('')
@@ -46,7 +46,7 @@ export default function Scanning({ readOnly }) {
   const set = (p) => { Object.assign(S, p); bump() }
   const feedback = (ok, msg) => {
     if (S.snd) beep(ok)
-    set({ err: ok ? '' : msg, last: ok ? msg : S.last })
+    set({ err: ok ? '' : msg, last: ok ? msg : null })
   }
 
   const ms = inMfs(k)
@@ -56,7 +56,7 @@ export default function Scanning({ readOnly }) {
 
   const doScan = () => {
     if (!v.trim() || readOnly) return
-    const [ok, msg] = S.tab === 'in' ? scanIn(k, m, v) : scanOut(t, v)
+    const [ok, msg] = S.tab === 'in' ? scanIn(k, m, v) : scanOut(t, v, new Set(orders.map((o) => o.id)))
     feedback(ok, msg)
     setV('')
     bump()
@@ -71,16 +71,25 @@ export default function Scanning({ readOnly }) {
   }
   const close = () => {
     const [ok, msg] = closeReceiving(k, m)
+    if (S.snd) beep(ok)
     toast(msg, !ok)
   }
   const depart = () => {
-    if (!outChecks(t).every((c) => c[1])) return toast('Departure blocked', true)
+    if (!outChecks(t).every((c) => c[1])) {
+      if (S.snd) beep(false)
+      return toast('Departure blocked', true)
+    }
     const h = hov(t)
     h.sc = tripOrdersPkgs(t)
     h.id = 1
     h.cu = Date.now()
-    if (!hovConfirm(t)) return toast('Warehouse handover checks failed; see Warehouse handover', true)
+    if (!hovConfirm(t)) {
+      if (S.snd) beep(false)
+      return toast('Warehouse handover checks failed; see Warehouse handover', true)
+    }
     startTrip(t)
+    if (S.snd) beep(true)
+    set({ trip: '' })
     toast(`${t.id} approved and departed`)
   }
 
@@ -101,7 +110,10 @@ export default function Scanning({ readOnly }) {
         if (S.tab === 'in' && m) close()
         else if (t && !readOnly && outChecks(t).every((c) => c[1])) depart()
         else if (S.snd) beep(false)
-      } else if (e.key === 'Escape') setV('')
+      } else if (e.key === 'Escape' && e.target === ref.current) {
+        setV('')
+        set({ err: '', last: null })
+      }
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)

@@ -24,7 +24,7 @@ export default function HubMaster({ readOnly }) {
   const save = () => {
     if (!f.biz.length) return setErr('A hub must serve at least one business')
     if (!f.code.trim()) return setErr('Hub code is required')
-    Object.assign(HMASTER[dlg], { ...f, code: f.code.trim().toUpperCase(), docks: Math.max(1, Math.min(20, +f.docks || 1)) })
+    Object.assign(HMASTER[dlg], { code: f.code.trim().toUpperCase(), cat: f.cat, hours: f.hours.trim(), docks: Math.max(1, +f.docks || 1), biz: BUS6.map(([b]) => b).filter((b) => f.biz.includes(b)), secure: !!f.secure, cold: !!f.cold })
     bump()
     setDlg(null)
     toast('Hub master updated')

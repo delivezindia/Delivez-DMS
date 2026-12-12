@@ -3,8 +3,10 @@ import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
 import { Button, Card, Chip, Empty, Field, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fD, plural } from '@/utils/format.js'
-import { ridersOn } from '@/pages/OrderToDelivery/Planning/services/planning.js'
-import { MAX_DROPS, SEASONS, SVC_MIX, fcCalc, planStaffing } from './services/networkPlan.js'
+import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { rosGap } from '@/pages/WorkforceFleet/CrewManagement/services/crew.js'
+import { SEASONS, SVC_MIX, capRid, fcCalc, planStaffing } from './services/networkPlan.js'
+import { Sub } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
 
 const SUB = 'Next 14 days of delivery volume from 4 weeks of history, weekday pattern, service mix and season.'
 const dayLabel = (d) => new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })
@@ -24,7 +26,7 @@ export default function DemandForecasting({ readOnly }) {
     )
 
   const c = fcCalc(k, f.season, f.svc)
-  const cap = ridersOn(k) * MAX_DROPS
+  const cap = capRid(k) * RULE.maxDrops
 
   return (
     <>
@@ -48,10 +50,11 @@ export default function DemandForecasting({ readOnly }) {
         <p className="mt-2 text-[13.5px] text-muted">Grey: last 28 days. Yellow: forecast. The line marks today.</p>
       </Card>
       <Card title="Next 14 days">
+        <Sub>Season factor {c.sf}× · {f.svc || 'all services'}. Plan staffing adds relievers on every short day.</Sub>
         <Table cols={['Date', 'Forecast#', 'Range', 'Rider capacity#', 'Riders needed#', 'Gap']}>
           {c.fc.map(([d, v, lo, hi, hol]) => {
-            const need = Math.ceil(v / MAX_DROPS)
-            const have = ridersOn(k, d)
+            const need = Math.ceil(v / RULE.maxDrops)
+            const have = rosGap(k, d).rid
             return (
               <tr key={d} className={need > have ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td>{dayLabel(d)}{hol && <> <Chip>Holiday</Chip></>}</Td>
@@ -64,7 +67,6 @@ export default function DemandForecasting({ readOnly }) {
             )
           })}
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">Season factor {c.sf}× · {f.svc || 'all services'}. Plan staffing adds relievers on every short day.</p>
       </Card>
     </>
   )

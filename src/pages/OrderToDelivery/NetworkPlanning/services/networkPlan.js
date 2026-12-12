@@ -6,7 +6,10 @@ import { HUBS, LANES, NETWORK, RIDERS, SKUS, hubDist } from '@/data/network.js'
 import { FLEET } from '@/data/fleet.js'
 import { UI_STATE, bump } from '@/data/store.js'
 import { createOrder, log } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
-import { CAPX, PLAN_HOOKS, POOLS, SLOTS, day0, holidayOf, offDay, recalcPool, reservedOn, ridersOn, shiftedOut, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
+import { CAPX, POOLS, SLOTS, day0, holidayOf, offDay, recalcPool, reservedOn, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
+// Lazy use only (inside functions): these modules import this file in turn.
+import { RULE, attOf, crew } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { REPS, relOf, rosGap } from '@/pages/WorkforceFleet/CrewManagement/services/crew.js'
 import { inr, plural } from '@/utils/format.js'
 
 export const COD_MAX = 50000
@@ -15,6 +18,8 @@ export const RAD = 8 // default delivery radius (km)
 export const CAPS = { stn: { store: 400, stage: 12 }, fc: { store: 2500, stage: 48 } }
 export const GEO = { BLR: [12.97, 77.59], BOM: [19.08, 72.88], DEL: [28.61, 77.21], HYD: [17.44, 78.39], MAA: [13.08, 80.27], CCU: [22.57, 88.36], NAG: [21.15, 79.09] }
 export const CARGOC = [['gen', 'General parcel', null], ['hv', 'High value', ['Two-wheeler', 'Secure van']], ['ph', 'Pharma', null], ['cc', 'Cold chain', ['Refrigerated vehicle']], ['dg', 'Dangerous goods', ['Mini-truck', '8–14 ft truck']], ['od', 'Oversize', ['8–14 ft truck', '17–32 ft truck']]]
+// B2B customer accounts (artifact B2BC), listed after the merchants in the orchestration filter.
+export const B2BC = ['Kaveri Retail · Store 214', 'Nilgiri Electronics', 'Sahyadri Pharma DC', 'Trailhead Sports', 'Lumen Optics Hub', 'Banyan Home Store', 'Indus Wholesale Mart']
 export const VEHC = ['Two-wheeler', 'Electric cargo loader', 'Cargo three-wheeler', 'Mini-truck', '8–14 ft truck', '17–32 ft truck', 'Refrigerated vehicle', 'Secure van']
 export const WF = [1, 0.96, 0.97, 1.02, 1.12, 1.22, 0.78] // weekday factors, Monday first
 export const SEASONS = { Normal: 1, Festive: 1.6, 'Big sale': 2.2, Monsoon: 0.9, 'Long weekend': 0.7 }
@@ -26,19 +31,9 @@ const DAY = 864e5
 export const NETPLAN = {
   pinBlk: UI_STATE.pinBlk, zoneOff: UI_STATE.zoneOff, svcR: {}, rad: {}, cut: { same: 12, std: 14 },
   capRes: CAPX.res, reps: CAPX.reps, out: CAPX.out, mo: [], lanesX: [],
+  // PIN and ships-from warehouse shared by Serviceability and Delivery promise (artifact PL).
+  pin: '560034', fc: 'BLR-FC1',
 }
-
-// Demo seed: two open orders for the same customer, station, warehouse and payment, so consolidation has a candidate.
-;(() => {
-  const L = NETWORK.orders.filter((o) => o.st === 'NEW' && o.ch !== 'B2B')
-  for (const a of L) {
-    const b = L.find((x) => x !== a && x.stn === a.stn && x.fc === a.fc && x.pay === a.pay)
-    if (b) {
-      Object.assign(b, { phone: a.phone, cust: a.cust })
-      break
-    }
-  }
-})()
 
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 export const hr = (t) => new Date(t).getHours() + new Date(t).getMinutes() / 60
@@ -61,7 +56,7 @@ export function svc(pin) {
   const L = [
     ['Standard', 1], ['Express', 1],
     ['Same day', same && inR, same ? (inR ? '' : 'Outside same-day radius') : 'No FC stock in this city'],
-    ['Scheduled slot', inR, inR ? '' : 'Outside slot radius'], ['Pickup point', 1], ['Open box', inR, inR ? '' : 'Outside delivery radius'], ['Doorstep QC', inR, inR ? '' : 'Outside delivery radius'],
+    ['Scheduled slot', inR, inR ? '' : 'Outside slot radius'], ['Pickup point', 1], ['Open box', inR], ['Doorstep QC', inR],
     ['COD', 1, `Up to ${inr(COD_MAX)}`], ['Appointment (B2B)', 1], ['Dock delivery (B2B)', 1],
   ]
   return {
@@ -89,6 +84,19 @@ export const polyOf = (k) => {
   const o = (h01(k) - 0.5) * 0.05
   return [[g[0] - 0.06 + o, g[1] - 0.06], [g[0] - 0.06 + o, g[1] + 0.06], [g[0] + 0.06 + o, g[1] + 0.07], [g[0] + 0.07 + o, g[1] - 0.05]]
 }
+// Address score and geocode for the serviceability address test (artifact addrIQ, same hash).
+const normA = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+export function addrTest(addr, k) {
+  const a = String(addr)
+  const c = [
+    /^\s*(\d+|unit|shop|plot|flat)/i.test(a),
+    /(road|cross|street|layout|avenue|main|lane|nagar|sector|block)/i.test(a),
+    k ? normA(a).includes(normA(STATIONS[k].area).split(' ')[0]) : false,
+    !!k,
+  ]
+  const g = GEO[STATIONS[k]?.city ?? 'BLR']
+  return { sc: c.filter(Boolean).length * 25, lat: +(g[0] + (h01(a + 'la') - 0.5) * 0.12).toFixed(5), lng: +(g[1] + (h01(a + 'ln') - 0.5) * 0.12).toFixed(5) }
+}
 export function inPoly(pt, P) {
   let c = false
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
@@ -100,31 +108,34 @@ export function inPoly(pt, P) {
 }
 
 /* ---------- slots (shared with Slot management state) ---------- */
-// Default slot capacity follows the riders working that day (5 drops per rider per slot).
-export const slotCap = (k, s, d = day0()) => UI_STATE.slotCap[`${k}|${s}`] ?? ridersOn(k, d) * 5
+// Default slot capacity: 5 drops per station rider per slot (artifact slotCap).
+export const slotCap = (k, s) => UI_STATE.slotCap[`${k}|${s}`] ?? (RIDERS[k] || []).length * 5
 export const slotClosed = (k, s, d) => !!UI_STATE.slotOff[`${k}|${s}|${d}`] || UI_STATE.blackouts.some((b) => b.k === k && b.d === ymd(d))
 export const slotUsed = (k, s, d) => NETWORK.orders.filter((o) => o.stn === k && o.slot === s && dayOf(o.sla) === d && !['DEL', 'RTO', 'CXL'].includes(o.st)).length
 export const slotsOf = (k) => SLOTS.concat(UI_STATE.slotExtra[k] || [])
 
 /* ---------- capacity ---------- */
-// Riders working at k on day d: own riders − shifted away + relievers and riders shifted in.
-export const capRid = (k, d = day0()) => ridersOn(k, d)
+// Riders available at k: station riders scaled by today's rider attendance (present or late).
+export const capRid = (k) => {
+  const n = (RIDERS[k] || []).length
+  const on = crew().filter((c) => c.stn === k && c.r === 'Rider' && ['Present', 'Late'].includes(attOf(c))).length
+  return Math.max(1, Math.round(n * (on / n || 0.9)))
+}
 const OPEN = (o) => !['DEL', 'RTO', 'CXL', 'SPL', 'CON'].includes(o.st)
 const AT_STN = ['DS', 'OFD', 'HOLD', 'INB']
-// The one day an open shipment uses station capacity (planned day, else today if it is at the
-// station, else its promised day — overdue work lands on today).
-export const dueDay = (o) => (o.plan ? o.plan.d : AT_STN.includes(o.st) ? day0() : Math.max(day0(), dayOf(o.sla)))
-export const demandOn = (k, d) => NETWORK.orders.filter((o) => o.stn === k && OPEN(o) && dueDay(o) === d).length + reservedOn(k, d)
+// Open shipments for station k due by day d (plus, today, everything already at the station).
+export const demandOn = (k, d) => NETWORK.orders.filter((o) => o.stn === k && OPEN(o) && (dayOf(o.sla) <= d || (d === day0() && AT_STN.includes(o.st)))).length
 export const activeVehicles = (k) => FLEET.filter((x) => x.base === k && x.st === 'Active')
 
 const VVOL = { '32 ft MXL': 60, '32 ft SXL': 60, '24 ft': 40, '20 ft': 32, '17 ft': 26, 'Tata Ace': 6, 'Bolero Pickup': 7, '14 ft': 18, 'Reefer 14 ft': 16, 'EV cargo loader': 3, 'Cargo 3W': 3.5, 'Medical van': 5, 'Secure van': 5, 'Fragile-cargo van': 7 }
 // Every capacity constraint for station k on day d. f: { sl, vtOk (vehicle filter), crew (%) } what-if filters.
 export function capDetail(k, d, f = {}) {
+  const drops = RULE.maxDrops
   const vf = activeVehicles(k).filter(f.vtOk ?? (() => true))
-  const rid = Math.max(1, Math.round((ridersOn(k, d) * (f.crew ?? 100)) / 100))
-  const sorters = 2 + Math.floor(h01(k + 'sort') * 3)
-  const dem = demandOn(k, d)
-  const slots = (f.sl ? [f.sl] : slotsOf(k)).filter((s) => !slotClosed(k, s, d)).reduce((a, s) => a + slotCap(k, s, d), 0)
+  const rid = Math.max(1, Math.round((capRid(k) * (f.crew ?? 100)) / 100))
+  const sorters = crew().filter((c) => c.stn === k && c.r === 'Sorter').length
+  const dem = capDay(k, d).dem + reservedOn(k, d)
+  const slots = (f.sl ? [f.sl] : slotsOf(k)).filter((s) => !slotClosed(k, s, d)).reduce((a, s) => a + slotCap(k, s), 0)
   const avgW = 1.4
   const avgV = 0.012
   return {
@@ -136,39 +147,33 @@ export function capDetail(k, d, f = {}) {
       ['Staging space', CAPS.stn.stage * 40, `${CAPS.stn.stage} bays × 40 parcels`],
       ['Delivery slots', slots, f.sl ? `Slot ${f.sl}` : 'All open slots'],
       ['Crew hours', Math.round(rid * 9 * 4.5), `${rid} riders × 9 h × 4.5 drops an hour`],
-      ['Vehicles', vf.length * MAX_DROPS, `${vf.length} vehicles × ${MAX_DROPS} drops`],
+      ['Vehicles', vf.length * drops, `${vf.length} vehicles × ${drops} drops`],
     ],
   }
 }
-// Daily delivery capacity: the lowest of hub space, crew, vehicles and routes. The planner uses the
-// same figure, so Planning and Capacity planning always agree.
+// Daily delivery capacity: the lowest of hub space, crew, vehicles and routes, against shipments due.
 export function capDay(k, d) {
-  const rid = capRid(k, d)
-  const crewC = rid * MAX_DROPS
-  const veh = activeVehicles(k).length * MAX_DROPS
+  const drops = RULE.maxDrops
+  const rid = capRid(k)
+  const crewC = rid * drops
+  const veh = activeVehicles(k).length * drops
   const hub = CAPS.stn.store
-  const route = Math.ceil(rid * 1.5) * MAX_DROPS
-  const slot = SLOTS.reduce((a, s) => a + slotCap(k, s, d), 0)
+  const route = Math.ceil(rid * 1.5) * drops
+  const slot = SLOTS.reduce((a, s) => a + slotCap(k, s), 0)
   const dem = demandOn(k, d)
   const lim = Math.min(crewC, veh, route, hub)
   return { dem, parts: { Hub: hub, Crew: crewC, Vehicles: veh, Routes: route, Slots: slot }, lim, u: lim ? Math.round((dem / lim) * 100) : 0 }
 }
-export const capLimit = (k, d) => capDay(k, d).lim
-PLAN_HOOKS.cap = capLimit
 export function reserveCap(k, d, n, what) {
-  CAPX.res.push({ k, d: ymd(d), n, for: what || 'Reservation' })
+  CAPX.res.push({ k, d: ymd(d), n, for: what })
   bump()
 }
-// Moves up to n riders from station `from` to k for day d. Returns the riders moved.
+// Adds n riders from station `from` to k's roster for day d (Crew roster cover, artifact capShift).
 export function shiftRiders(k, from, d, n) {
-  if (!from || from === k) return []
-  const busy = new Set([...shiftedOut(from, d), ...Object.keys(CAPX.reps).filter((x) => x.endsWith(`|${ymd(d)}`)).flatMap((x) => CAPX.reps[x].map((s) => s.split(' (')[0]))])
-  const free = (RIDERS[from] || []).filter((r) => !busy.has(r)).slice(0, n)
-  if (!free.length) return []
-  ;(CAPX.out[`${from}|${ymd(d)}`] ??= []).push(...free)
-  ;(CAPX.reps[`${k}|${ymd(d)}`] ??= []).push(...free.map((r) => `${r} (from ${STATIONS[from].name})`))
+  const R = RIDERS[from] || []
+  const L = (REPS[`${k}|${ymd(d)}`] ??= [])
+  for (let i = 0; i < n; i++) L.push(`${R[i % R.length]} (from ${STATIONS[from].name})`)
   bump()
-  return free
 }
 
 /* ---------- delivery promise ---------- */
@@ -186,10 +191,7 @@ export function promise(fc, k, opt, t0 = Date.now(), pin) {
   const same = a === b
   const steps = []
   let t = t0
-  if (opt === 'Same day') {
-    if (!same) return { no: 'Same day needs stock in this city' }
-    if (hr(t0) >= NETPLAN.cut.same) return { no: `Order after the ${NETPLAN.cut.same}:00 same-day cut-off` }
-  }
+  if (opt === 'Same day' && (!same || hr(t0) >= 12)) return { no: same ? 'Order after the 12:00 same-day cut-off' : 'Same day needs stock in this city' }
   const cut = opt === 'Same day' ? NETPLAN.cut.same : NETPLAN.cut.std
   if (hr(t) >= cut) {
     t = at(dayOf(t) + DAY, 9)
@@ -211,8 +213,7 @@ export function promise(fc, k, opt, t0 = Date.now(), pin) {
   const waves = opt === 'Same day' || opt === 'Express' ? [9, 13, 16] : [9, 13]
   let d = dayOf(t)
   let w = waves.find((x) => hr(t) <= x - 0.5)
-  if (w == null) {
-    if (opt === 'Same day') return { no: 'Too late for the last same-day wave' }
+  if (w == null || dayOf(t) > d) {
     d += DAY
     w = waves[0]
   }
@@ -220,36 +221,22 @@ export function promise(fc, k, opt, t0 = Date.now(), pin) {
     d += DAY
     w = 9
   }
-  const d1 = d
+  for (let g = 0; isHol(d, opt) && g < 10; g++) d += DAY
   let moved = 0
-  let win = ''
-  // Re-check holidays, capacity and slots after every move until one day passes all three.
-  for (let guard = 0; ; guard++) {
-    if (guard > 21) return { no: 'No delivery day with capacity in the next 3 weeks' }
-    if (isHol(d, opt)) {
-      d += DAY
-      continue
-    }
-    const c = capDay(k, d)
-    if (c.u > 100) {
-      d += DAY
-      moved++
-      continue
-    }
-    if (opt === 'Scheduled slot') {
-      const s = SLOTS.find((x) => (d !== d1 || +x.slice(0, 2) >= w) && !slotClosed(k, x, d) && slotUsed(k, x, d) < slotCap(k, x, d))
-      if (!s) {
-        d += DAY
-        continue
-      }
-      win = s
-    }
-    break
+  while (capDay(k, d).u > 100 && moved < 3) {
+    d += DAY
+    moved++
   }
-  if (opt === 'Same day' && d !== dayOf(t0)) return { no: 'No same-day capacity left today' }
-  if (d !== d1) w = waves[0]
   if (moved) steps.push(['Capacity', `Station over capacity · moved ${plural(moved, 'day')}`, 0])
-  if (!win) win = `${pad(w + 1)}:00–${pad(Math.min(21, w + 8))}:00`
+  let win
+  if (opt === 'Scheduled slot') {
+    let sl = SLOTS.find((x) => +x.slice(0, 2) >= w && !slotClosed(k, x, d) && slotUsed(k, x, d) < slotCap(k, x))
+    if (!sl) {
+      d += DAY
+      sl = SLOTS.find((x) => !slotClosed(k, x, d) && slotUsed(k, x, d) < slotCap(k, x)) || SLOTS[0]
+    }
+    win = sl
+  } else win = `${pad(w + 1)}:00–${pad(Math.min(21, w + 8))}:00`
   steps.push(['Last mile', `Dispatch wave ${w}:00 from ${STATIONS[k].name}`, at(d, w)])
   return { d, win, steps, end: at(d, +win.slice(6, 8)) }
 }
@@ -279,15 +266,18 @@ export function fcCalc(k, season, service) {
   })
   return { hist, fc, mx: Math.max(...hist.map((x) => x[1]), ...fc.map((x) => x[3]), 1), sf, sv }
 }
-// Adds reliever shifts on every forecast day where riders fall short of the forecast.
+// Adds reliever shifts (Crew roster cover) on every forecast day where rostered riders fall short.
 export function planStaffing(k, season, service) {
   let n = 0
+  const rel = relOf(k)
   fcCalc(k, season, service).fc.forEach(([d, v]) => {
-    const need = Math.ceil(v / MAX_DROPS)
-    const L = (CAPX.reps[`${k}|${ymd(d)}`] ??= [])
-    while (ridersOn(k, d) < need && n < 200) {
-      L.push(`Reliever ${L.length + 1} (city pool)`)
+    const need = Math.ceil(v / RULE.maxDrops)
+    let g = rosGap(k, d)
+    while (need > g.rid && n < 200) {
+      const L = (REPS[`${k}|${ymd(d)}`] ??= [])
+      L.push(rel[L.length % rel.length] + (L.length >= rel.length ? ` (${L.length + 1})` : ''))
       n++
+      g = rosGap(k, d)
     }
   })
   bump()
@@ -317,7 +307,6 @@ export function consolidate(G) {
     m.val += o.val
     m.wt = +(m.wt + o.wt).toFixed(1)
     m.cod += o.cod
-    m.pcs = (m.pcs || 1) + (o.pcs || 1)
     m.sla = Math.max(m.sla, o.sla)
     o.into = m.id
     o.st = 'CON'

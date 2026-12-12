@@ -1,19 +1,18 @@
 import { Link } from 'react-router-dom'
-import { useNetwork } from '@/hooks/useNetwork.js'
 import { BUSINESSES, CITIES } from '@/config/scope.js'
-import { HUBS, metrics, tripAlloc, tripKm } from '@/data/network.js'
+import { HUBS, metrics, tripKm } from '@/data/network.js'
 import { MFS } from '@/data/hub.js'
 import { Bars, Card, Grid, Kpis, LinkBtn, PageHead, SlaBadge, Table, Td } from '@/components/ui'
 import { fmtN, inr, pct } from '@/utils/format.js'
-import { ScopeNote, useOpenIn } from './components/shared.jsx'
+import { CcTabs, ScopeNote, allocOf, useOpenIn, useTower } from './components/shared.jsx'
 
 const BIZ_CH = [['biz', 'B2B'], ['exp', 'E-commerce'], ['one', 'D2C']]
 
 export default function NationalDashboard() {
-  const { orders: L, trips: T, drs } = useNetwork()
+  const { orders: L, T, drs } = useTower()
   const openIn = useOpenIn()
   const m = metrics(L)
-  const cost = T.reduce((a, t) => a + tripAlloc(t), 0) + m.del * 38 + L.length * 22
+  const cost = T.reduce((a, t) => a + allocOf(t), 0) + m.del * 38 + L.length * 22
   const ids = new Set(L.map((o) => o.id))
   const mfOpen = MFS.filter((x) => !x.trip && x.ids.some((i) => ids.has(i))).length
   const cities = Object.keys(HUBS).map((h) => [h, metrics(L.filter((o) => o.city === h))]).filter(([, x]) => x.n)
@@ -26,6 +25,7 @@ export default function NationalDashboard() {
 
   return (
     <>
+      <CcTabs />
       <PageHead
         title={`National command centre: ${pct(m.sla)} on time, ${m.late} shipments past SLA`}
         sub="Business performance, state and city comparison, and network KPIs for the whole Delivez delivery network."

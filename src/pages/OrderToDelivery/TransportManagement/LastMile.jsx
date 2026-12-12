@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
-import { cityName } from '@/data/network.js'
 import { riderVehicle } from '@/data/fleet.js'
 import { MAX_DROPS, nnSeq, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { Card, Empty, Kpis, PageHead, Td } from '@/components/ui'
@@ -8,7 +7,7 @@ import { RE_UI } from '@/pages/OrderToDelivery/RoutingEngine/services/routing.js
 import { day0, fo } from './services/transport.js'
 import { HT, Sub, UBar, lk, useTM } from './components/parts.jsx'
 
-const stnName = (k) => `${STATIONS[k].name}, ${cityName(STATIONS[k].city)}`
+const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 
 export default function LastMile() {
   const { orders, drs, stations } = useTM()

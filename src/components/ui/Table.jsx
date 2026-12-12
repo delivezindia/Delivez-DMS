@@ -35,7 +35,11 @@ function Head({ cols }) {
   })
 }
 
-export default function Table({ cols, children, className = '' }) {
+// `empty`: with no rows, show the artifact T2 row "Nothing to show in this scope" (opt-in).
+export default function Table({ cols, children, className = '', empty = false }) {
+  if (empty && !Children.toArray(children).length) {
+    children = <tr><td colSpan={cols.length} className="border-b border-line px-2 py-[9px]"><div className="rounded-lg border-[1.5px] border-dashed border-line p-[22px] text-center text-muted">Nothing to show in this scope</div></td></tr>
+  }
   const rows = Children.toArray(children)
   const data = rows.filter((r) => !isFiller(r))
   const ref = useRef(null)

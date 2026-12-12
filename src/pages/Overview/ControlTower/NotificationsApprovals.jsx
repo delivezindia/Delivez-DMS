@@ -5,11 +5,13 @@ import { Link } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { useInbox } from '@/hooks/useApprovals.js'
 import { useAuth } from '@/context/AuthContext.jsx'
-import { HOUR } from '@/data/network.js'
+import { HOUR, stationCity } from '@/data/network.js'
+import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { sysN } from '@/data/integrations.js'
 import { crew, hubLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { BD, allV, mntDue } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
 import { dlq } from '@/pages/System/Integrations/services/integrations.js'
+import { codFig } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
 import { UNK } from '@/pages/InsightsGovernance/SecurityRisk/services/security.js'
 import { Badge, Button, Card, Empty, Kpis, LinkBtn, PageHead, Table, Td } from '@/components/ui'
 import { fT } from '@/utils/format.js'
@@ -34,27 +36,34 @@ const ymd = (ms) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+// Stations in scope; a fulfilment centre picked as the header hub brings in its city's stations.
+const scopeStns = (net) => {
+  const h = net.scope.hub
+  return Object.keys(STATIONS).filter((k) => (h ? k === h || (FCS[h] && stationCity(k) === FCS[h].city) : net.cityOK(stationCity(k))))
+}
+
 function ncList(net, approvals, now) {
   const L = []
+  const stations = scopeStns(net)
   const add = (c, sev, src, ref, go, t, msg, act) => L.push({ id: `${c}|${ref}`, c, sev, src, ref, go, t, msg, act })
   const O = net.orders
   O.filter((o) => o.st === 'RTD').slice(0, 5).forEach((o) => add('Operational', 'Low', 'Dispatch', o.awb || o.id, GO.dpws, o.created, 'Shipment ready for dispatch', 'Plan dispatch'))
   O.filter((o) => !['DEL', 'RTO', 'CXL'].includes(o.st) && o.sla - now < 4 * HOUR && o.sla > now)
     .slice(0, 6)
     .forEach((o) => add('SLA', 'High', 'SLA monitor', o.awb || o.id, GO.sla, o.sla - 4 * HOUR, 'Delivery approaching deadline', 'Apply priority handling'))
-  net.stations.forEach((k) => {
+  stations.forEach((k) => {
     const h = hubLoad(k)
     if (h.u > 90) add('Hub', 'High', 'Hub capacity', k, GO.hub, now - HOUR, `Capacity threshold exceeded (${h.u}%)`, 'Redistribute workload')
   })
   crew()
-    .filter((c) => c.r === 'Rider' && net.stations.includes(c.stn))
+    .filter((c) => c.r === 'Rider' && stations.includes(c.stn))
     .slice(0, 3)
     .forEach((c, i) => add('Workforce', 'Low', 'Shift planner', c.id, GO.att, now - i * 9e5, 'Crew shift ending in 30 minutes', 'Arrange cover'))
   BD()
     .filter((b) => b.st !== 'Closed')
     .forEach((b) => add('Fleet', 'High', 'Fleet', b.veh, GO.bd, b.t, `Breakdown: ${b.iss}`, 'Send roadside assistance'))
   allV()
-    .filter((f) => net.stations.includes(f.base) && mntDue(f))
+    .filter((f) => stations.includes(f.base) && mntDue(f))
     .slice(0, 3)
     .forEach((f) => add('Fleet', 'Medium', 'Maintenance', f.id, GO.mnt, now - 2 * HOUR, 'Maintenance due', 'Book service'))
   add('Quality', 'High', 'Cold chain monitor', 'CC-1042', GO.ccm, now - 50 * 6e4, 'Temperature excursion: 9.1 °C for 12 minutes', 'Open quality case')
@@ -85,6 +94,8 @@ const tabCls = (on) => `-mb-[1.5px] shrink-0 border-b-[3px] px-3.5 py-2.5 font-s
 
 export default function NotificationsApprovals({ readOnly }) {
   const net = useNetwork()
+  // The COD figures seed the sample deposit variance (two closed run sheets short) before the approvals are read.
+  codFig(scopeStns(net))
   const inbox = useInbox()
   const { user } = useAuth()
   const [c, setC] = useState('')

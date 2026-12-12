@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext.jsx'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Badge, Button, Card, Empty, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
-import { APPROVERS, DAP, dapDecide, rVeh } from './services/dispatch.js'
+import { APPROVERS, DAP, dapDecide } from './services/dispatch.js'
 import { ago, useDsp } from './components/parts.jsx'
 
 export default function DispatchApproval({ readOnly }) {
@@ -31,9 +31,9 @@ export default function DispatchApproval({ readOnly }) {
               <tr key={a.id}>
                 <Td className="font-mono">{a.id}</Td>
                 <Td>{STATIONS[a.stn].name}</Td>
-                <Td><div className="flex flex-col">{a.ids.map(fo).filter(Boolean).map((o) => <AwbLink key={o.id} o={o} />)}</div></Td>
-                <Td>{a.r}<br /><small className="text-muted">{a.v || rVeh(a.r, a.stn)?.id || '—'}</small></Td>
-                <Td className="text-[13.5px]">{a.why.map((x) => <div key={x}>{x}</div>)}</Td>
+                <Td>{a.ids.map(fo).filter(Boolean).map((o, i) => <span key={o.id}>{i > 0 && ' '}<AwbLink o={o} /></span>)}</Td>
+                <Td><b>{a.r}</b>{a.v && <><br /><small className="font-mono text-muted">{a.v}</small></>}</Td>
+                <Td><small>{a.why.map((x, i) => <span key={x}>{i > 0 && <br />}{x}</span>)}</small></Td>
                 <Td>{a.by}<br /><small className="text-muted">{ago(a.t)} ago · {a.src}</small></Td>
                 <Td className="whitespace-nowrap">
                   {!readOnly && (
@@ -54,8 +54,8 @@ export default function DispatchApproval({ readOnly }) {
             {D.map((a) => (
               <tr key={a.id}>
                 <Td className="font-mono">{a.id}</Td><Td num>{a.ids.length}</Td><Td>{a.r}</Td>
-                <Td><Badge tone={a.st === 'Approved' ? 'g' : 'r'}>{a.st}</Badge><br /><small className="text-muted">{a.note}</small></Td>
-                <Td>{a.ap}<br /><small className="text-muted">{fT(a.at)}</small></Td>
+                <Td><Badge tone={a.st === 'Approved' ? 'g' : 'r'}>{a.st}</Badge>{a.note && <><br /><small className="text-muted">{a.note}</small></>}</Td>
+                <Td>{a.ap || ''}<br /><small className="text-muted">{a.at ? fT(a.at) : ''}</small></Td>
               </tr>
             ))}
           </Table>

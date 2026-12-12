@@ -4,8 +4,8 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Grid, Kpis, LinkBtn, Meter, PageHead, Table, Td, useToast } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { plural } from '@/utils/format.js'
-import { CFG, CFG_LIM, PLAN_UI, POOLS, ROUTES, VEH, buildRoute, fo, inPlanning, recalcPool, runPool } from './services/planning.js'
-import { CLASS_LABEL, DateSelect, Head, NoStations, NumIn, StationSelect, usePlanning } from './components/parts.jsx'
+import { CFG, CFG_LIM, PLAN_UI, POOLS, VEH, buildRoute, fo, runPool } from './services/planning.js'
+import { CLASS_LABEL, DateSelect, Head, NoStations, NumIn, StationSelect, Sub, usePlanning } from './components/parts.jsx'
 
 const TUNE = [
   ['maxStops', 'Maximum stops per load'],
@@ -27,13 +27,7 @@ export default function PoolingEngine({ readOnly }) {
     toast(n ? `${plural(n, 'pool')} proposed` : 'Nothing to pool for this station and day', !n)
   }
   const approve = (p) => {
-    // Shipments cancelled, merged or dispatched since the run leave the load first.
-    const gone = p.ids.filter((id) => !fo(id) || !inPlanning(fo(id)))
-    if (gone.length) {
-      p.ids = p.ids.filter((id) => !gone.includes(id))
-      recalcPool(p)
-    }
-    p.st = p.ids.length ? 'Approved' : 'Rejected'
+    p.st = 'Approved'
     p.by = who
     bump()
   }
@@ -42,10 +36,6 @@ export default function PoolingEngine({ readOnly }) {
     PLAN_UI.route = r.id
     PLAN_UI.result = null
     toast(`${r.id} built from ${p.id}`)
-    navigate('/planning/route-builder')
-  }
-  const openRoute = (p) => {
-    PLAN_UI.route = ROUTES.find((r) => r.pool === p.id)?.id ?? ''
     navigate('/planning/route-builder')
   }
   const setCfg = (k, v) => {
@@ -74,6 +64,7 @@ export default function PoolingEngine({ readOnly }) {
               ]}
             />
             <Card title="Proposed loads">
+              <Sub>Single trips: each shipment delivered on its own out-and-back trip. Pooled: one shared route.</Sub>
               {P.length ? (
                 <Table cols={['Pool', 'Type', 'Slot', 'Stops#', 'Weight#', 'Vehicle', 'Fill', 'Single trips#', 'Pooled#', 'Status', '']}>
                   {P.map((p) => (
@@ -96,7 +87,7 @@ export default function PoolingEngine({ readOnly }) {
                           </div>
                         )}
                         {!readOnly && p.st === 'Approved' && <Button small onClick={() => route(p)}>Build route</Button>}
-                        {p.st === 'Routed' && <LinkBtn onClick={() => openRoute(p)}>Open route</LinkBtn>}
+                        {p.st === 'Routed' && <LinkBtn onClick={() => navigate('/planning/route-builder')}>Open route</LinkBtn>}
                       </Td>
                     </tr>
                   ))}
@@ -104,7 +95,6 @@ export default function PoolingEngine({ readOnly }) {
               ) : (
                 <Empty>No pools yet. Run pooling to group this station’s shipments.</Empty>
               )}
-              <p className="mt-2 text-[13.5px] text-muted">Single trips: each shipment delivered on its own out-and-back trip. Pooled: one shared route.</p>
             </Card>
             {ex.length > 0 && (
               <Card title="Not pooled">

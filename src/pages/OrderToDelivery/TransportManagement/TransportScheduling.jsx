@@ -9,14 +9,14 @@ import { Frm, HT, useTM } from './components/parts.jsx'
 const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
 
 export default function TransportScheduling({ readOnly }) {
-  const { cityOK } = useTM()
+  const { cityOK, bags } = useTM()
   const toast = useToast()
   const HK = Object.keys(HUBS)
   const [f, setF] = useState({ from: HK[0], to: HK[1], dep: '22:00', vt: LH_VT[0] })
   const L = SCHED.filter((s) => cityOK(s.from) || cityOK(s.to))
   const today = new Date().getDay()
   const gen = () => {
-    const r = schGen(cityOK)
+    const r = schGen(bags)
     toast(`${plural(r.n, 'scheduled trip')} created · ${r.skip} skipped with no freight`)
   }
   const add = () => {

@@ -1,17 +1,19 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MFS, bagOf, crewId, dest, fo, gm, hubName, tripOrders, tripWt } from '@/data/hub.js'
+import { bagOf, crewId, dest, fo, gm, hubName, tripOrders, tripWt } from '@/data/hub.js'
 import { VCAP } from '@/data/network.js'
 import { Badge, Card, PageHead, Td } from '@/components/ui'
 import { fT, inr } from '@/utils/format.js'
-import { Bar, HT, Segment, useHub } from './components/parts.jsx'
+import { HT, Segment, UBar, useHub } from './components/parts.jsx'
+import { HUB_UI } from './services/hubOps.js'
+import { bump } from '@/data/store.js'
 
 export default function ManifestManagement() {
-  const { trips, cityOK } = useHub()
-  const [mode, setMode] = useState('ship')
+  const { MF, TR } = useHub()
+  const mode = HUB_UI.mfSeg ?? 'ship'
+  const setMode = (m) => { HUB_UI.mfSeg = m; bump() }
   const seg = <Segment value={mode} onChange={setMode} items={[['ship', 'Shipment manifests'], ['bag', 'Bag manifests'], ['veh', 'Vehicle manifests']]} />
-  const mfs = MFS.filter((m) => cityOK(m.fc.split('-')[0])).slice().reverse()
-  const T = trips.slice(-40).reverse()
+  const mfs = MF.slice().reverse()
+  const T = TR.slice(-40).reverse()
   const print = (doc, id) => <Link to={`/delivery-management/labels-and-documents?doc=${doc}&id=${id}`} className="font-semibold text-info">Print</Link>
 
   if (mode === 'ship')
@@ -64,7 +66,7 @@ export default function ManifestManagement() {
               <Td className="font-mono font-bold">{v}</Td><Td>{L[0].vt}</Td><Td>{L[0].drv}<br /><small className="font-mono text-muted">{crewId(L[0])}</small></Td>
               <Td>{L.map((t) => <div key={t.id} className="font-mono text-[13px]">{t.id} · seal {t.seal} · {t.st}</div>)}</Td>
               <Td num>{L.reduce((a, t) => a + (t.mfs || []).length, 0)}</Td>
-              <Td className="min-w-[120px]"><Bar pct={(tripWt(L[0]) / (VCAP[L[0].vt] || 5000)) * 100} /></Td>
+              <Td className="min-w-[120px]"><UBar u={Math.round((tripWt(L[0]) / (VCAP[L[0].vt] || 5000)) * 100)} /></Td>
               <Td>{print('trip', L[0].id)}</Td>
             </tr>
           ))}

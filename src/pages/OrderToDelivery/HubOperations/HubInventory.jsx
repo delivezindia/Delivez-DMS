@@ -1,4 +1,3 @@
-import { MFS } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
 import { ago } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
@@ -6,12 +5,12 @@ import { HINVT, hubInv } from './services/hubOps.js'
 import { HT, HubSelect, Sub, useHub } from './components/parts.jsx'
 
 export default function HubInventory({ readOnly }) {
-  const { hub: k, cityOK } = useHub()
+  const { hub: k, cityOK, MF } = useHub()
   const toast = useToast()
   const inv = hubInv(k)
   const avail = (x) => x.tot - x.use - x.dmg
   const low = (x) => avail(x) < x.min * 0.4
-  const linked = MFS.filter((m) => (m.fc === k || m.to === k) && ['Open', 'Ready to seal', 'Closed', 'Loaded', 'In transit'].includes(m.st)).length
+  const linked = MF.filter((m) => (m.fc === k || m.to === k) && ['Open', 'Ready to seal', 'Closed', 'Loaded', 'In transit'].includes(m.st)).length
 
   return (
     <>

@@ -3,7 +3,6 @@
 // ?doc=label&id=A,B,C (or ?doc=labels) prints the selected shipments as one batch of labels.
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useNetwork } from '@/hooks/useNetwork.js'
 import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { NETWORK, ST } from '@/data/network.js'
 import { MFS, dest, gm } from '@/data/hub.js'
@@ -12,11 +11,13 @@ import { fD, fT, inr, plural } from '@/utils/format.js'
 import { RV } from '@/pages/OrderToDelivery/ReturnsRto/services/returns.js'
 import { STO } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 import { volWt } from './components/deliveryColumns.jsx'
-import { maskPh } from './services/lifecycle.js'
+import { useTower } from '@/pages/Overview/ControlTower/components/shared.jsx'
 
 const fo = (id) => NETWORK.orders.find((o) => o.id === id || (o.awb && o.awb === id))
 const fwd = (o) => !o.kind || o.kind === 'Forward'
 const fcAt = (k) => `${FCS[k].name}, ${CITIES[FCS[k].city]}`
+// The consignee's town as booked (the delivery station's town, e.g. Noida or New Delhi).
+const town = (o) => STATIONS[o.stn].cn
 
 // [name, records in scope, record caption]
 const DOCS = {
@@ -41,7 +42,7 @@ function zpl(o, i = 1, n = o.pcs) {
 ^FO30,110^GB752,0,4^FS^FO30,130^A0N,30,30^FD${o.pay === 'COD' ? `COD ${o.cod}` : o.pay.toUpperCase()}^FS
 ^FO200,130^BY3^BCN,150,N,N,N^FD${c}^FS^FO200,290^A0N,32,32^FD${c}^FS
 ^FO30,340^GB752,0,4^FS^FO30,360^A0N,26,26^FDDELIVER TO^FS^FO30,395^A0N,40,40^FD${a(o.cust)}^FS
-^FO30,445^A0N,30,30^FB560,3,4,L^FD${a(o.addr)}^FS^FO30,560^A0N,40,40^FD${a(CITIES[o.city])} ${o.pin}^FS^FO30,610^A0N,30,30^FD${maskPh(o.phone)}^FS
+^FO30,445^A0N,30,30^FB560,3,4,L^FD${a(o.addr)}^FS^FO30,560^A0N,40,40^FD${a(town(o))} ${o.pin}^FS^FO30,610^A0N,30,30^FD${o.phone}^FS
 ^FO600,370^BQN,2,6^FDLA,DZ|${c}|${o.pin}|${o.stn}^FS
 ^FO30,670^GB560,120,120^FS^FO50,700^A0N,70,70^FR^FD${sortCode(o).replace(/·/g, '/')}^FS^FO610,670^GB172,120,4^FS^FO630,690^A0N,60,60^FD${i}/${n}^FS
 ^FO30,820^A0N,26,26^FDRETURN: ${a(FCS[o.fc].name)}^FS^FO30,860^A0N,26,26^FD${[o.ob && 'OPEN BOX', o.qc && 'DOORSTEP QC', 'OTP'].filter(Boolean).join('  ')}^FS
@@ -80,9 +81,10 @@ function Label({ o, i, n }) {
       <div className="flex-1">
         <small className="block text-[10px] font-bold uppercase">Deliver to</small>
         <b className="text-[15px]">{o.cust}</b>
+        {o.attn && <div>{o.attn}</div>}
         <div>{o.addr}</div>
-        <div><b>{CITIES[o.city]} {o.pin}</b></div>
-        <div>{maskPh(o.phone)}</div>
+        <div><b>{town(o)} {o.pin}</b></div>
+        <div>{o.phone}</div>
         {o.gst && <div>GSTIN {o.gst}</div>}
       </div>
       <div className="grid grid-cols-[1fr_92px] gap-2">
@@ -129,7 +131,7 @@ function RevLabel({ r }) {
         <small className="block text-[10px] font-bold uppercase">Pick up from</small>
         <b className="text-[15px]">{r.cust}</b>
         <div>{r.addr}</div>
-        <div><b>{CITIES[STATIONS[r.stn].city]} {r.pin}</b></div>
+        <div><b>{r.city ?? STATIONS[r.stn].cn} {r.pin}</b></div>
         <small className="mt-1.5 block text-[10px] font-bold uppercase">Return to</small>
         <b>{FCS[r.fc].name}</b>
         <div>Returns dock · {CITIES[FCS[r.fc].city]}</div>
@@ -197,7 +199,7 @@ function AwbDoc({ o, copy }) {
       <Head title="Air waybill / consignment note" code={o.awb} sub={`Booked ${fT(o.created)} · ${o.ch} · ${o.src} order ${o.id}`} />
       <Two
         a={<><Small>Consignor</Small><b>Delivez Logistics on behalf of seller</b><br />{fcAt(o.fc)}<br />GSTIN 29AAKCD1234Q1Z5 (sample)</>}
-        b={<><Small>Consignee</Small><b>{o.cust}</b><br />{o.addr}, {CITIES[o.city]} {o.pin}<br />{maskPh(o.phone)}{o.gst && <><br />GSTIN {o.gst}</>}</>}
+        b={<><Small>Consignee</Small><b>{o.cust}</b>{o.attn && <><br />{o.attn}</>}<br />{o.addr}, {town(o)} {o.pin}<br />{o.phone}{o.gst && <><br />GSTIN {o.gst}</>}</>}
       />
       <table>
         <thead><tr><th>Service</th><th>Payment</th><th>Pieces</th><th>Actual wt</th><th>Vol. wt</th><th>Chargeable</th><th>Declared value</th></tr></thead>
@@ -260,7 +262,7 @@ function DrsDoc({ d }) {
   const os = d.ids.map(fo).filter(Boolean)
   return (
     <Doc>
-      <Head title="Delivery run sheet" code={d.id} sub={`${STATIONS[d.stn].name} · rider ${d.rider} · ${fT(d.t)}`} />
+      <Head title="Delivery run sheet" code={d.id} sub={`${STATIONS[d.stn].name}, ${STATIONS[d.stn].cn} · rider ${d.rider} · ${fT(d.t)}`} />
       <table>
         <thead><tr><th>#</th><th>AWB</th><th>Consignee & address</th><th>Phone</th><th>Service</th><th>COD</th><th>Status / sign</th></tr></thead>
         <tbody>
@@ -279,11 +281,11 @@ function PodDoc({ o }) {
   const p = o.pod
   return (
     <Doc>
-      <Head title="Proof of delivery" code={o.awb} sub={`${o.id} · ${STATIONS[o.stn].name}`} />
+      <Head title="Proof of delivery" code={o.awb} sub={`${o.id} · ${STATIONS[o.stn].name}, ${STATIONS[o.stn].cn}`} />
       <dl className="grid grid-cols-[130px_1fr] gap-x-2.5 gap-y-1">
         {[
           ['Delivered on', fT(p.t)],
-          ['Consignee', `${o.cust}, ${o.addr}, ${CITIES[o.city]} ${o.pin}`],
+          ['Consignee', `${o.cust}, ${o.addr}, ${town(o)} ${o.pin}`],
           ['Received by', `${p.rcv ?? o.cust} (${p.rel ?? 'Self'})`],
           ['Verification', `Customer OTP matched${p.ob ? ` · ${p.ob}` : ''}${p.qc ? ` · ${p.qc}` : ''}`],
           ['Payment', o.pay === 'COD' ? `${inr(o.cod)} collected by ${p.pm}` : o.pay],
@@ -323,7 +325,7 @@ function StoDoc({ s }) {
 }
 
 export default function LabelsDocuments() {
-  const net = useNetwork()
+  const net = useTower()
   const toast = useToast()
   const [zplText, setZplText] = useState('')
   const [params, setParams] = useSearchParams()
@@ -332,7 +334,7 @@ export default function LabelsDocuments() {
   const multi = params.get('doc') === 'labels' || (params.get('doc') === 'label' && ids.length > 1)
   const t = DOCS[params.get('doc')] ? params.get('doc') : 'label'
   const inScope = new Set(net.orders.map((o) => o.id))
-  const data = { ...net, returns: RV().filter((r) => net.returns.some((x) => x.id === r.id)), transfers: STO.filter((s) => net.transfers.includes(s)), mfs: MFS.filter((m) => m.ids.some((i) => inScope.has(i))) }
+  const data = { ...net, returns: RV().filter((r) => net.returns.some((x) => x.id === r.id)), trips: net.T, transfers: STO.filter((s) => net.STO.some((x) => x.id === s.id)), mfs: MFS.filter((m) => m.ids.some((i) => inScope.has(i))) }
   const L = DOCS[t][1](data)
   const want = ids[0]
   const rec = multi ? null : L.find((x) => x.id === want || (x.awb && x.awb === want)) ?? L[L.length - 1]

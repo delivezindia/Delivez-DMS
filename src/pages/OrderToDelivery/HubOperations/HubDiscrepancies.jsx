@@ -6,7 +6,7 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Field, Kpis, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { fT } from '@/utils/format.js'
-import { DOUT } from './services/hubOps.js'
+import { DOUT, HUB_UI } from './services/hubOps.js'
 import { HubSelect, Segment, useHub } from './components/parts.jsx'
 
 const TONE = { Missing: 'r', Extra: 'b', Damaged: 'y', Misrouted: 'n' }
@@ -15,7 +15,8 @@ export default function HubDiscrepancies({ readOnly }) {
   const { hub: k, cityOK } = useHub()
   const { user } = useAuth()
   const toast = useToast()
-  const [tab, setTab] = useState('')
+  const tab = HUB_UI.hdf ?? ''
+  const setTab = (v) => { HUB_UI.hdf = v; bump() }
   const [dlg, setDlg] = useState(null)
   const [f, setF] = useState({ out: DOUT[0], note: '' })
   const mine = DISC.filter((d) => d.hub === k || (hubKind(k) === 'gw' && hubCity(d.hub) === k))

@@ -5,7 +5,7 @@ import CityMap from '@/pages/Overview/ControlTower/components/CityMap.jsx'
 import { rLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Badge, Card, PageHead, Table, Td } from '@/components/ui'
-import { CITY, compass, h01 } from './services/tracking.js'
+import { CITY, h01 } from './services/tracking.js'
 
 export default function CrewLocation() {
   const { scope, stations, orders } = useNetwork()
@@ -28,7 +28,7 @@ export default function CrewLocation() {
                   <Td><b>{r}</b></Td><Td>{STATIONS[k].name}</Td>
                   <Td>{on ? <Badge tone="y">On run</Badge> : <Badge>At station</Badge>}</Td>
                   <Td className="whitespace-nowrap">{on ? `${Math.round(1 + hh * 6)} min ago` : '—'}</Td>
-                  <Td className="whitespace-nowrap">{on ? `${(1 + hh * 5).toFixed(1)} km ${compass(hh * 360)}` : 'Station'}</Td>
+                  <Td className="whitespace-nowrap">{on ? `${(1 + hh * 5).toFixed(1)} km ${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.floor((hh * 360) / 45)]}` : 'Station'}</Td>
                   <Td className="whitespace-nowrap">{on ? `${Math.round(8 + hh * 22)} km/h` : '0'}</Td>
                   <Td>{Math.round(35 + hh * 60)}%</Td>
                   <Td>{nx ? <AwbLink o={nx} /> : '—'}</Td>
@@ -38,8 +38,8 @@ export default function CrewLocation() {
           </Table>
         </Card>
         <Card title={`Live map · ${CITY[h]}`}>
+          <p className="mb-2 text-[13.5px] text-muted">Schematic map refreshed every 20 seconds.</p>
           <CityMap city={h} orders={orders} name={CITY[h]} />
-          <p className="mt-2 text-[13.5px] text-muted">Schematic map; yellow dots are shipments out for delivery around each station.</p>
         </Card>
       </div>
     </>

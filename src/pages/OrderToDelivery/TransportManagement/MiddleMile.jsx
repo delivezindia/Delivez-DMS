@@ -9,11 +9,11 @@ import { HT, Sub, UBar, useTM } from './components/parts.jsx'
 const TONE = { Met: 'g', 'On track': 'b', 'At risk': 'y', Missed: 'r' }
 
 export default function MiddleMile() {
-  const { trips } = useTM()
+  const { trips, bags } = useTM()
   const T = trips.filter((t) => t.kind === 'Feeder')
   const lanes = {}
   T.forEach((t) => (lanes[`${t.fc}>${t.to}`] ??= []).push(t))
-  const wb = waitBags().filter((m) => m.direct)
+  const wb = waitBags(bags).filter((m) => m.direct)
   const sla = T.filter((t) => t.st !== 'Planned' || t.etd > now() - 6 * H).slice(-25).reverse().map((t) => {
     const hrs = t.hrs || 1.5
     const cut = cutAfter(t.etd + hrs * H)

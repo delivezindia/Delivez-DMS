@@ -50,11 +50,11 @@ export default function RouteTemplates({ readOnly }) {
                 {Object.keys(HUBS).map((k) => <option key={k} value={k}>{HUBS[k].name}</option>)}
               </select>
             </Field>
+            <Field label="Stops"><input className={inputCls} placeholder="PIN codes, hubs or customer sites" value={dlg.stops} onChange={(e) => setDlg({ ...dlg, stops: e.target.value })} /></Field>
             <Field label="Vehicle"><select className={inputCls} value={dlg.v} onChange={(e) => setDlg({ ...dlg, v: e.target.value })}>{VCLS.map((x) => <option key={x}>{x}</option>)}</select></Field>
           </div>
-          <Field label="Stops"><input className={inputCls} placeholder="PIN codes, hubs or customer sites" value={dlg.stops} onChange={(e) => setDlg({ ...dlg, stops: e.target.value })} /></Field>
           <Field label="Routing profile"><select className={inputCls} value={dlg.prof} onChange={(e) => setDlg({ ...dlg, prof: e.target.value })}>{RPROF.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-          <p className="text-[13px] text-muted">Weekly templates run Monday, Wednesday and Friday by default.</p>
+          <p className="text-[13px] text-muted">Weekly templates run Monday, Wednesday and Friday by default; change the days after saving.</p>
           {err && <p className="mt-2 text-[14px] font-semibold text-accent">{err}</p>}
         </Modal>
       )}

@@ -1,6 +1,6 @@
 // Schematic live city map: stations around the city, FC in the corner, riders and delivery dots.
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { stationCity } from '@/data/network.js'
+import { ST, stationCity } from '@/data/network.js'
 
 const hash = (s) => {
   let h = 2166136261
@@ -53,7 +53,7 @@ export default function CityMap({ city, orders, name }) {
           const py = y + Math.sin(a) * d * 0.8 * f
           return (
             <g key={o.id}>
-              <title>{`${o.awb} · ${o.st}${o.rider ? ' · ' + o.rider : ''}`}</title>
+              <title>{`${o.awb} · ${ST[o.st][0]}${o.rider ? ' · ' + o.rider : ''}`}</title>
               {o.st === 'OFD' ? (
                 <circle className="rider-dot" cx={px} cy={py} r="6" fill="#FFCC00" stroke="#111" strokeWidth="2" />
               ) : (

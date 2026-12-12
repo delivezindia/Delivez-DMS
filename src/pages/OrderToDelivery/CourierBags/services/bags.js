@@ -25,8 +25,8 @@ export const BAG_UI = { sel: '', mf: '', fill: '', seal: '', sealF: null, dbg: '
 
 /* ---------- states ---------- */
 export const bagSt = (m) => (m.rec ? 'Reconciled' : m.st === 'Closed' ? (m.trip ? 'Loaded' : 'Sealed') : m.st)
-// Dashboard state. The artifact calls bagS2 without defining it; this keeps the dashboard working.
-export const bagS2 = (m) => (m.deb || m.rec || m.xd ? 'Received' : m.st === 'In transit' || (m.trip && gt(m.trip)?.st === 'Departed') ? 'In transit' : m.st === 'Received' ? 'Arrived' : m.st === 'Closed' ? 'Sealed' : 'Active')
+// Dashboard state (artifact bagS2): a bag loaded by Outbound dispatch (st Loaded) still counts as Sealed.
+export const bagS2 = (m) => (m.deb || m.rec || m.xd ? 'Received' : m.st === 'In transit' || (m.trip && gt(m.trip)?.st === 'Departed') ? 'In transit' : m.st === 'Received' ? 'Arrived' : m.st === 'Closed' || m.st === 'Loaded' ? 'Sealed' : 'Active')
 export function bagAge(m) {
   const t = m.trip && gt(m.trip)
   const L =

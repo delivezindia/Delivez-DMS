@@ -27,21 +27,20 @@ body {
   font-size: 15.5px;
 }
 
-/* Custom scrollbars: one style for every scroll area (page, cards, tables, tabs, modals, popovers),
-   vertical and horizontal. `.scroll-dark` for dark surfaces (sidebar, war room), `.scroll-thin` for tab rows. */
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb {
+/* Custom scrollbars for inner scroll areas (cards, tables, tabs, modals, popovers, sidebar), vertical and
+   horizontal. The page's own scrollbar (html) keeps the browser default. `.scroll-dark` for dark surfaces (sidebar, war room), `.scroll-thin` for tab rows. */
+body *::-webkit-scrollbar { width: 10px; height: 10px; }
+body *::-webkit-scrollbar-track { background: transparent; }
+body *::-webkit-scrollbar-thumb {
   background: #c9c8bf padding-box;
   border: 2px solid transparent;
   border-radius: 999px;
   min-height: 36px;
 }
-*::-webkit-scrollbar-thumb:hover { background-color: #8f8e86; }
-*::-webkit-scrollbar-thumb:active { background-color: var(--color-ink); }
-*::-webkit-scrollbar-corner { background: transparent; }
-*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-html::-webkit-scrollbar-track { background: var(--color-panel); border-left: 1px solid var(--color-line); }
+body *::-webkit-scrollbar-thumb:hover { background-color: #8f8e86; }
+body *::-webkit-scrollbar-thumb:active { background-color: var(--color-ink); }
+body *::-webkit-scrollbar-corner { background: transparent; }
+body *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 
 .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scroll-thin::-webkit-scrollbar-thumb { border-width: 1px; }
@@ -51,9 +50,12 @@ html::-webkit-scrollbar-track { background: var(--color-panel); border-left: 1px
 .scroll-none { scrollbar-width: none; }
 .scroll-none::-webkit-scrollbar { display: none; }
 
+/* While a modal or drawer is open the page behind it does not scroll, so the wheel scrolls the modal. */
+html:has([aria-modal='true']) { overflow: hidden; }
+
 /* Firefox has no ::-webkit-scrollbar; give it the same colours. */
 @supports not selector(::-webkit-scrollbar) {
-  * { scrollbar-width: thin; scrollbar-color: #c9c8bf transparent; }
+  body * { scrollbar-width: thin; scrollbar-color: #c9c8bf transparent; }
   .scroll-dark { scrollbar-color: #3a3b41 transparent; }
 }
 

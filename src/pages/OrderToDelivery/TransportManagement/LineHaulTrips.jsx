@@ -3,10 +3,10 @@ import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { loadOk, tripOrders, tripWt } from '@/data/hub.js'
 import { arriveTrip, startTrip } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
-import { Badge, Button, Card, Empty, Modal, PageHead, Td, inputCls, useToast } from '@/components/ui'
+import { Badge, Button, Card, Empty, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
 import { DRV8, FD_VT, LH_VT, createTrip, newPh, newSeal } from './services/transport.js'
-import { DocLink, Frm, HT, MErr, PBar, useTM } from './components/parts.jsx'
+import { DocLink, Frm, MErr, PBar, useTM } from './components/parts.jsx'
 
 // Artifact laneKey: feeder runs by FC and station, line-haul by origin city and destination.
 const laneKey = (m) => (m.direct ? `F|${m.fc}|${m.to}` : `L|${FCS[m.fc]?.city ?? m.fc}|${m.to}`)
@@ -80,7 +80,8 @@ export default function LineHaulTrips({ readOnly }) {
         ) : <Empty>All manifests have a vehicle.</Empty>}
       </Card>
       <Card title="Trips">
-        <HT cols={['Trip', 'Lane', 'Vehicle', 'Driver', 'Seal', 'Load#', 'Progress', 'Status', '']}>
+        {/* Artifact linehaul uses a plain table: no 'Nothing to show' row when empty. */}
+        <Table cols={['Trip', 'Lane', 'Vehicle', 'Driver', 'Seal', 'Load#', 'Progress', 'Status', '']}>
           {trips.slice().reverse().map((t) => {
             const os = tripOrders(t)
             const pc = t.st === 'Arrived' ? 100 : t.st === 'Planned' ? 0 : Math.min(95, Math.max(3, ((Date.now() - t.dep) / (t.eta - t.dep)) * 100))
@@ -104,7 +105,7 @@ export default function LineHaulTrips({ readOnly }) {
               </tr>
             )
           })}
-        </HT>
+        </Table>
       </Card>
 
       {plan && (

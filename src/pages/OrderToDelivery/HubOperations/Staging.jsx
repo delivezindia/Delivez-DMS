@@ -1,20 +1,21 @@
-import { STATIONS } from '@/config/scope.js'
+import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS } from '@/data/network.js'
-import { MFS, bagOf, dest, fo, hubKind } from '@/data/hub.js'
+import { bagOf, dest, fo, hubKind } from '@/data/hub.js'
 import { Badge, Card, Empty, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { fT } from '@/utils/format.js'
 import { zoneOf } from './services/hubOps.js'
-import { Bar, HubSelect, useHub } from './components/parts.jsx'
+import { HubSelect, UBar, useHub } from './components/parts.jsx'
 
 const hrs = (t) => (Date.now() - t) / 3600e3
+// Artifact lcAgo: minutes under an hour, hours under two days, then days.
 const wait = (t) => {
   const h = hrs(t)
-  return h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${h.toFixed(1)} h`
+  return h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`
 }
 
 export default function Staging() {
-  const { hub: k, cityOK, orders } = useHub()
+  const { hub: k, cityOK, orders, MF } = useHub()
   const kd = hubKind(k)
   let items
   if (kd === 'ds') {
@@ -22,12 +23,11 @@ export default function Staging() {
       id: o.id, o, zone: zoneOf(o).replace('STG', 'BAY'), dest: o.pin, ready: !!o.awb && !o.dapp && !o.hold, why: o.dapp ? 'Awaiting dispatch approval' : o.hold ? 'On hold' : '', since: o.ev.at(-1).t, sla: o.sla,
     }))
   } else {
-    const city = kd === 'gw' ? k : STATIONS[k]?.city
-    const bags = MFS.filter((m) => ['Open', 'Ready to seal', 'Closed'].includes(m.st) && !m.trip && (kd === 'fc' ? m.fc === k : m.fc.startsWith(city)))
+    const bags = MF.filter((m) => (kd === 'fc' ? m.fc === k : FCS[m.fc]?.city === k) && ['Closed', 'Ready to seal', 'Open'].includes(m.st) && !m.trip)
     items = bags.map((m) => {
       const os = m.ids.map(fo).filter(Boolean)
       const ewbOk = os.every((o) => o.val <= 50000 || o.ewb)
-      return { id: m.id, m, zone: `STG-${String.fromCharCode(65 + (Math.abs([...Object.keys(STATIONS), ...Object.keys(HUBS)].indexOf(m.to)) % 6))}`, dest: dest(m.to), ready: m.st === 'Closed' && ewbOk, why: m.st !== 'Closed' ? 'Not sealed' : ewbOk ? '' : 'E-way bill missing', since: m.t, sla: Math.min(...os.map((o) => o.sla)) }
+      return { id: m.id, m, zone: `STG-${String.fromCharCode(65 + (Math.abs([...Object.keys(STATIONS), ...Object.keys(HUBS)].indexOf(m.to)) % 6))}`, dest: dest(m.to), ready: m.st === 'Closed' && ewbOk, why: m.st !== 'Closed' ? 'Not sealed' : ewbOk ? '' : 'E-way bill missing', since: m.ct || m.t, sla: Math.min(...os.map((o) => o.sla)) }
     })
   }
   items.sort((a, b) => a.since - b.since)
@@ -43,7 +43,7 @@ export default function Staging() {
         {items.length ? (
           <Table cols={['Zone', 'Items#', 'Ready#', 'Longest wait', 'Utilisation']}>
             {Object.entries(zones).sort().map(([z, L]) => (
-              <tr key={z}><Td className="font-mono font-bold">{z}</Td><Td num>{L.length}</Td><Td num>{L.filter((x) => x.ready).length}</Td><Td>{wait(Math.min(...L.map((x) => x.since)))}</Td><Td className="min-w-[120px]"><Bar pct={(L.length / cap) * 100} /></Td></tr>
+              <tr key={z}><Td className="font-mono font-bold">{z}</Td><Td num>{L.length}</Td><Td num>{L.filter((x) => x.ready).length}</Td><Td>{wait(Math.min(...L.map((x) => x.since)))}</Td><Td className="min-w-[120px]"><UBar u={Math.min(100, Math.round((L.length / cap) * 100))} /></Td></tr>
             ))}
           </Table>
         ) : <Empty>Nothing in staging</Empty>}

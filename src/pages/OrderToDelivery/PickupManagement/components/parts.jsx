@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { RIDERS } from '@/data/network.js'
 import { riderVehicle, vehicleOk } from '@/data/fleet.js'
-import { ENDED, EVIDENCE, MERCHANT, PICKUPS, PKFR, PKNX, PKWIN, PK_TONE, crewLoad, day0, nxParse, pkStat, pkVehicles, vehicleById, winPassed } from '@/data/pickups.js'
+import { EVIDENCE, MERCHANT, PICKUPS, PKFR, PKNX, PKWIN, PK_TONE, crewLoad, day0, pkStat, pkVehicles, vehicleById } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Field, Modal, inputCls, useToast } from '@/components/ui'
 import { plural } from '@/utils/format.js'
@@ -47,14 +47,13 @@ export function VehicleOptions({ stn, wt }) {
 
 export function ScheduleModal({ p, onClose }) {
   const toast = useToast()
-  const [f, setF] = useState({ day: p.date > day0() ? 1 : 0, win: PKWIN.includes(p.win) ? p.win : PKWIN[1], r: p.r || '', v: p.v || '' })
+  const [f, setF] = useState({ day: p.date > day0() ? 1 : 0, win: PKWIN.includes(p.win) ? p.win : PKWIN[0], r: p.r || '', v: p.v || '' })
   const [err, setErr] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const save = () => {
     const date = day0(+f.day)
     const veh = f.r ? (f.v ? vehicleById(f.v) : riderVehicle(f.r)) : null
     if (f.r && !vehicleOk(veh, p.wt)) return setErr(`The crew’s vehicle cannot carry ${p.wt} kg. Choose a bigger vehicle.`)
-    if (winPassed(date, f.win)) return setErr(ENDED)
     p.date = date
     p.win = p.slot = f.win
     if (f.r) Object.assign(p, { r: f.r, v: veh.id, st: 'Assigned' })
@@ -98,8 +97,6 @@ export function FailModal({ p, onClose }) {
   const [err, setErr] = useState('')
   const save = () => {
     if (!f.evd.length) return setErr('Record at least one piece of evidence')
-    const { off, win } = nxParse(f.nx)
-    if (winPassed(day0(off), win)) return setErr(ENDED)
     Object.assign(p, { st: 'Failed', why: f.why, nx: f.nx, evd: f.evd })
     bump()
     onClose()
@@ -137,3 +134,6 @@ export function usePickupDialogs() {
   const modal = dlg && (dlg.k === 'sch' ? <ScheduleModal p={dlg.p} onClose={close} /> : <FailModal p={dlg.p} onClose={close} />)
   return { openSchedule, openFail, modal }
 }
+
+// Card caption right under the title (artifact cardH sub).
+export const Sub = ({ children }) => <p className="-mt-1.5 mb-2.5 text-[13.5px] text-muted">{children}</p>

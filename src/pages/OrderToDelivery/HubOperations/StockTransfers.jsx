@@ -4,14 +4,12 @@ import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
 import { SKUS } from '@/data/network.js'
 import { Badge, Button, Card, Field, Grid, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT, inr } from '@/utils/format.js'
-import { STO, dispatchSTO, newSTO, receiveSTO } from './services/hubOps.js'
+import { HUB_UI, dispatchSTO, newSTO, receiveSTO } from './services/hubOps.js'
+import { vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
 import { HT, KV, useHub } from './components/parts.jsx'
 
 const LH_VT = ['32 ft MXL', '32 ft SXL', '24 ft', '20 ft', '17 ft']
 const DRIVERS = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Sukhwinder Gill', 'Anil Pawar', 'Venkatesh R', 'Shaikh Javed', 'Ramesh Bhat']
-const PLATE = { BLR: 'KA', BOM: 'MH', DEL: 'HR', HYD: 'TS', MAA: 'TN', CCU: 'WB', NAG: 'MH' }
-const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
-const vehFor = (c) => `${PLATE[c] ?? 'KA'} ${String(rnd(1, 52)).padStart(2, '0')} ${['AB', 'CD', 'GT', 'HM', 'KL'][rnd(0, 4)]} ${rnd(1000, 9999)}`
 
 // GRN for an in-transit transfer; also opened from Inbound receiving.
 export function GrnModal({ s, onClose }) {
@@ -34,10 +32,14 @@ export function GrnModal({ s, onClose }) {
 }
 
 export default function StockTransfers({ readOnly }) {
-  useHub()
+  const { STO } = useHub()
   const toast = useToast()
   const F = Object.keys(FCS)
-  const [form, setForm] = useState({ from: F[0], to: F[3], vt: LH_VT[0], lines: [{ sku: 'EL-HP-220', q: 40 }] })
+  // SKU lines stay while moving between screens (artifact STOL); the selects start from the defaults.
+  HUB_UI.stol ??= [{ sku: 'EL-HP-220', q: 40 }]
+  const [form0, setForm0] = useState({ from: F[0], to: F[3], vt: LH_VT[0] })
+  const form = { ...form0, lines: HUB_UI.stol }
+  const setForm = ({ lines, ...rest }) => { HUB_UI.stol = lines; setForm0(rest) }
   const [dlg, setDlg] = useState(null)
   const [d, setD] = useState({})
   const setLine = (i, k, v) => setForm({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) })
@@ -85,7 +87,7 @@ export default function StockTransfers({ readOnly }) {
               <Td className="font-mono">{s.ewb || '—'}</Td>
               <Td><Badge tone={s.st === 'Received' ? 'g' : s.st === 'Draft' ? 'n' : s.st === 'In transit' ? 'b' : 'r'}>{s.st}</Badge>{s.st === 'In transit' && s.eta && <><br /><small>ETA {fT(s.eta)}</small></>}</Td>
               <Td>
-                {!readOnly && s.st === 'Draft' && <Button small variant="primary" onClick={() => { setD({ veh: vehFor(FCS[s.from].city), drv: DRIVERS[Math.floor(Math.random() * DRIVERS.length)], seal: `TS${1000000 + Math.floor(Math.random() * 9000000)}` }); setDlg({ k: 'disp', s }) }}>Dispatch</Button>}
+                {!readOnly && s.st === 'Draft' && <Button small variant="primary" onClick={() => { setD({ veh: vehNo(FCS[s.from].city), drv: DRIVERS[Math.floor(Math.random() * DRIVERS.length)], seal: `TS${1000000 + Math.floor(Math.random() * 9000000)}` }); setDlg({ k: 'disp', s }) }}>Dispatch</Button>}
                 {!readOnly && s.st === 'In transit' && <Button small variant="yellow" onClick={() => setDlg({ k: 'grn', s })}>Receive (GRN)</Button>}
                 {s.st !== 'Draft' && <> <Link to={`/delivery-management/labels-and-documents?doc=sto&id=${s.id}`} className="font-semibold text-info">Challan</Link></>}
               </Td>

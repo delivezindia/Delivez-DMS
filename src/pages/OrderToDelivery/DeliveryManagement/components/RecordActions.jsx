@@ -3,8 +3,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
-import { STATIONS } from '@/config/scope.js'
-import { HOUR, NDR_REASONS, NETWORK, RIDERS, ST } from '@/data/network.js'
+import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { HOUR, NDR_REASONS, NETWORK, ST } from '@/data/network.js'
+import { gm, gt } from '@/data/hub.js'
+import { allocate1, failAttempt, setSt, stnName } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { tkNew } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
+import { createRev } from '@/pages/OrderToDelivery/ReturnsRto/services/returns.js'
 import { slotClosed, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
 import { Button, Field, Modal, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fD, fT } from '@/utils/format.js'
@@ -31,7 +35,43 @@ export function actionsFor(o) {
   ].filter((a) => a[2])
 }
 
-const nextReturnId = () => `RV${1 + Math.max(120, ...NETWORK.returns.map((r) => +String(r.id).replace(/\D/g, '') || 0))}`
+// Trip carrying the shipment (its bag's trip) and whether the warehouse has handed that trip over.
+const tripOf = (o) => {
+  const m = o.mf && gm(o.mf)
+  return m && m.trip ? gt(m.trip) : null
+}
+const prePick = (o) => ['NEW', 'RTD'].includes(o.st) || (o.st === 'MAN' && !(tripOf(o) && tripOf(o).hov?.ok))
+// Cancellation as OMS would send it: before pickup the shipment is cancelled, after pickup it is intercepted
+// and returned to origin. Returns [message, ok].
+export function omsCancel(o) {
+  if (o.st === 'CXL') return ['Already cancelled', false]
+  if (o.st === 'DEL') return ['Rejected · already delivered, raise a return request instead', false]
+  if (o.st === 'RTO') return ['Already returning to origin', true]
+  const offBag = () => {
+    const m = o.mf && gm(o.mf)
+    if (m) {
+      m.ids = m.ids.filter((i) => i !== o.id)
+      m.wt = +(m.wt - o.wt).toFixed(1)
+    }
+  }
+  if (prePick(o)) {
+    if (o.mf) {
+      offBag()
+      o.mf = ''
+    }
+    const v = o.awb ? ` · AWB ${o.awb} voided` : ''
+    setSt(o, 'CXL', 'Delivez OMS', `Cancelled by OMS before pickup${v}`)
+    o.cls = Date.now()
+    bump()
+    return [`Cancelled before pickup${v}`, true]
+  }
+  o.icp = Date.now()
+  if (o.st === 'MAN' && o.mf) offBag()
+  const where = o.st === 'OFD' ? `rider ${o.rider} told not to deliver, bringing it back` : o.st === 'MAN' ? 'offloaded from vehicle at the warehouse' : o.st === 'LH' ? 'intercept raised with destination hub' : `held at ${STATIONS[o.stn].name}`
+  setSt(o, 'RTO', o.st === 'MAN' ? FCS[o.fc].name : stnName(o.stn), `OMS cancellation after pickup · intercept: ${where} · returning to ${FCS[o.fc].name}`)
+  bump()
+  return [`Intercept started · ${where}`, true]
+}
 const ymd = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const day0 = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
 const EXC = [...NDR_REASONS, 'Damaged at hub', 'Package missing', 'Address issue', 'Customer dispute']
@@ -51,11 +91,8 @@ export function useRecordActions({ readOnly }) {
     if (k === 'icp') return navigate('/exceptions-ndr/shipment-interception')
     if (k === 'ret') {
       if (readOnly) return toast('Not allowed for this role', true)
-      const id = nextReturnId()
-      NETWORK.returns.push({ id, type: 'Return', ord: o.id, awb: o.awb, stn: o.stn, fc: o.fc, ch: o.ch, cust: o.cust, st: 'Pickup scheduled', t: Date.now() })
-      L.log(o, 'Delivez OMS', `Return ${id} created · reverse pickup scheduled`)
-      bump()
-      return toast(`Return ${id} created · pickup scheduled`)
+      const r = createRev(o, 'Return', 'Return initiated by operations')
+      return toast(`Return ${r.id} created · pickup scheduled`)
     }
     if (readOnly) return toast(`${who} cannot change deliveries`, true)
     setF(
@@ -86,14 +123,40 @@ export function useRecordActions({ readOnly }) {
       const pre = ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'NDR'].includes(o.st)
       modal = (
         <Modal title="Edit permitted fields" onClose={close} footer={foot('Save', () => {
-          const patch = { altPhone: f.altPhone.trim(), landmark: f.landmark.trim(), instr: f.instr.trim() }
-          if (pre) patch.slot = f.slot
-          // Blank or non-numeric weight / packages are ignored, as in the artifact.
-          if (o.st === 'NEW') Object.assign(patch, { wt: +f.wt > 0 ? f.wt : o.wt, pcs: +f.pcs > 0 ? f.pcs : o.pcs })
-          if (['NEW', 'RTD'].includes(o.st)) patch.ob = f.ob
-          const n = L.editFields(o, patch, who)
+          // Every change is listed in one history entry, in the artifact's words.
+          const ch = []
+          const txt = [['altPhone', 'Alternate phone'], ['landmark', 'Landmark'], ['instr', 'Delivery instructions']]
+          txt.forEach(([key, l]) => {
+            const v = f[key].trim()
+            if (v !== (o[key] || '')) {
+              ch.push(`${l} updated`)
+              o[key] = v
+            }
+          })
+          if (pre && f.slot !== (o.slot || '')) {
+            ch.push(`Preferred slot → ${f.slot || 'any time'}`)
+            o.slot = f.slot
+          }
+          if (o.st === 'NEW') {
+            const wt = f.wt.trim()
+            if (+wt && +wt !== o.wt) {
+              ch.push(`Weight (kg) ${o.wt}→${wt}`)
+              o.wt = +wt
+            }
+            const pcs = f.pcs.trim()
+            if (+pcs && +pcs !== o.pcs) {
+              ch.push(`Packages ${o.pcs}→${pcs}`)
+              o.pcs = +pcs
+            }
+          }
+          if (['NEW', 'RTD'].includes(o.st) && (f.ob === 'Yes') !== !!o.ob) {
+            ch.push(`Open-box delivery → ${f.ob === 'Yes' ? 'yes' : 'no'}`)
+            o.ob = f.ob === 'Yes'
+          }
+          if (ch.length) L.log(o, 'Delivez DMS', `Edited by ${who}: ${ch.join(', ')}`)
+          bump()
           close()
-          toast(n ? `Saved · ${n} change(s) logged` : 'No changes')
+          toast(ch.length ? `Saved · ${ch.length} change(s) logged` : 'No changes')
         })}>
           {cap}
           <Field label="Alternate phone"><input className={inputCls} value={f.altPhone} onChange={set('altPhone')} /></Field>
@@ -122,11 +185,7 @@ export function useRecordActions({ readOnly }) {
         </Modal>
       )
     } else if (k === 'assign') {
-      const riders = RIDERS[o.stn].map((r, i) => {
-        const load = L.riderLoad(o.stn, r)
-        const gap = L.riderSkillGap(o, i)
-        return [r, load, gap || (load >= 18 ? 'At drop or COD cap' : 'Qualified')]
-      })
+      const riders = L.riderOpts(o).map((c) => [c.r, c.load, c.ok ? 'Qualified' : !c.av ? 'Vehicle or licence issue' : c.miss.length ? `Missing ${c.miss.map((x) => L.SKN[x]).join(', ')}` : 'At drop or COD cap'])
       modal = (
         <Modal title={o.rider ? 'Reassign rider' : 'Assign rider'} onClose={close}>
           {cap}
@@ -141,11 +200,16 @@ export function useRecordActions({ readOnly }) {
                     <small className="text-muted">Current</small>
                   ) : (
                     <Button small variant={status === 'Qualified' ? 'primary' : 'default'} title={status === 'Qualified' ? undefined : 'Override: not qualified'} onClick={() => {
-                      const was = o.rider
-                      const ok = L.assignRider(o, r)
-                      if (ok && status !== 'Qualified') L.log(o, 'Delivez DMS', `Assignment override by ${who}: ${status}`)
+                      const prev = o.rider
+                      if (o.st === 'OFD' && o.drs) {
+                        const d = NETWORK.drs.find((x) => x.id === o.drs)
+                        if (d) d.ids = d.ids.filter((i) => i !== o.id)
+                        setSt(o, 'DS', stnName(o.stn), `Taken off ${prev}'s run for reassignment`)
+                      }
+                      if (o.st === 'NDR') setSt(o, 'DS', stnName(o.stn), 'Back on bay for reassignment')
+                      allocate1(o, r)
                       close()
-                      toast(ok ? `${o.awb} ${was ? 'reassigned' : 'assigned'} to ${r}` : `${o.awb} is on hold and cannot be assigned`, !ok)
+                      toast(`${o.awb} ${prev ? 'reassigned' : 'assigned'} to ${r}`)
                     }}>
                       {status === 'Qualified' ? 'Assign' : 'Override'}
                     </Button>
@@ -182,13 +246,14 @@ export function useRecordActions({ readOnly }) {
           if (slotClosed(o.stn, s, day)) return toast('That slot is closed or blacked out', true)
           const what = `Rescheduled to ${fD(day)} ${s}`
           o.slot = s
-          o.sla = day + L.slotHours(s)[1] * HOUR
+          o.sla = day + +s.slice(6, 8) * HOUR
           if (['OFD', 'NDR'].includes(o.st)) {
-            if (o.st === 'OFD') NETWORK.drs.forEach((d) => (d.ids = d.ids.filter((x) => x !== o.id)))
-            o.st = 'DS'
-            o.rider = ''
-          }
-          L.log(o, o.st === 'DS' ? STATIONS[o.stn].name : 'Delivez DMS', what)
+            if (o.drs && o.st === 'OFD') {
+              const d = NETWORK.drs.find((x) => x.id === o.drs)
+              if (d) d.ids = d.ids.filter((i) => i !== o.id)
+            }
+            setSt(o, 'DS', stnName(o.stn), what)
+          } else L.log(o, 'Delivez DMS', what)
           bump()
           close()
           toast(what)
@@ -205,7 +270,16 @@ export function useRecordActions({ readOnly }) {
     } else if (k === 'exc') {
       modal = (
         <Modal title="Raise exception" onClose={close} footer={foot('Raise', () => {
-          L.raiseException(o, f.reason)
+          const r = f.reason
+          // At the station or out for delivery a delivery reason is a failed attempt; anything else puts the
+          // shipment on hold and opens a support ticket.
+          if (['OFD', 'DS'].includes(o.st) && NDR_REASONS.includes(r)) failAttempt(o, r)
+          else {
+            o.hold = Date.now()
+            L.log(o, 'Delivez DMS', `Exception raised: ${r}`)
+            tkNew(o, r, ['Package missing', 'Damaged at hub'].includes(r) ? 'P1' : 'P2', 'Operations')
+          }
+          bump()
           close()
           toast(`Exception raised: ${f.reason}`)
         }, 'red')}>
@@ -219,14 +293,12 @@ export function useRecordActions({ readOnly }) {
         </Modal>
       )
     } else if (k === 'cancel') {
-      const pre = L.atOrigin(o)
+      const pre = prePick(o)
       modal = (
         <Modal title="Cancel delivery" onClose={close} footer={foot('Confirm cancel', () => {
-          const awb = o.awb
-          const where = o.st === 'OFD' ? `rider ${o.rider} told not to deliver, bringing it back` : o.st === 'MAN' ? 'offloaded from vehicle at the warehouse' : o.st === 'LH' ? 'intercept raised with destination hub' : `held at ${STATIONS[o.stn].name}`
-          L.cancelDelivery(o)
+          const [res, ok] = omsCancel(o)
           close()
-          toast(pre ? `Cancelled before pickup${awb ? ` · AWB ${awb} voided` : ''}` : `Intercept started · ${where}`)
+          toast(res, !ok)
         }, 'red')}>
           {cap}
           <p>{pre ? 'Not picked up yet: the shipment is cancelled and its AWB voided.' : 'Already picked up: cancelling starts an intercept and return to origin. The shipment is not deleted.'}</p>

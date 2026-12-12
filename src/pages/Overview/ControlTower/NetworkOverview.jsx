@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { useNetwork } from '@/hooks/useNetwork.js'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { DATE_RANGES } from '@/config/scope.js'
 import { STATIONS, FULFILMENT_CENTRES } from '@/config/scope.js'
@@ -9,7 +8,7 @@ import { Bars, Button, Card, Empty, Grid, Kpis, Note, PageHead, StatusBadge, Tab
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { fT } from '@/utils/format.js'
 import NetworkMap from './components/NetworkMap.jsx'
-import { countBy, isOpen, useScopeLabel } from './components/shared.jsx'
+import { countBy, useScopeLabel, useTower } from './components/shared.jsx'
 
 const KPI = [
   ['NEW', 'New from WMS/OMS', '/delivery-management/all-deliveries'],
@@ -45,7 +44,7 @@ function pullOrders(stations) {
 }
 
 export default function NetworkOverview({ readOnly }) {
-  const { orders: O, trips, returns, transfers, stations } = useNetwork()
+  const { orders: O, T: trips, returns, STO: transfers, stations } = useTower()
   const { scope } = useScope()
   const label = useScopeLabel()
   const range = (DATE_RANGES.find(([k]) => k === scope.rng)?.[1] ?? 'All time').toLowerCase()
@@ -53,10 +52,10 @@ export default function NetworkOverview({ readOnly }) {
   const now = Date.now()
   const c = countBy(O)
   const exc = (c.NDR || 0) + (c.RTO || 0)
-  const risk = O.filter((o) => isOpen(o) && o.sla < now + 6 * HOUR)
+  const risk = O.filter((o) => !['DEL', 'RTO'].includes(o.st) && o.sla < now + 6 * HOUR)
   const openReturns = returns.filter((r) => !['Received at FC', 'QC failed'].includes(r.st)).length
   const load = Object.fromEntries(Object.keys(HUBS).map((h) => [h, O.filter((o) => stationCity(o.stn) === h && ['INB', 'DS', 'OFD', 'HOLD', 'NDR'].includes(o.st)).length]))
-  const byBiz = [...CHANNELS.map((ch) => [ch, O.filter((o) => o.ch === ch).length]), ['Transfers (STO)', transfers.length]]
+  const byBiz = [...['D2C', 'E-commerce', 'B2B'].map((ch) => [ch, O.filter((o) => o.ch === ch).length]), ['Transfers (STO)', transfers.length]]
   const pull = () => {
     pullOrders(stations)
     toast('5 orders received from WMS / OMS')
@@ -121,7 +120,7 @@ export default function NetworkOverview({ readOnly }) {
         </Card>
         <Card title="Station load">
           <Table cols={['Station', 'Inbound#', 'On hand#', 'OFD#']}>
-            {stations.map((k) => {
+            {Object.keys(STATIONS).map((k) => {
               const f = (ss) => O.filter((o) => o.stn === k && ss.includes(o.st)).length
               return (
                 <tr key={k}>

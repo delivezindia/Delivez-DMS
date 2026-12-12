@@ -1,14 +1,15 @@
 // Delivery lifecycle rules and actions (dummy, in-memory). Every action mutates the sample
 // network, writes a tracking event and calls bump() so the screens refresh.
 import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS, stationOfPin } from '@/config/scope.js'
-import { HOUR, HUBS, NDR_REASONS, NETWORK, RIDERS, SKUS, SLA_H, VCAP, fcCity, hubDist } from '@/data/network.js'
+import { HOUR, HUBS, NDR_REASONS, NETWORK, RIDERS, SKUS, SLA_H, VCAP, fcCity, hubDist, rate } from '@/data/network.js'
 import { HOOKS, UI_STATE, bump } from '@/data/store.js'
 import { CFG } from '@/data/admin.js'
 import { DISC, MFS, bayOf, createManifests, zoneOf } from '@/data/hub.js'
 import { slotCap, slotClosed, slotUsed, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
-import { inr, plural } from '@/utils/format.js'
-import { merOf } from '@/data/pickups.js'
-import { riderVehicle } from '@/data/fleet.js'
+import { fT, inr, plural } from '@/utils/format.js'
+import { h01, merOf } from '@/data/pickups.js'
+import { CODHOLD, RSK, RULE, deliver, vAvail } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+export { RULE }
 import { localityOf, norm } from './address.js'
 
 export const LC = [
@@ -120,30 +121,41 @@ export function legs(o) {
   return [...L, [STATIONS[o.stn].name, 'Customer', 'Last mile']]
 }
 
+// POD evidence a shipment needs (the dispatch rules: OTP for all, signature from ₹10,000, photo for COD from ₹5,000).
 export const podReq = (o) =>
-  [['OTP', o.pay !== 'Prepaid' || o.val >= 5000], ['Signature', o.ch === 'B2B' || o.val >= 20000], ['Photo', (o.pay === 'COD' && o.cod >= 2000) || o.ob], ['Serial check', o.qc], ['GRN sign-off', o.opt === 'Dock delivery'], ['ID check at counter', o.st === 'HOLD']]
+  [['OTP', !!((RULE.otpAll ?? 1) || o.pay !== 'Prepaid')], ['Signature', o.ch === 'B2B' || o.val >= (RULE.sigVal ?? 10000)], ['Photo', (o.pay === 'COD' && o.cod >= (RULE.photoCod ?? 5000)) || o.ob], ['Serial check', !!o.qc], ['GRN sign-off', o.opt === 'Dock delivery'], ['Old item QC', (o.kind ?? 'Forward') !== 'Forward'], ['ID check at counter', o.st === 'HOLD']]
     .filter((x) => x[1])
     .map((x) => x[0])
 
-// Closure checks: [label, ok (true | false | null = not applicable), note]
+// Closure checks: [label, ok (true | false | null = not applicable | 'auto'), note]
 export function clChecks(o) {
-  const run = NETWORK.drs.find((d) => d.ids.includes(o.id))
-  if (o.st === 'RTO')
-    return [
-      ['Returned to warehouse', !!o.rtoRecv, o.rtoRecv ? 'Goods receipt posted in WMS' : 'Waiting for WMS handover'],
-      ['OMS updated', true, 'Return status sent to OMS'],
-      ['WMS updated', o.rtoRecv ? true : false, o.rtoRecv ? 'Restocked' : 'Not yet received'],
-      ['COD reconciled', null, 'Nothing collected'],
-      ['Billing', true, 'RTO charge raised'],
-    ]
-  const cash = o.pay === 'COD' && o.pod?.pm === 'Cash'
-  return [
-    ['Proof of delivery', !!o.pod, o.pod ? `${o.pod.pm === 'Cash' || o.pod.pm === 'UPI' ? 'OTP + payment' : 'OTP'} captured` : 'Missing'],
-    ['OMS updated', true, 'Delivery completed event sent'],
-    ['WMS updated', o.src === 'WMS' ? true : null, o.src === 'WMS' ? 'Dispatch confirmed' : 'Not a WMS order'],
-    ['COD reconciled', o.pay !== 'COD' ? null : cash ? run?.st === 'Closed' : true, o.pay !== 'COD' ? 'Prepaid' : cash ? (run?.st === 'Closed' ? 'Cash handed in at station' : 'Run sheet still open') : 'UPI settled'],
-    ['Billing', true, 'Freight billing event created'],
-  ]
+  const R = []
+  const fwd = (o.kind ?? 'Forward') === 'Forward'
+  if (o.st === 'DEL') {
+    const d = o.pod?.drs && NETWORK.drs.find((x) => x.id === o.pod.drs)
+    R.push(['Proof of delivery', !!o.pod, o.pod ? `${fT(o.pod.t)} · ${o.pod.rcv} (${o.pod.rel})` : 'Missing'])
+    R.push(['OMS updated', true, 'Delivered status posted to OMS'])
+    R.push(['WMS updated', o.src === 'WMS' || !fwd ? true : null, o.src === 'WMS' ? 'Delivery confirmation posted to WMS' : !fwd ? 'Old item return booked in WMS' : 'Not applicable · OMS order'])
+    if (o.pay !== 'COD') R.push(['COD reconciled', null, `Not applicable · ${o.pay}`])
+    else {
+      const pm = o.pod?.pm
+      if (pm && pm !== 'Cash') R.push(['COD reconciled', true, `${inr(o.cod)} by ${pm} · gateway settled`])
+      else if (!d) R.push(['COD reconciled', true, 'Collected at station counter'])
+      else {
+        const c = d.st === 'Closed'
+        const sh = c && d.cash < d.cashExp
+        R.push(['COD reconciled', c && !sh, !c ? `Run sheet ${d.id} still open · cash not handed in` : sh ? `${d.id} short by ${inr(d.cashExp - d.cash)}` : `Cash handed in on ${d.id}`])
+      }
+    }
+  } else {
+    const ho = o.rtoRecv
+    R.push(['Returned to warehouse', !!ho, ho ? `Handed over ${fT(ho)}` : 'Awaiting warehouse handover'])
+    R.push(['OMS updated', true, 'Return-to-origin posted to OMS'])
+    R.push(['WMS updated', !!ho, ho ? 'Stock received back · GRN posted' : 'GRN pending'])
+    R.push(['COD reconciled', null, 'Nothing collected'])
+  }
+  R.push(['Billing', o.bill ? true : 'auto', o.bill ? `Freight invoice ${o.bill}` : `Freight ${inr(rate(o))} invoiced on closure`])
+  return R
 }
 export const clOk = (o) => !clChecks(o).some((c) => c[1] === false)
 
@@ -160,13 +172,11 @@ export function bestRider(o) {
   return (ok.length ? ok : all).sort((a, b) => a[1] - b[1])[0]
 }
 
-// Rider options for one shipment: skills, vehicle, drop cap and COD cap. extra = loads already planned in this pass.
 const hashN = (s) => [...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)
-const RSK = (r) => ({ ob: hashN(r + 'ob') % 100 > 25, qc: hashN(r + 'qc') % 100 > 35, b2b: hashN(r + 'b2') % 100 > 45 })
+// Rider options for one shipment: skills, vehicle and licence, drop cap, COD cap and COD hold (the dispatch rules).
+// extra = loads already planned in this pass.
 export const SKN = { ob: 'Open box', qc: 'Doorstep QC', b2b: 'B2B dock' }
 export const needSk = (o) => [o.ob && 'ob', o.qc && 'qc', o.ch === 'B2B' && 'b2b'].filter(Boolean)
-export const MAX_DROPS = 18
-export const COD_CAP = 50000
 export function riderOpts(o, extra = {}) {
   const nd = needSk(o)
   return RIDERS[o.stn].map((r) => {
@@ -174,9 +184,8 @@ export function riderOpts(o, extra = {}) {
     const miss = nd.filter((k) => !sk[k])
     const load = riderLoad(o.stn, r) + (extra[r] || 0)
     const cod = NETWORK.orders.filter((x) => x.st === 'OFD' && x.rider === r && x.pay === 'COD').reduce((a, x) => a + x.cod, 0) + (extra[r + '$'] || 0)
-    const v = riderVehicle(r)
-    const av = !v || v.st === 'Active'
-    return { r, miss, load, cod, av, ok: !miss.length && av && load < MAX_DROPS && cod + (o.cod || 0) <= COD_CAP }
+    const av = vAvail(r)
+    return { r, miss, load, cod, av, ok: !miss.length && av && load < RULE.maxDrops && cod + (o.cod || 0) <= RULE.codCap && !(o.cod && CODHOLD[r]) }
   })
 }
 export const bestRiderFor = (o, extra) => riderOpts(o, extra).filter((c) => c.ok).sort((a, b) => a.load - b.load)[0] || null
@@ -298,6 +307,9 @@ export const suggestVehicle = (wt, feeder) => (feeder ? ['Tata Ace', 'Bolero Pic
 
 const TRIP_DRIVERS = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Anil Pawar', 'Gurpreet Sandhu', 'Venkatesh R', 'Imran Qureshi', 'Prakash Jadhav', 'Sunil Mondal', 'Harish Gowda']
 // Driver the next trip would get (offset = how many trips are created before it in the same action).
+// Suggested driver for a lane waiting for a vehicle: picked from the line-haul pool by its first manifest (artifact lanesWaiting).
+const LANE_DRIVERS = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Sukhwinder Gill', 'Anil Pawar', 'Venkatesh R', 'Shaikh Javed', 'Ramesh Bhat']
+export const laneDriver = (g) => LANE_DRIVERS[Math.floor(h01(`${g.find((o) => o.mf)?.mf ?? g[0].id}dr`) * LANE_DRIVERS.length)]
 export const nextDriver = (offset = 0) => TRIP_DRIVERS[(UI_STATE.seq.trip + 1 + offset) % TRIP_DRIVERS.length]
 export const assignVehicle = done((orders, driver) => {
   const o0 = orders[0]
@@ -362,7 +374,9 @@ export const arriveTrip = done((t, sealRead) => {
   setBags(t, 'Received')
   NETWORK.orders.filter((o) => o.trip === t.id && o.st === 'LH').forEach((o) => {
     o.st = 'INB'
-    log(o, t.kind === 'Feeder' ? stnLoc(o) : HUBS[t.to]?.name ?? stnLoc(o), `Arrived on ${t.id} · ${t.sealOk ? 'seal intact' : `seal mismatch (read ${t.sealRead}, expected ${t.seal})`}`)
+    // Artifact arriveTrip notes.
+    const seal = t.sealOk ? 'intact' : 'EXCEPTION'
+    log(o, t.kind === 'Feeder' ? stnLoc(o) : HUBS[t.to]?.name ?? stnLoc(o), t.kind === 'Feeder' ? `Feeder arrived at station · seal ${seal}` : `Arrived at ${HUBS[t.to]?.name ?? t.to} · seal ${seal} · sorted to ${STATIONS[o.stn].name} shuttle`)
   })
 })
 export const arriveOrder = done((o) => {
@@ -387,23 +401,20 @@ export const inboundScan = done((o) => {
   log(o, stnLoc(o), 'Inbound scanned at delivery station')
   return [true, `${o.awb}: received → bay ${bayOf(o)}`]
 })
-export const recordPod = done((o) => {
-  o.pod = { t: now(), pm: o.pay === 'COD' ? 'UPI' : o.pay }
-  o.st = 'DEL'
-  log(o, stnLoc(o), `Delivered · received by ${o.cust} · ${podReq(o).length ? `${podReq(o).join(' + ')} verified` : 'handed to consignee'}${o.pay === 'COD' ? ` · ${inr(o.cod)} by UPI` : ''}`)
-})
-export const closeOrder = done((o) => {
+// POD in one step (demo): the dispatch deliver(), receiver = consignee, COD in cash.
+export const recordPod = (o) => deliver(o, {})
+export const closeOrder = done((o, t) => {
   if (lcStage(o) !== 8 || !clOk(o)) return ''
   o.bill = `FRT/26-27/${++UI_STATE.seq.bill}`
-  o.cls = now()
-  log(o, 'Delivez Vault', `Closed · OMS${o.src === 'WMS' ? ' and WMS' : ''} updated · freight invoice ${o.bill}${o.pay === 'COD' ? ' · COD reconciled' : ''}`)
+  o.cls = t || now()
+  o.ev.push({ t: o.cls, s: o.st, loc: 'Delivez Finance', note: `Closed · OMS${o.src === 'WMS' || o.st === 'RTO' ? ' and WMS' : ''} updated · freight invoice ${o.bill}${o.pay === 'COD' && o.st === 'DEL' ? ' · COD reconciled' : ''}` })
   return o.bill
 })
 
 /* ---------- record changes (All deliveries) ---------- */
 export const addNote = done((o, text, who) => {
   o.notes.push({ t: now(), who, text })
-  log(o, 'Delivez DMS', `Note: ${text}`)
+  log(o, 'Note', `${who}: ${text}`)
 })
 // Slot hours: '16:00–19:00' → [16, 19]; '10:30 dock slot' → [10.5, 11.5].
 export const slotHours = (s) => {
@@ -517,7 +528,8 @@ export const createOrder = done((f) => {
     id: `OMS-${++UI_STATE.seq.ord}`, src: f.src ?? 'OMS', ref: `SO-${100000 + UI_STATE.seq.ord}`, inv: f.inv || `INV/26-27/${UI_STATE.seq.ord}`,
     awb: '', ch: f.ch ?? 'E-commerce', opt: f.opt ?? 'Standard', pay: f.pay ?? 'Prepaid', val, cod: f.pay === 'COD' ? +f.cod || val : 0,
     wt: +(f.wt ?? (sku ? sku.w * qty : 1)).toFixed(1), pcs: f.pcs ?? 1, dims: f.dims ?? '30×20×15',
-    items: f.items ?? (sku ? [{ sku: sku.sku, n: sku.n, q: qty, p: sku.p, sr: '' }] : []),
+    // Serialised SKUs get a serial number, which turns on doorstep QC (artifact newOrder).
+    items: f.items ?? (sku ? [{ sku: sku.sku, n: sku.n, q: qty, p: sku.p, sr: sku.sr ? `SN${Math.floor(1e7 + Math.random() * 9e7)}` : '' }] : []),
     item: f.item ?? (sku ? (qty > 1 ? `${sku.n} × ${qty}` : sku.n) : 'Parcel'),
     cust: f.name, phone: f.phone ?? '', addr: f.addr ?? '', pin: f.pin, slot: f.slot ?? '', ob: !!f.ob, qc: !!f.qc, gst: f.gst ?? '',
     rdm: f.rdm === 'Merchant' ? 'Merchant' : 'WMS', fc, stn, city, created, sla: f.sla ?? created + (SLA_H[f.opt] ?? 72) * HOUR, st: 'NEW', att: 0, rider: '', notes: [],
@@ -527,6 +539,7 @@ export const createOrder = done((f) => {
   if (f.lr) o.lr = f.lr
   if (f.extra) Object.assign(o, f.extra)
   if (f.ready) o.rd = RDS[o.rdm].length
+  if (f.qc === undefined) o.qc = o.items.some((i) => i.sr)
   o.ev = [{ s: 'NEW', t: created, loc: FCS[fc].name, note: `Order created manually (${f.via})` }]
   NETWORK.orders.push(o)
   if (f.validate !== false) validate(o)

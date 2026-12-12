@@ -1,5 +1,5 @@
 import { STATIONS } from '@/config/scope.js'
-import { PKFR, PKNX, addPickup, day0, nextPkId, nxParse, pkStat, winPassed } from '@/data/pickups.js'
+import { PKFR, PKNX, addPickup, day0, nextPkId, nxParse, pkStat } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, PageHead, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
@@ -16,7 +16,6 @@ export default function FailedPickups({ readOnly }) {
   const retry = (p) => {
     const nx = p.nx || PKNX[2]
     const { off, win } = nxParse(nx)
-    if (winPassed(day0(off), win)) return toast('That pickup window has already ended. Choose a later next availability.', true)
     const n = addPickup({ id: nextPkId(6000), mer: p.mer, stn: p.stn, addr: p.addr, slot: win, win, pk: p.pk, ap: true, date: day0(off), cargo: p.cargo, wt: p.wt, retryOf: p.id })
     p.retry = n.id
     bump()

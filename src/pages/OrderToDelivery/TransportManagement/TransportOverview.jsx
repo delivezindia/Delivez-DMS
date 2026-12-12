@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, ST, cityName } from '@/data/network.js'
+import { HUBS, ST } from '@/data/network.js'
 import { dest } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { DETAIL } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
@@ -10,7 +10,7 @@ import { TM_UI, chStep, chainLive, isHL, tCost } from './services/transport.js'
 import { PICKUPS } from '@/data/pickups.js'
 import { Chain, Frm, HT, Sel, Sub, lk, useTM } from './components/parts.jsx'
 
-const stnName = (k) => `${STATIONS[k].name}, ${cityName(STATIONS[k].city)}`
+const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 
 export default function TransportOverview() {
   const net = useTM()
@@ -52,7 +52,7 @@ export default function TransportOverview() {
         <Card title="Trace a shipment">
           <Frm>
             <Sel label="Shipment" value={sel.id} onChange={(v) => { TM_UI.chO = v; bump() }}>
-              {os.slice(-60).reverse().map((o) => <option key={o.id} value={o.id}>{o.awb || o.id} · {ST[o.st][0]} · {cityName(STATIONS[o.stn].city)}</option>)}
+              {os.slice(-60).reverse().map((o) => <option key={o.id} value={o.id}>{o.awb || o.id} · {ST[o.st][0]} · {STATIONS[o.stn].cn}</option>)}
             </Sel>
           </Frm>
           <Chain

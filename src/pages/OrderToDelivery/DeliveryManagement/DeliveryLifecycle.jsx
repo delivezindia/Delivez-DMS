@@ -10,6 +10,7 @@ import { fT, inr, plural } from '@/utils/format.js'
 import * as L from './services/lifecycle.js'
 import { hovChecks } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 import { AttemptModal } from '@/pages/OrderToDelivery/LastMileDispatch/components/parts.jsx'
+import { allocate1 } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { BulkBar, Check, CheckList, ServiceChips, ShipLink } from './components/parts.jsx'
 import { merchantOf } from './components/deliveryColumns.jsx'
 
@@ -170,12 +171,11 @@ export default function DeliveryLifecycle({ readOnly }) {
     return [o, b]
   })
   const assignAll = () => {
-    const trips = laneList.map(([, g], i) => L.assignVehicle(g, L.nextDriver(i)))
-    const done = {}
+    const trips = laneList.map(([, g]) => L.assignVehicle(g, L.laneDriver(g)))
     const r = atStation.filter((o) => {
-      const b = L.bestRiderFor(o, done)
-      if (!b || !L.assignRider(o, b.r)) return false
-      done[b.r] = (done[b.r] || 0) + 1
+      const b = L.bestRiderFor(o, {})
+      if (!b) return false
+      allocate1(o, b.r)
       return true
     }).length
     toast(`${plural(trips.length, 'trip')} created · ${plural(r, 'shipment')} assigned to riders`)
@@ -342,13 +342,13 @@ export default function DeliveryLifecycle({ readOnly }) {
         )}
         <SubHead>Vehicles for line-haul and feeder</SubHead>
         <Table cols={['Lane', 'Manifests', 'Load#', 'Suggested vehicle', 'Capacity used', 'Driver', '']}>
-          {laneList.length ? laneList.map(([k, g], i) => {
+          {laneList.length ? laneList.map(([k, g]) => {
             const [kind, a, b] = k.split('|')
             const feeder = kind === 'F'
             const wt = g.reduce((s, o) => s + o.wt, 0)
             const vt = L.suggestVehicle(wt, feeder)
             const u = Math.round((wt / VCAP[vt]) * 100)
-            const drv = L.nextDriver(i)
+            const drv = L.laneDriver(g)
             return (
               <tr key={k}>
                 <Td><b>{HUBS[feeder ? fcCity(a) : a].name}</b> → {feeder ? dest(b) : HUBS[b].name}<br />{sm(feeder ? 'Feeder' : 'Line-haul')}</Td>
@@ -381,14 +381,14 @@ export default function DeliveryLifecycle({ readOnly }) {
                   <>
                     <span className="font-semibold text-accent">No qualified rider free</span>
                     <br />
-                    {sm(L.riderOpts(o).map((c) => `${c.r}: ${!c.av ? 'vehicle in workshop or licence expired' : c.miss.length ? `no ${c.miss.map((k) => L.SKN[k]).join(', ')}` : c.load >= L.MAX_DROPS ? 'at drop cap' : 'COD cap'}`).join(' · '))}
+                    {sm(L.riderOpts(o).map((c) => `${c.r}: ${!c.av ? 'vehicle in workshop or licence expired' : c.miss.length ? `no ${c.miss.map((k) => L.SKN[k]).join(', ')}` : c.load >= L.RULE.maxDrops ? 'at drop cap' : 'COD cap'}`).join(' · '))}
                   </>
                 )}
               </Td>
               <Td><Sla o={o} /></Td>
               <Td>
                 {!readOnly && b && (
-                  <Button small variant="primary" onClick={() => { const ok = L.assignRider(o, b.r); toast(ok ? `${o.awb} → ${b.r}` : `${o.awb} is on hold`, !ok) }}>Assign {b.r.split(' ')[0]}</Button>
+                  <Button small variant="primary" onClick={() => { const id = allocate1(o, b.r); toast(`${o.awb} → ${b.r} (${id})`) }}>Assign {b.r.split(' ')[0]}</Button>
                 )}
               </Td>
             </tr>
@@ -552,8 +552,7 @@ export default function DeliveryLifecycle({ readOnly }) {
       <div className="mb-3 grid snap-x grid-cols-[repeat(9,minmax(112px,1fr))] gap-2 overflow-x-auto pb-2" role="list">
         {L.LC.map(([name], i) => {
           const L0 = by[i]
-          // Stage 9 shipments are already delivered or returned: their SLA is settled, not running.
-          const late = i < 8 ? L0.filter((o) => o.sla < now).length : 0
+          const late = L0.filter((o) => o.sla < now).length
           const oldest = L0.length ? Math.min(...L0.map((o) => L.lastEventAt(o))) : 0
           const on = i === stage
           return (

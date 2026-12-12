@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
-import { MFS, bagOf, gt } from '@/data/hub.js'
+import { bagOf, gt } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Field, Grid, Modal, PageHead, Td, inputCls, useToast } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
@@ -12,15 +12,15 @@ import { HT, Sub, useHub } from './components/parts.jsx'
 import { GrnModal } from './StockTransfers.jsx'
 
 export default function InboundReceiving({ readOnly }) {
-  const { orders, trips, transfers } = useHub()
+  const { orders, MF, TR, STO } = useHub()
   const toast = useToast()
   const [v, setV] = useState('')
   const [arr, setArr] = useState(null) // { t, seal, warned, err }
   const [grn, setGrn] = useState(null)
   const inb = orders.filter((o) => o.st === 'INB')
-  const road = trips.filter((t) => t.st === 'Departed')
-  const sto = transfers.filter((s) => s.st === 'In transit')
-  const bags = MFS.filter((m) => m.st === 'Received' && !m.bscan).slice(-12).reverse()
+  const road = TR.filter((t) => t.st === 'Departed')
+  const sto = STO.filter((s) => s.st === 'In transit')
+  const bags = MF.filter((m) => m.st === 'Received' && !m.bscan).slice(-12).reverse()
   const logIt = (r) => {
     HUB_UI.arrLog.unshift(r)
     HUB_UI.arrLog.length = Math.min(8, HUB_UI.arrLog.length)
@@ -51,7 +51,7 @@ export default function InboundReceiving({ readOnly }) {
       <PageHead
         title={`${inb.length} shipments due at stations, ${road.length} trucks inbound`}
         sub="Everything arriving: hub shuttles to stations, line-haul trucks to gateways and stock transfers to fulfilment centres."
-        actions={<Link to="/hub-operations/inbound-and-outbound-scanning" className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-brand px-3.5 font-semibold">Open scanner</Link>}
+        actions={<Link to="/lastmile-dispatch/manual-dispatch" className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-brand px-3.5 font-semibold">Open scanner</Link>}
       />
       <Card title="Arrival scans">
         <Sub>Vehicle arrival checks the trip seal, bag scans verify each bag seal, and shipment scans place parcels on sorting bays.</Sub>

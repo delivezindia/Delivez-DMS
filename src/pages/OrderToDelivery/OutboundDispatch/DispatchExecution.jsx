@@ -90,7 +90,7 @@ export default function DispatchExecution({ readOnly }) {
               return (
                 <tr key={t.id}>
                   <Td className="font-mono">{t.id}</Td><Td>{dest(t.to)}</Td><Td>{t.veh}</Td><Td>{fT(t.dep)}</Td>
-                  <Td>{dl > 15 ? <Badge tone="r">{dl} min late</Badge> : dl < -30 ? <Badge tone="b">{-dl >= 60 ? `${Math.round(-dl / 60)} h` : `${-dl} min`} early</Badge> : <Badge tone="g">On time</Badge>}</Td>
+                  <Td>{dl > 15 ? <Badge tone="r">{dl} min late</Badge> : dl < -30 ? <Badge tone="b">{Math.round(-dl / 60) >= 1 ? `${Math.round(-dl / 60)} h` : `${-dl} min`} early</Badge> : <Badge tone="g">On time</Badge>}</Td>
                   <Td num>{x.odo ? `${fmtN(x.odo)} km` : '—'}</Td><Td>{fT(t.eta)}</Td><Td><small>{x.dly || '—'}</small></Td>
                   <Td><Link to="/live-tracking/live-map" className="font-semibold text-info hover:underline">Track</Link> · <LinkBtn onClick={() => navigate(`/hub-operations/trip-manifest?trip=${t.id}`)}>Manifest</LinkBtn></Td>
                 </tr>

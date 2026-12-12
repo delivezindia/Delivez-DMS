@@ -1,27 +1,36 @@
 import { Link } from 'react-router-dom'
-import { BUS6, BRULE, HMASTER, hubKind, hubName } from '@/data/hub.js'
-import { CH_TO_BIZ, NETWORK } from '@/data/network.js'
+import { BUS6, BRULE, HMASTER, hubCity, hubKind, hubName } from '@/data/hub.js'
+import { NETWORK } from '@/data/network.js'
+import { STATIONS } from '@/config/scope.js'
+import { SJ, SVX } from '@/pages/BusinessServices/SpecializedServices/services/specialized.js'
 import { Badge, Card, PageHead, Table, Td } from '@/components/ui'
 import { hubBars, hubStats } from './services/hubOps.js'
 import { HubSelect, Sub, useHub } from './components/parts.jsx'
 
-const DESC = { biz: 'B2B and enterprise freight', exp: 'E-commerce and consumer courier', one: 'D2C personal courier', now: 'Hyperlocal in minutes', ful: 'Warehouse stock transfers', spc: 'Cold chain, high value and special handling' }
+// Artifact BUS6: business sub-line and which shipments count for it.
+const DESC = { biz: 'B2B and enterprise', exp: 'E-commerce', one: 'D2C courier', now: 'Hyperlocal minutes delivery', ful: 'Stock transfers', spc: 'Specialised services' }
+const BF = { biz: (o) => o.ch === 'B2B', exp: (o) => o.ch === 'E-commerce' && !o.hl, one: (o) => o.ch === 'D2C', now: (o) => !!o.hl }
 
 export default function HubDashboard() {
-  const { hub: k, cityOK } = useHub()
+  const { hub: k, cityOK, drs } = useHub()
   const hm = HMASTER[k]
   const s = hubStats(k)
   const kd = hubKind(k)
-  const at = (o) => (kd === 'fc' ? o.fc === k : kd === 'gw' ? o.city === k : o.stn === k)
-  const bizCount = (b) => NETWORK.orders.filter((o) => at(o) && CH_TO_BIZ[o.ch] === b && !['DEL', 'RTO', 'CXL'].includes(o.st)).length
+  // Artifact bizCount: shipments physically at this hub for the business.
+  const at = (o) => (kd === 'fc' ? o.fc === k && ['NEW', 'RTD', 'MAN'].includes(o.st) : kd === 'gw' ? STATIONS[o.stn].city === k && ['LH', 'INB'].includes(o.st) : o.stn === k && ['INB', 'DS', 'OFD', 'HOLD', 'NDR'].includes(o.st))
+  const bizCount = (b) => {
+    if (BF[b]) return NETWORK.orders.filter((o) => at(o) && BF[b](o)).length
+    if (b === 'ful') return NETWORK.transfers.filter((x) => (x.from === k || x.to === k) && !/Received|Closed/.test(x.st || '')).length
+    return SJ.filter((j) => !/Closed|Delivered|Completed/.test(j.st || '') && (j.stn === k || j.hub === k || hubCity(k) === (j.city || 'BLR'))).length
+  }
   const tiles = [['Inbound', s.in, 'inbound-and-outbound-scanning'], ['Sorting', s.sort, 'sorting'], ['Staged', s.stg, 'staging'], ['Outbound', s.out, 'outbound'], ['Returns', s.ret, 'returns'], ['Discrepancies', s.dis, 'hub-discrepancies', s.dis > 0]]
   const zones = [
     ['Inbound', 'Receiving', s.in, 'inbound-and-outbound-scanning'],
     ['Sorting', 'Zone A–D', s.sort, 'sorting'],
     ['Staging', 'Dispatch ready', s.stg, 'staging'],
     ['Returns', 'Reverse flow', s.ret, 'returns'],
-    ['Secure zone', hm.secure ? 'Restricted' : 'Not at this hub', hm.secure ? 0 : '—', '/specialized-services'],
-    ['Cold chain', hm.cold ? 'Controlled' : 'Not at this hub', hm.cold ? 0 : '—', '/specialized-services', hm.cold],
+    ['Secure zone', hm.secure ? 'Restricted' : 'Not at this hub', hm.secure ? SJ.filter((j) => /secure|valuable|jewel/i.test(j.svc)).length : '—', '/specialized-services/service-catalogue'],
+    ['Cold chain', hm.cold ? 'Controlled' : 'Not at this hub', hm.cold ? SJ.filter((j) => SVX[j.svc]?.caps?.sensor).length : '—', '/specialized-services/service-catalogue', hm.cold],
   ]
   const to = (x) => (x.startsWith('/') ? x : `/hub-operations/${x}`)
 
@@ -57,7 +66,7 @@ export default function HubDashboard() {
           </div>
         </div>
         <div className="grid gap-2">
-          {hubBars(k, s).map(([l, v]) => (
+          {hubBars(k, s, drs).map(([l, v]) => (
             <div key={l} className="grid grid-cols-[1fr_auto] gap-1 text-[13px]">
               <span>{l}</span><b>{v}%</b>
               <i className="col-span-2 h-1.5 overflow-hidden rounded-[3px] bg-[#2f3036]"><em className="block h-full bg-brand" style={{ width: `${v}%` }} /></i>

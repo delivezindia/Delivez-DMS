@@ -1,19 +1,17 @@
 import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
-import { NETWORK } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { Badge, Empty } from '@/components/ui'
 // Loads Network planning so Planning uses its station capacity (PLAN_HOOKS.cap).
 import '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
 import { PLAN_UI, cgCls, day0, i2d, inPlanning, next7, oxy } from '../services/planning.js'
 
-// Planning shipments at the stations in scope + the shared station/date selection.
-// Planning is physical work at a station, so every shipment there counts regardless of the
-// header's business and date-range filters (those only narrow reporting screens).
+// Planning shipments in the header scope (artifact PLO: scoped orders at a planning stage, not on a
+// run sheet) + the shared station/date selection.
 export function usePlanning() {
   const net = useNetwork()
-  const L = NETWORK.orders.filter((o) => net.stations.includes(o.stn) && inPlanning(o))
+  const L = net.orders.filter(inPlanning)
   if (!net.stations.includes(PLAN_UI.stn)) {
     PLAN_UI.stn = net.stations.find((k) => L.some((o) => o.stn === k && o.st === 'DS')) || net.stations[0] || ''
     PLAN_UI.route = ''
@@ -30,8 +28,7 @@ const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 t
 export function StationSelect({ stations, value, onChange, all }) {
   return (
     <label className="flex flex-col gap-1 text-[13.5px] text-muted">
-      Station
-      <select className={selCls} value={value ?? ''} disabled={!stations.length} onChange={(e) => (onChange ? onChange(e.target.value) : ((PLAN_UI.stn = e.target.value), (PLAN_UI.result = null), (PLAN_UI.route = ''), bump()))}>
+      <select aria-label="Station" className={selCls} value={value ?? ''} disabled={!stations.length} onChange={(e) => (onChange ? onChange(e.target.value) : ((PLAN_UI.stn = e.target.value), (PLAN_UI.result = null), (PLAN_UI.route = ''), bump()))}>
         {(all || !stations.length) && <option value="">{stations.length ? 'All stations' : 'No station in scope'}</option>}
         {stations.map((k) => <option key={k} value={k}>{STATIONS[k].name}</option>)}
       </select>
@@ -108,3 +105,5 @@ export function RouteMap({ orders, late = [], ghost }) {
 }
 
 export const Head = ({ children }) => <div className="flex flex-wrap items-end gap-2">{children}</div>
+// Card caption right under the title (artifact cardH sub).
+export const Sub = ({ children }) => <p className="-mt-1.5 mb-2.5 text-[13.5px] text-muted">{children}</p>

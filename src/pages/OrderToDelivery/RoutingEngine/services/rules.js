@@ -44,7 +44,7 @@ export const rScore = (w, f) => {
 export const pctOf = (w, k) => (wNorm(w).n[k] * 100).toFixed(1)
 export const topFactors = (w, n = 3) => {
   const N = wNorm(w).n
-  return RWK.slice().sort((a, b) => N[b[0]] - N[a[0]]).slice(0, n).map(([k, l]) => `${l} ${Math.round(N[k] * 100)}%`).join(' · ')
+  return RWK.slice().sort((a, b) => N[b[0]] - N[a[0]]).slice(0, n).map(([k, l]) => `${l} ${(N[k] * 100).toFixed(0)}%`).join(' · ')
 }
 
 /* ---------- version lifecycle: draft → approved (by someone else) → active (network admin) ---------- */

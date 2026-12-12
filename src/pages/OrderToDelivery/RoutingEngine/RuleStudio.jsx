@@ -32,18 +32,18 @@ export default function RuleStudio({ readOnly }) {
       <ProfileTabs />
       <Grid>
         <Card title={pr[1]}>
-          <p className="mb-3 text-[13.5px] text-muted">{pr[2]}. Active version v{act.v}{wk && <> · editing <b>v{wk.v} ({wk.st.toLowerCase()})</b></>}</p>
+          <p className="mb-3 text-[13.5px] text-muted">{pr[2]}. Active version v{act.v}{wk && <> · editing <b>v{wk.v} ({wk.st.toLowerCase()})</b></>}.</p>
           {RWK.map(([f, l]) => (
-            <label key={f} className="mb-2 grid grid-cols-[150px_1fr_56px] items-center gap-2 text-[14px]">
-              <span>{l}</span>
+            <div key={f} className="mb-2 grid grid-cols-[150px_56px_1fr] items-center gap-2 text-[14px]">
+              <label htmlFor={`rs-${f}`}>{l}</label>
+              <b className="text-right">{(n[f] * 100).toFixed(1)}%</b>
               <input
-                type="range" min="0" max="60" step="1" value={w[f]} disabled={!can}
+                id={`rs-${f}`} type="range" min="0" max="60" step="1" value={w[f]} disabled={!can}
                 onChange={(e) => setLive({ f, v: +e.target.value })}
                 onPointerUp={(e) => { setLive(null); res(rsEdit(k, f, e.currentTarget.value, user)) }}
                 onKeyUp={(e) => { setLive(null); res(rsEdit(k, f, e.currentTarget.value, user)) }}
               />
-              <b className="text-right">{(n[f] * 100).toFixed(1)}%</b>
-            </label>
+            </div>
           ))}
           <p className="text-[14px]">Normalized weights <b className={T ? 'text-ok' : 'text-accent'}>{T ? '100%' : '0%'}</b></p>
           <div className="my-2 flex h-4 overflow-hidden rounded-[5px]">
@@ -58,15 +58,15 @@ export default function RuleStudio({ readOnly }) {
           {!can && <p className="mt-2 text-[13.5px] text-muted">Only city operations or the network admin can change routing rules.</p>}
         </Card>
         <Card title="Hard constraints">
-          <ul className="flex flex-col gap-2">
-            {HARDC.map(([h, d]) => <li key={h}><b>🔒 {h}</b><br /><small className="text-muted">{d}</small></li>)}
-          </ul>
+          <div className="flex flex-col gap-2">
+            {HARDC.map(([h, d]) => <div key={h}><b>🔒 {h}</b><small className="block text-muted">{d}</small></div>)}
+          </div>
           <p className="mt-3 text-[13.5px] text-muted">Hard constraints filter out options before scoring. They cannot be weighted, simulated away or overridden by a supervisor.</p>
         </Card>
       </Grid>
       <Card title="Where each profile is used">
         <Table cols={['Profile', 'Used by', 'Active version', 'Top factors']}>
-          {RPROF.map(([p, l]) => <tr key={p}><Td><b>{l}</b></Td><Td>{USED[p]}</Td><Td>v{rAct(p).v}</Td><Td>{topFactors(rAct(p).w)}</Td></tr>)}
+          {RPROF.map(([p, l]) => <tr key={p}><Td><b>{l}</b></Td><Td><small>{USED[p]}</small></Td><Td>v{rAct(p).v}</Td><Td><small>{topFactors(rAct(p).w)}</small></Td></tr>)}
         </Table>
       </Card>
     </>

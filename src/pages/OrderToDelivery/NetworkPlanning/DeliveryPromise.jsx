@@ -7,17 +7,29 @@ import { Badge, Button, Card, Field, Kpis, LinkBtn, PageHead, Table, Td, inputCl
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { fD, fT, fmtN } from '@/utils/format.js'
 import { HOLIDAYS, fromYmd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
-import { NumIn } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
 import { NETPLAN, kmOf, promise, svc } from './services/networkPlan.js'
 
 const READY = [[0, 'Ready now'], [2, 'Packed in 2 h'], [6, 'Merchant pickup in 6 h'], [20, 'Merchant pickup tomorrow']]
+// Cut-off hour: committed as typed when the field changes (blur or Enter), like a native change event.
+function CutIn({ k, max, disabled }) {
+  const [txt, setTxt] = useState(null)
+  const commit = (v) => {
+    setTxt(null)
+    if (+v !== NETPLAN.cut[k]) {
+      NETPLAN.cut[k] = +v
+      bump()
+    }
+  }
+  return <input type="number" min={8} max={max} disabled={disabled} className={inputCls} value={txt ?? NETPLAN.cut[k]} onChange={(e) => setTxt(e.target.value)} onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && commit(e.target.value)} />
+}
 const Prm = ({ p }) => (p.no ? <span className="text-accent">{p.no}</span> : <><b>{fD(p.d)}</b> · {p.win}</>)
 
 export default function DeliveryPromise({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
-  const [fc, setFc] = useState('BLR-FC1')
-  const [pin, setPin] = useState('560034')
+  const { fc, pin } = NETPLAN
+  const setFc = (v) => { NETPLAN.fc = v; bump() }
+  const setPin = (v) => { NETPLAN.pin = v; bump() }
   const [rd, setRd] = useState(0)
   const [hol, setHol] = useState({ d: '', n: '' })
   const r = svc(pin)
@@ -28,7 +40,7 @@ export default function DeliveryPromise({ readOnly }) {
 
   const addHol = () => {
     if (!hol.d) return toast('Pick a date', true)
-    HOLIDAYS.push([hol.d, hol.n.trim() || 'Holiday'])
+    HOLIDAYS.push([hol.d, hol.n || 'Holiday'])
     setHol({ d: '', n: '' })
     bump()
   }
@@ -40,8 +52,8 @@ export default function DeliveryPromise({ readOnly }) {
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-3">
           <Field label="Pickup readiness"><select className={inputCls} value={rd} onChange={(e) => setRd(+e.target.value)}>{READY.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select></Field>
           <Field label="Distance"><input className={inputCls} disabled value={k ? `${fmtN(km)} km` : '—'} /></Field>
-          <Field label="Same-day cut-off"><NumIn min={8} max={18} disabled={readOnly} className="w-full" value={NETPLAN.cut.same} onCommit={(v) => { NETPLAN.cut.same = v; bump() }} /></Field>
-          <Field label="Standard cut-off"><NumIn min={8} max={22} disabled={readOnly} className="w-full" value={NETPLAN.cut.std} onCommit={(v) => { NETPLAN.cut.std = v; bump() }} /></Field>
+          <Field label="Same-day cut-off"><CutIn k="same" max={18} disabled={readOnly} /></Field>
+          <Field label="Standard cut-off"><CutIn k="std" max={22} disabled={readOnly} /></Field>
         </div>
         {k && (
           <>

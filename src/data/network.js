@@ -53,6 +53,10 @@ export const PIPELINE = ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'HOLD', 'OFD', 
 
 export const VCOST = { '32 ft MXL': 52, '32 ft SXL': 50, '24 ft': 40, '20 ft': 34, '17 ft': 30, 'Tata Ace': 16, 'Bolero Pickup': 18, '14 ft': 24 }
 export const VCAP = { '32 ft MXL': 7000, '32 ft SXL': 9000, '24 ft': 5000, '20 ft': 4000, '17 ft': 3000, 'Tata Ace': 750, 'Bolero Pickup': 1200, '14 ft': 2000 }
+// The artifact extends both tables at boot (Object.assign(VCAP/VCOST, ...)) with the station and specialised
+// vehicles, so a trip matched to a reefer or secure van is checked against that vehicle's real capacity.
+Object.assign(VCAP, { 'EV cargo loader': 500, 'Cargo 3W': 600, 'Reefer 14 ft': 2500, 'Medical van': 800, 'Secure van': 1000, 'Fragile-cargo van': 1200 })
+Object.assign(VCOST, { 'EV cargo loader': 4, 'Cargo 3W': 7, 'Reefer 14 ft': 38, 'Medical van': 26, 'Secure van': 30, 'Fragile-cargo van': 24 })
 
 export const stationCity = (stn) => STNS[stn].city
 export const fcCity = (fc) => FCS[fc].city

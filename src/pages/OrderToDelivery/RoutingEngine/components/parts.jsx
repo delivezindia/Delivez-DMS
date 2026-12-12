@@ -16,12 +16,16 @@ export const ProfileTabs = () => <Segment value={RE_UI.rsp} onChange={(k) => { R
 
 export const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px] text-ink'
 
-export const UBar = ({ p }) => (
-  <div className="grid min-w-[110px] grid-cols-[1fr_40px] items-center gap-1.5">
-    <div className="h-2.5 overflow-hidden rounded-[5px] bg-panel-2"><i className="block h-full" style={{ width: `${Math.min(100, p)}%`, background: p > 80 ? '#D40511' : p > 55 ? '#e06a00' : '#FFCC00' }} /></div>
-    <b className="text-right text-[13px]">{Math.round(p)}%</b>
-  </div>
-)
+// Artifact uBar: bar plus the percentage; orange above 85%, red above 100%.
+export const UBar = ({ p }) => {
+  const u = Math.round(p)
+  return (
+    <div className="grid min-w-[110px] grid-cols-[1fr_46px] items-center gap-1.5">
+      <div className="h-2.5 overflow-hidden rounded-[5px] bg-panel-2"><i className="block h-full" style={{ width: `${Math.max(0, Math.min(100, u))}%`, background: u > 100 ? '#D40511' : u > 85 ? '#e06a00' : '#FFCC00' }} /></div>
+      <b className="text-right text-[13px]">{u}%</b>
+    </div>
+  )
+}
 
 // Schematic run map: station at the centre, stops numbered in order, coloured by status.
 export function RunMap({ seq, label }) {

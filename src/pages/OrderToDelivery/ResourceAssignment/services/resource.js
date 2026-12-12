@@ -3,6 +3,7 @@
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, NETWORK, VCAP, VCOST, hubDist } from '@/data/network.js'
 import { MFS, gt, tripOrders, tripWt } from '@/data/hub.js'
+import { FLEET } from '@/data/fleet.js'
 import { bump } from '@/data/store.js'
 import { fmtN } from '@/utils/format.js'
 import { vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
@@ -46,38 +47,24 @@ export const RAX = (id) => (RAX_STORE[id] ??= {})
 export const raNeedCo = (t) => t.hrs > 10
 export const raTrips = (cityOK) => NETWORK.trips.filter((t) => t.st === 'Planned' && cityOK(t.from)).sort((a, b) => a.etd - b.etd)
 
-/* ---------- vehicles a hub can match: station vans, specialised FC vehicles and trip vehicles ---------- */
-const RA_VCAP = { ...VCAP, 'EV cargo loader': 500, 'Cargo 3W': 600, 'Reefer 14 ft': 2500, 'Medical van': 800, 'Secure van': 1000, 'Fragile-cargo van': 1200 }
-const RA_VCOST = { ...VCOST, 'EV cargo loader': 4, 'Cargo 3W': 7, 'Reefer 14 ft': 38, 'Medical van': 26, 'Secure van': 30, 'Fragile-cargo van': 24 }
+/* ---------- vehicles a hub can match (artifact fleetSync) ---------- */
+// The shared fleet (data/fleet.js, same objects Fleet management edits) followed by every trip vehicle
+// not yet in it, in the order the trips were created.
+// VCAP / VCOST include the station and specialised vehicles (data/network.js), as in the artifact.
+const raCap = (vt) => VCAP[vt] || 0
 const TCLS = { 'EV scooter': '2W', Motorbike: '2W', 'EV cargo loader': 'ECL', 'Cargo 3W': 'C3W', 'Tata Ace': 'MINI', 'Bolero Pickup': 'MINI', '14 ft': 'T14', '17 ft': 'T32', '20 ft': 'T32', '24 ft': 'T32', '32 ft SXL': 'T32', '32 ft MXL': 'T32', 'Reefer 14 ft': 'REEF', 'Medical van': 'SPEC', 'Secure van': 'SPEC', 'Fragile-cargo van': 'SPEC' }
 const clsOf = (f) => TCLS[f.t] || 'T14'
-const kmc = (f) => RA_VCOST[f.t] || (f.t === 'EV scooter' ? 1.2 : f.t === 'Motorbike' ? 2.6 : 20)
-const fl = (x) => Math.floor(x)
+const kmc = (f) => VCOST[f.t] || (f.t === 'EV scooter' ? 1.2 : f.t === 'Motorbike' ? 2.6 : 20)
+const TRIPV = {}
 export function raFleet() {
-  const F = []
-  Object.keys(STATIONS).forEach((k) => {
-    const sc = PLATE[STATIONS[k].city]
-    F.push({ id: `${sc} ${10 + fl(h01(k) * 40)} TA ${2000 + fl(h01(`${k}v`) * 7000)}`, t: 'Tata Ace', cap: 750, own: 'Dedicated', base: k, odo: Math.round(30000 + h01(k) * 60000), next: Math.round(30000 + h01(k) * 60000 + h01(`${k}n`) * 4000), ins: dt(Math.round(20 + h01(`${k}i`) * 300)), fit: dt(Math.round(-3 + h01(`${k}f`) * 400)), st: 'Active' })
-    ;[['EV cargo loader', 'EL'], ['Cargo 3W', 'CL']].forEach(([t, c]) => {
-      const h = h01(k + t)
-      F.push({ id: `${sc} ${String(10 + fl(h * 80))} ${c} ${1000 + fl(h * 8999)}`, t, cap: RA_VCAP[t], own: 'Company (Delivez)', base: k, odo: Math.round(5000 + h * 40000), next: Math.round(5000 + h * 40000 + 300 + h01(`${k + t}n`) * 3000), ins: dt(Math.round(15 + h * 340)), fit: dt(Math.round(40 + h * 600)), st: 'Active' })
-    })
-  })
-  Object.keys(FCS).forEach((k, i) => {
-    const h0 = FCS[k].city
-    ;['Reefer 14 ft', ['Medical van', 'Secure van', 'Fragile-cargo van'][i % 3]].forEach((t) => {
-      const h = h01(k + t)
-      F.push({ id: `${PLATE[h0]} ${String(10 + fl(h * 80))} ${t[0]}V ${1000 + fl(h * 8999)}`, t, cap: RA_VCAP[t], own: 'Dedicated', base: h0, odo: Math.round(20000 + h * 90000), next: Math.round(20000 + h * 90000 + h01(`${k + t}n`) * 6000), ins: dt(Math.round(-4 + h * 300)), fit: dt(Math.round(20 + h * 500)), st: 'Active' })
-    })
-  })
-  const ids = new Set(F.map((f) => f.id))
+  const ids = new Set(FLEET.map((f) => f.id))
   NETWORK.trips.forEach((t) => {
-    if (!t.veh || ids.has(t.veh)) return
+    if (ids.has(t.veh)) return
     ids.add(t.veh)
     const h = h01(t.veh)
-    F.push({ id: t.veh, t: t.vt, cap: VCAP[t.vt] || 5000, own: h < 0.5 ? 'Dedicated' : 'Market (spot)', base: t.from, odo: Math.round(80000 + h * 300000), next: Math.round(80000 + h * 300000 + h01(`${t.veh}n`) * 9000), ins: dt(Math.round(10 + h * 300)), fit: dt(Math.round(15 + h * 500)), st: 'Active' })
+    TRIPV[t.veh] ??= { id: t.veh, t: t.vt, cap: VCAP[t.vt] || 5000, own: h < 0.5 ? 'Dedicated' : 'Market (spot)', base: t.from, who: t.drv, odo: Math.round(80000 + h * 300000), next: Math.round(80000 + h * 300000 + h01(`${t.veh}n`) * 9000), ins: dt(Math.round(10 + h * 300)), fit: dt(Math.round(15 + h * 500)), st: 'Active' }
   })
-  return F
+  return [...FLEET, ...Object.values(TRIPV)]
 }
 export function vehCands(t) {
   const wt = tripWt(t)
@@ -132,7 +119,7 @@ export function matchVehicle(t, c, by) {
   }
   t.vt = c.t
   Object.assign(x, { veh: t.veh, vby: by, vcost: c.cost, vt: NOW() })
-  if (t.drv && (VCAP[t.vt] || 0) >= 2000 && DRVS().find((d) => d.n === t.drv)?.lic === 'LMV') delete x.drv
+  if (t.drv && raCap(t.vt) >= 2000 && DRVS().find((d) => d.n === t.drv)?.lic === 'LMV') delete x.drv
   bump()
 }
 
@@ -150,7 +137,7 @@ export function drvCands(t) {
   const os = tripOrders(t)
   const dg = os.some((o) => cgOf(o) === 'Dangerous goods')
   const cold = os.some((o) => ['Cold chain', 'Pharma'].includes(cgOf(o)))
-  const big = (VCAP[t.vt] || 0) >= 2000
+  const big = raCap(t.vt) >= 2000
   return DRVS().map((d) => {
     const on = NETWORK.trips.find((x) => x !== t && (x.drv === d.n || x.drv2 === d.n) && x.st === 'Departed')
     const pl = NETWORK.trips.find((x) => x !== t && (x.drv === d.n || x.drv2 === d.n) && x.st === 'Planned')
@@ -183,6 +170,8 @@ export const CARR = [
   { k: 'IR', n: 'Indian Railways Parcel', m: 'Rail', r: 6, min: 500, tat: 3, cut: 14, px: 'IR' },
 ]
 export const CBK = []
+// Voided AWB numbers with reason, time and user (artifact S.voided); a voided number is never reused.
+export const VOIDED = []
 export const CSTK = Object.fromEntries(CARR.map((c, i) => [c.k, { from: 1000000 + i * 50000, used: Math.floor(h01(c.k) * 400), size: 500 }]))
 export const mawb = (c) => {
   const s = CSTK[c.k]

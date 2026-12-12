@@ -6,9 +6,9 @@ import { bagOf, consLanes, consT } from './services/transport.js'
 import { HT, Sub, useTM } from './components/parts.jsx'
 
 export default function FreightConsolidation({ readOnly }) {
-  const { cityOK } = useTM()
+  const { bags } = useTM()
   const toast = useToast()
-  const G = consLanes(cityOK)
+  const G = consLanes(bags)
   const go = (r) => {
     const x = consT(r)
     toast(`${x.t.id}: ${plural(x.n, 'bag')} on one vehicle`)

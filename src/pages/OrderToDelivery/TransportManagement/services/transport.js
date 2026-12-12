@@ -2,14 +2,14 @@
 // and the load simulator, backhaul, milk runs, documents, closure, expenses, schedules, relay,
 // consolidation, empty km and multi-modal. Works on the shared trip and bag model in data/hub.js.
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, LANES, NETWORK, RIDERS, VCAP, VCOST, hubDist } from '@/data/network.js'
+import { HUBS, LANES, NETWORK, VCAP, VCOST, hubDist } from '@/data/network.js'
 import { MFS, bagOf, fo, gm, gt, isHL, newTrip, tripOrders, tripWt } from '@/data/hub.js'
 import { FLEET } from '@/data/fleet.js'
-import { MERCHANT, PICKUPS } from '@/data/pickups.js'
+import { PICKUPS } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { hubOf, tripKm } from '@/pages/OrderToDelivery/ResourceAssignment/services/resource.js'
 import { FD_VT, LH_VT, vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
-import { assignRider, bestRider, recordPod } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
+import { recordPod } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { dkm, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { fmtN, plural } from '@/utils/format.js'
 
@@ -25,7 +25,7 @@ export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charC
 export const TM_UI = {
   lhTab: '', // tab to open on Line-haul & feeder trips (set by header search)
   chO: '',
-  tmn: { fc: '', ids: [], veh: '', drv: '', dep: '', xs: [] },
+  tmn: null, // Trip creation draft; TripCreation fills it on first use (a nested literal here was dropped by the production minifier)
   tp: { type: 'Multi-stop', ids: [] },
   lsim: { src: 'type', vt: 2, trip: '', wt: 350, vol: 1.8, pos: 50, len: 120, ht: 90, lay: 2, ck: { fragile: 1 } },
 }
@@ -48,7 +48,12 @@ export const vSug = (wt, feeder) => {
   return L.find((v) => VCAP[v] >= wt * 1.15) || L.at(-1)
 }
 export const tType = (t) => t.type || (t.kind === 'Line-haul' ? 'Intercity' : 'Round')
-export const waitBags = (cityOK = () => true) => MFS.filter((m) => m.st === 'Closed' && !m.trip && !m.cb && FCS[m.fc] && cityOK(FCS[m.fc].city))
+// Sealed bags waiting for a vehicle (artifact waitBags = MF() filtered). Pass the bags in scope (useTM().bags);
+// a cityOK function (older callers) filters every bag by its FC city instead.
+export const waitBags = (src = () => true) =>
+  Array.isArray(src)
+    ? src.filter((m) => m.st === 'Closed' && !m.trip && !m.cb && FCS[m.fc])
+    : MFS.filter((m) => m.st === 'Closed' && !m.trip && !m.cb && FCS[m.fc] && src(FCS[m.fc].city))
 export const activeTrips = () => NETWORK.trips.filter((t) => t.st !== 'Arrived')
 export const bagWt = (L) => +L.reduce((a, m) => a + m.wt, 0).toFixed(1)
 export const tripOs = (t) => tripOrders(t).filter((o) => !['RTO', 'CXL'].includes(o.st))
@@ -254,15 +259,15 @@ export function schNew(f, t, dep, vt) {
   bump()
   return {}
 }
-export function schGen(cityOK) {
+export function schGen(bags) {
   let n = 0
   let skip = 0
   SCHED.filter((s) => runsToday(s) && !SGEN[s.id + day0()]).forEach((s) => {
     SGEN[s.id + day0()] = 1
-    const W = waitBags(cityOK).filter((m) => FCS[m.fc].city === s.from && hubOf(m.to) === s.to && !STATIONS[m.to])
+    const W = waitBags(bags).filter((m) => FCS[m.fc].city === s.from && hubOf(m.to) === s.to && !STATIONS[m.to])
     if (!W.length) return skip++
-    const bags = W.filter((m) => m.fc === W[0].fc)
-    createTrip(bags, { vt: s.vt, sched: s.id, etd: at(day0(), depH(s)) })
+    const use = W.filter((m) => m.fc === W[0].fc)
+    createTrip(use, { vt: s.vt, sched: s.id, etd: at(day0(), depH(s)) })
     n++
   })
   bump()
@@ -331,7 +336,7 @@ export function tcGo(t, f, by) {
   t.cls = { t: now(), km: +f.km, fuel: +f.fuel, toll: +f.toll, oth: +f.oth, by, pou: { ...f.pou } }
   if (!TEXP[t.id]) {
     const e = expEst(t)
-    TEXP[t.id] = { fuel: +f.fuel, toll: +f.toll, park: Math.round(e.park), allow: Math.round(e.allow), frt: Math.round(e.frt), st: 'Submitted', rc: 3 }
+    TEXP[t.id] = { fuel: +f.fuel, toll: +f.toll, park: Math.round(e.park), allow: e.allow, frt: e.frt, st: 'Submitted', rc: 3 }
   }
   bump()
   return {}
@@ -350,12 +355,12 @@ export function ewbB(t) {
 }
 
 /* ---------- backhaul and empty km ---------- */
-export function bhCands(trips, cityOK) {
+export function bhCands(trips, bags) {
   return trips
     .filter((t) => t.kind === 'Line-haul' && t.st === 'Arrived' && t.arr && now() - t.arr < 72 * H && !t.bh && !NETWORK.trips.some((x) => x !== t && x.veh === t.veh && (x.etd || 0) > t.arr))
     .map((t) => ({
       t,
-      bags: waitBags(cityOK).filter((m) => FCS[m.fc].city === hubOf(t.to) && hubOf(m.to) === t.from && !STATIONS[m.to]),
+      bags: waitBags(bags).filter((m) => FCS[m.fc].city === hubOf(t.to) && hubOf(m.to) === t.from && !STATIONS[m.to]),
       rto: NETWORK.orders.filter((o) => o.st === 'RTO' && FCS[o.fc].city === t.from && STATIONS[o.stn].city === hubOf(t.to)).length,
     }))
 }
@@ -381,9 +386,9 @@ export function cargoCls(m) {
   return os.some((o) => o.val > 50000) ? 'High value' : os.some((o) => o.ch === 'B2B') ? 'B2B palletised' : os.some((o) => o.items.some((i) => /EL-/.test(i.sku))) ? 'Fragile' : 'General'
 }
 export const COMPAT = { 'High value': ['High value', 'Fragile'], 'B2B palletised': ['B2B palletised', 'General'], Fragile: ['Fragile', 'General', 'High value'], General: ['General', 'Fragile', 'B2B palletised'] }
-export function consLanes(cityOK) {
+export function consLanes(bags) {
   const g = {}
-  waitBags(cityOK).forEach((m) => (g[`${FCS[m.fc].city}>${hubOf(m.to)}`] ??= []).push(m))
+  waitBags(bags).forEach((m) => (g[`${FCS[m.fc].city}>${hubOf(m.to)}`] ??= []).push(m))
   return Object.entries(g)
     .filter(([, L]) => L.length >= 2)
     .map(([k, L]) => {
@@ -423,7 +428,7 @@ export const DRONEC = [
   { id: 'DC-HYD-01', n: 'Hyderabad FC → Madhapur DS', km: 14, ref: 'DGCA/BVLOS/2026/131', st: 'Approved' },
   { id: 'DC-BOM-01', n: 'Mumbai FC → Powai DS', km: 21, ref: 'Application filed', st: 'Pending' },
 ]
-export const droneOK = (o) => o.st === 'DS' && o.wt <= 5 && o.ch !== 'B2B' && !o.rider && DRONEC.some((c) => c.st === 'Approved' && c.n.includes(STATIONS[o.stn].name))
+export const droneOK = (o) => o.st === 'DS' && o.wt <= 5 && o.ch !== 'B2B' && DRONEC.some((c) => c.st === 'Approved' && c.n.includes(STATIONS[o.stn].name))
 export function modeGo(m, opt) {
   const air = opt[0] === 'Air'
   const t = createTrip([m], { vt: air ? 'Air cargo ULD' : 'Rail parcel van', veh: air ? `AI-${100 + Math.floor(Math.random() * 800)} ULD` : `Train ${12000 + Math.floor(Math.random() * 7000)}`, drv: air ? 'Air India Cargo' : 'Indian Railways parcel', mode: opt[0] })
@@ -435,10 +440,10 @@ export function modeGo(m, opt) {
   bump()
   return t
 }
-export function droneGo(o) {
-  const d = `Drone UAV-0${1 + Math.floor(Math.random() * 3)}`
-  assignRider(o, d)
-  o.ev.push({ t: now(), s: o.st, loc: STATIONS[o.stn].name, note: 'Dispatched by drone on an approved corridor · ETA 18 min' })
+// allocate1 / sugR (LastMileDispatch) are passed in by the screen to keep this module out of an import cycle.
+export function droneGo(o, allocate1) {
+  allocate1(o, `Drone UAV-0${1 + Math.floor(Math.random() * 3)}`)
+  o.ev.push({ t: now(), s: o.st, loc: 'Drone corridor', note: 'Dispatched by drone on an approved corridor · ETA 18 min' })
   bump()
 }
 
@@ -450,8 +455,8 @@ const pxy = (p) => {
   return [Math.cos(a) * r, Math.sin(a) * r]
 }
 export function milkPlan(k, orders) {
-  const P = PICKUPS.filter((p) => p.stn === k && ['Requested', 'Assigned'].includes(p.st) && !p.milk && !MERCHANT.hold[p.mer])
-  const D = orders.filter((o) => o.st === 'DS' && o.stn === k && !o.hold && !o.rider).slice(0, 10)
+  const P = PICKUPS.filter((p) => p.stn === k && ['Requested', 'Assigned'].includes(p.st) && !p.milk)
+  const D = orders.filter((o) => o.st === 'DS' && o.stn === k && !o.hold).slice(0, 10)
   const L = [...P.map((p) => ({ k: 'P', id: p.id, xy: pxy(p) })), ...D.map((o) => ({ k: 'D', id: o.id, xy: oxy(o) }))]
   const stops = []
   let c = [0, 0]
@@ -463,13 +468,13 @@ export function milkPlan(k, orders) {
   }
   return { P, D, stops, km: routeKm(stops.map((s) => s.xy)) }
 }
-export function mkGo(k, plan) {
-  const r = bestRider(plan.D[0] ?? { stn: k })[0] ?? RIDERS[k][0]
-  const veh = FLEET.find((f) => f.base === k && f.t === 'EV cargo loader')?.id ?? 'Station van'
+export function mkGo(k, plan, sugR, allocate1) {
+  const r = sugR(k)
+  const veh = FLEET.find((f) => f.base === k && f.t === 'EV cargo loader')?.id ?? 'Station van' // artifact clsOf(f) === 'ECL'
   const run = { id: `MR${800 + MILK.length}`, stn: k, r, veh, stops: plan.stops.map(({ k: kk, id }) => ({ k: kk, id })), done: 0, t: now() }
   MILK.push(run)
   plan.P.forEach((p) => Object.assign(p, { st: 'Assigned', r, milk: run.id }))
-  plan.D.forEach((o) => assignRider(o, r))
+  plan.D.forEach((o) => allocate1(o, r))
   bump()
   return run
 }
@@ -478,7 +483,7 @@ export function mkStop(run) {
   if (!s) return
   if (s.k === 'P') {
     const p = PICKUPS.find((x) => x.id === s.id)
-    if (p) Object.assign(p, { st: 'Picked', got: p.pk, sc: Array.from({ length: p.pk }, (_, i) => `${p.id}-${i + 1}`) })
+    if (p) Object.assign(p, { st: 'Picked', got: p.pk })
   } else {
     const o = fo(s.id)
     if (o && o.st === 'OFD') recordPod(o)

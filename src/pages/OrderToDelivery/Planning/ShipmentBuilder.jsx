@@ -1,20 +1,22 @@
 import { useState } from 'react'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { STATIONS, stationOfPin } from '@/config/scope.js'
-import { NETWORK } from '@/data/network.js'
+import { useNetwork } from '@/hooks/useNetwork.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Field, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { createOrder } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { inr } from '@/utils/format.js'
 import { COD_CAP, PLCG, SLOTS, cgOf, day0, i2d, next7 } from './services/planning.js'
+import { Sub } from './components/parts.jsx'
 
 const blank = () => ({ ch: 'E-commerce', name: '', ph: '', addr: '', pin: '', pcs: 1, wt: '1', dims: '30×20×15', val: '', pay: 'Prepaid', cod: '', cg: 'General', opt: 'Standard', d: day0(1), slot: 'Any time', note: '' })
 
 function validate(f) {
   const E = {}
   if (f.name.trim().length < 2) E.name = 'Enter the customer’s name'
-  if (!/^[6-9]\d{9}$/.test(f.ph.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''))) E.ph = 'Enter a valid 10-digit mobile number'
+  const ph = f.ph.replace(/\D/g, '')
+  if (!/^[6-9]\d{9}$/.test(ph.slice(-10)) || ph.length < 10) E.ph = 'Enter a valid 10-digit mobile number'
   if (f.addr.trim().length < 6) E.addr = 'Enter the full address'
   if (!/^\d{6}$/.test(f.pin)) E.pin = 'Pincode must be 6 digits'
   else if (!stationOfPin(f.pin)) E.pin = 'This pincode is not served by any station'
@@ -47,7 +49,8 @@ export default function ShipmentBuilder({ readOnly }) {
     setErr((q) => ({ ...q, [k]: '' }))
   }
   const stn = /^\d{6}$/.test(f.pin) ? stationOfPin(f.pin) : null
-  const built = NETWORK.orders.filter((o) => o.src === 'Shipment builder').slice(-10).reverse()
+  const { orders } = useNetwork()
+  const built = orders.filter((o) => o.src === 'Shipment builder').slice(-10).reverse()
 
   const build = () => {
     if (readOnly) return
@@ -117,6 +120,7 @@ export default function ShipmentBuilder({ readOnly }) {
         </fieldset>
       </Card>
       <Card title="Recently built">
+        <Sub>Built shipments start as new orders and follow the normal warehouse flow; they can be pooled for their planned day now.</Sub>
         {built.length ? (
           <Table cols={['Shipment', 'Station', 'Cargo', 'Planned']}>
             {built.map((o) => (
@@ -131,7 +135,6 @@ export default function ShipmentBuilder({ readOnly }) {
         ) : (
           <Empty>No shipments built yet</Empty>
         )}
-        <p className="mt-2 text-[13.5px] text-muted">Built shipments start as new orders and follow the normal warehouse flow; they can be pooled for their planned day now.</p>
       </Card>
     </>
   )

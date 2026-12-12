@@ -3,11 +3,12 @@ import { useNetwork } from '@/hooks/useNetwork.js'
 import { Empty, Table } from '@/components/ui'
 import { bump } from '@/data/store.js'
 import { hubName } from '@/data/hub.js'
-import { HUB_UI, facilities, hubList, selectedFac, selectedHub } from '../services/hubOps.js'
+import { HUB_UI, facilities, hubList, scopeLists, selectedFac, selectedHub } from '../services/hubOps.js'
 
+// Scoped network plus the artifact's MF / TR / STO lists and the selected hub and facility.
 export function useHub() {
   const net = useNetwork()
-  return { ...net, hub: selectedHub(net.cityOK, net.scope?.hub), fac: selectedFac(net.cityOK, net.scope?.hub) }
+  return { ...net, ...scopeLists(net.orders, net.scope, net.cityOK), hub: selectedHub(net.cityOK, net.scope?.hub), fac: selectedFac(net.cityOK, net.scope?.hub), dfac: selectedFac(net.cityOK, net.scope?.hub, 'dfac') }
 }
 
 const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px]'
@@ -19,9 +20,9 @@ export function HubSelect({ cityOK, value }) {
   )
 }
 // bare: header-action select (gate workflow); otherwise a labelled field under the page head.
-export function FacSelect({ cityOK, value, bare }) {
+export function FacSelect({ cityOK, value, bare, field = 'fac' }) {
   const sel = (
-    <select aria-label="Facility" className={selCls} value={value} onChange={(e) => { HUB_UI.fac = e.target.value; bump() }}>
+    <select aria-label="Facility" className={selCls} value={value} onChange={(e) => { HUB_UI[field] = e.target.value; bump() }}>
       {facilities(cityOK).map((k) => <option key={k} value={k}>{hubName(k)}</option>)}
     </select>
   )
@@ -47,6 +48,13 @@ export function Segment({ value, onChange, items }) {
 export const Bar = ({ pct, tone }) => (
   <div className="h-2.5 overflow-hidden rounded-[5px] bg-panel-2">
     <i className="block h-full" style={{ width: `${Math.min(100, Math.max(0, pct))}%`, background: tone ?? (pct > 100 ? '#D40511' : pct > 85 ? '#e0a800' : '#FFCC00') }} />
+  </div>
+)
+// Artifact uBar: utilisation bar with the percentage beside it.
+export const UBar = ({ u }) => (
+  <div className="flex items-center gap-2">
+    <div className="flex-1"><Bar pct={u} /></div>
+    <b className="text-[13px]">{u}%</b>
   </div>
 )
 export const KV = ({ rows }) => (

@@ -5,7 +5,7 @@ import { PICKUPS } from '@/data/pickups.js'
 import { Badge, Button, Card, Empty, Grid, Kpis, PageHead } from '@/components/ui'
 import { plural } from '@/utils/format.js'
 import { PLAN_UI, ROUTES, SLOTS, day0, dayOf, holidayOf, plCap, plDay, plEst, plSlot } from './services/planning.js'
-import { NoStations, usePlanning } from './components/parts.jsx'
+import { NoStations, Sub, usePlanning } from './components/parts.jsx'
 
 export default function PlanningCalendar() {
   const { L, stations } = usePlanning()
@@ -18,8 +18,7 @@ export default function PlanningCalendar() {
   const lead = (first.getDay() + 6) % 7
   const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
   const cap = stations.reduce((a, k) => a + plCap(k), 0)
-  const R = ROUTES.filter((r) => stations.includes(r.stn))
-  const P = PICKUPS.filter((p) => stations.includes(p.stn))
+  const R = ROUTES // every route, as in the artifact
   const onDay = (d) => L.filter((o) => plDay(o) === d)
 
   const selShip = onDay(sel)
@@ -36,6 +35,7 @@ export default function PlanningCalendar() {
       {!stations.length && <Card><NoStations /></Card>}
       <Grid cols="g21">
         <Card title={first.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}>
+          <Sub>Amber above 85% of crew capacity, red over capacity. Days after today include estimated arrivals.</Sub>
           <div className="grid grid-cols-7 gap-1">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="p-1 text-center text-xs text-muted">{d}</div>)}
             {Array.from({ length: lead }, (_, i) => <div key={`x${i}`} />)}
@@ -43,7 +43,9 @@ export default function PlanningCalendar() {
               const d = new Date(first.getFullYear(), first.getMonth(), i + 1).getTime()
               const n = onDay(d).length
               const r = R.filter((x) => x.d === d).length
-              const pk = P.filter((p) => p.date && dayOf(p.date) === d).length
+              // As the artifact: counts pickups (all stations) by their `d` (planned-day) field; the sample
+              // pickups carry `date` only, so no pickup count shows until pickups get a planned day.
+              const pk = PICKUPS.filter((p) => p.d && dayOf(p.d) === d).length
               const h = holidayOf(d)
               const u = (n / Math.max(1, cap)) * 100
               const tone = u > 100 ? 'bg-[#fde8ea]' : u > 85 ? 'bg-brand-soft' : 'bg-white'
@@ -58,7 +60,6 @@ export default function PlanningCalendar() {
               )
             })}
           </div>
-          <p className="mt-2 text-[13.5px] text-muted">Amber above 85% of crew capacity, red over capacity. Days after today include estimated arrivals.</p>
         </Card>
         <Card title={new Date(sel).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}>
           {hol && <p className="mb-2 text-sm"><Badge tone="y">Holiday: {hol}</Badge> B2B closed; Express and Now run.</p>}
@@ -67,7 +68,7 @@ export default function PlanningCalendar() {
             const os = selShip.filter((o) => plSlot(o) === s)
             return os.length ? (
               <div key={s} className="mb-2">
-                <h3 className="font-display text-base font-bold">{s} · {os.length}</h3>
+                <h3 className="font-display text-base font-bold">{`${s} · ${os.length}`}</h3>
                 <p className="font-mono text-xs text-muted">{os.slice(0, 8).map((o) => o.awb || o.id).join(', ')}{os.length > 8 && ` +${os.length - 8}`}</p>
               </div>
             ) : null

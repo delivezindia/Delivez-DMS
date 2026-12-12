@@ -6,7 +6,7 @@ import { HOUR, SLOTS } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Field, Modal, PageHead, StatusBadge, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fD, plural } from '@/utils/format.js'
-import { isTerminal, log, maskPh } from './services/lifecycle.js'
+import { log } from './services/lifecycle.js'
 import { ShipLink } from './components/parts.jsx'
 
 const DAYS = ['Today', 'Tomorrow', 'Day after']
@@ -17,7 +17,7 @@ export default function ScheduledDeliveries({ readOnly }) {
   const [dlg, setDlg] = useState(null)
   const [f, setF] = useState({ slot: SLOTS[0], day: 0 })
 
-  const L = orders.filter((o) => !isTerminal(o) && (o.slot || ['Scheduled slot', 'Appointment'].includes(o.opt))).sort((a, b) => a.sla - b.sla)
+  const L = orders.filter((o) => !['DEL', 'RTO'].includes(o.st) && (o.slot || ['Scheduled slot', 'Appointment'].includes(o.opt))).sort((a, b) => a.sla - b.sla)
   const groups = {}
   L.forEach((o) => (groups[`${fD(o.sla)} · ${o.slot || 'Any time'}`] ??= []).push(o))
 
@@ -28,7 +28,7 @@ export default function ScheduledDeliveries({ readOnly }) {
     d0.setHours(0, 0, 0, 0)
     o.slot = f.slot
     o.sla = d0.getTime() + f.day * 24 * HOUR + (+f.slot.slice(0, 2) + 3) * HOUR
-    log(o, STATIONS[o.stn]?.name ?? 'Delivez DMS', `Rescheduled to ${DAYS[f.day].toLowerCase()} ${f.slot}`)
+    log(o, `${STATIONS[o.stn].name}, ${STATIONS[o.stn].cn}`, `Rescheduled to ${DAYS[f.day].toLowerCase()} ${f.slot}`)
     bump()
     setDlg(null)
     toast('Rescheduled')
@@ -45,7 +45,7 @@ export default function ScheduledDeliveries({ readOnly }) {
               {os.map((o) => (
                 <tr key={o.id}>
                   <Td className="w-[18%]"><ShipLink o={o} /></Td>
-                  <Td className="w-[24%]">{o.cust}<br /><small className="text-muted">{maskPh(o.phone)}</small></Td>
+                  <Td className="w-[24%]">{o.cust}<br /><small className="text-muted">{o.phone}</small></Td>
                   <Td className="w-[18%]">{o.opt}</Td>
                   <Td className="w-[20%]">{STATIONS[o.stn]?.name ?? o.stn}</Td>
                   <Td className="w-[12%]"><StatusBadge st={o.st} /></Td>

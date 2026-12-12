@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
 import { NETWORK } from '@/data/network.js'
-import { MFS, crewId, newTrip, pkgs, tripOrders } from '@/data/hub.js'
+import { MFS, crewId, gm, pkgs, tripOrders } from '@/data/hub.js'
+import { createTrip } from '@/pages/OrderToDelivery/TransportManagement/services/transport.js'
 import { bump } from '@/data/store.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { Badge, Button, Card, Empty, Grid, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
@@ -27,10 +28,12 @@ export default function WarehouseHandover({ readOnly }) {
   if (qTrip !== seenQ) { setSeenQ(qTrip); if (qTrip) setSel(qTrip) }
   const [code, setCode] = useState('')
   const [disc, setDisc] = useState({ ty: 'Quantity', p: '', n: '' })
-  const { cityOK } = useNetwork()
+  const { cityOK, orders } = useNetwork()
   const who = user?.roleLabel ?? 'Ops user'
   const inScope = (fc) => FCS[fc] && cityOK(FCS[fc].city)
-  const trips = NETWORK.trips.filter((t) => inScope(t.fc) && (t.st === 'Planned' || (t.hov?.ok && Date.now() - t.hov.ok < 864e5)))
+  // Artifact TR(): trips carrying a bag with a shipment in scope.
+  const ids = new Set(orders.map((o) => o.id))
+  const trips = NETWORK.trips.filter((t) => (t.mfs || []).some((id) => gm(id)?.ids.some((i) => ids.has(i))) && (t.st === 'Planned' || (t.hov?.ok && Date.now() - t.hov.ok < 864e5)))
   const t = trips.find((x) => x.id === sel) ?? trips.find((x) => !x.hov?.ok) ?? trips[0]
 
   const head = (
@@ -58,9 +61,9 @@ export default function WarehouseHandover({ readOnly }) {
   if (!t) {
     const W = MFS.filter((m) => !m.trip && m.st === 'Closed' && inScope(m.fc))
     const plan = () => {
-      const L = W.filter((m) => m.fc === W[0].fc && m.to === W[0].to)
-      const x = newTrip(L, 'Planned', { etd: Date.now() + 3600e3, eta: Date.now() + 7 * 3600e3 })
-      bump()
+      // Artifact laneKey: feeder bags by FC and station, line-haul bags by origin city and destination.
+      const lane = (m) => (m.direct ? `F|${m.fc}|${m.to}` : `L|${FCS[m.fc].city}|${m.to}`)
+      const x = createTrip(W.filter((m) => lane(m) === lane(W[0])))
       setSel(x.id)
       toast(`Trip ${x.id} planned; start the handover`)
     }
@@ -140,7 +143,11 @@ export default function WarehouseHandover({ readOnly }) {
     if (!x.rel) return toast('The warehouse must release first', true)
     h.id = 1
     h.cu = 1
-    if (!hovConfirm(t)) hovConfirm(t, true)
+    // Checks not all passed: custody is still accepted, with the recorded discrepancies.
+    if (!hovConfirm(t)) {
+      h.ok = Date.now()
+      t.handover = h.ok
+    }
     x.acc = { by: `${t.drv} · ${who}`, t: Date.now() }
     bump()
     toast(`${t.id}: DMS has custody`)

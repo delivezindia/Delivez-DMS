@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { X } from 'lucide-react'
-import { STATIONS } from '@/config/scope.js'
+import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, LANES } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { FLEET_UI } from '@/data/fleet.js'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { Segment } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { tPos } from '@/pages/OrderToDelivery/TransportManagement/services/transport.js'
+import { allV, fInfo, isEV } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
+import { dest, tripOrders } from '@/data/hub.js'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
-import { Badge, Button, Card, Chip, Table, Td, PageHead } from '@/components/ui'
-import { fT } from '@/utils/format.js'
-import { CITY, FP, LSC, LT_UI, NP, cityVeh, compass, gfOf, gpsOf, isEV, levelOf, llOf, netVeh, stnPos, tAt, trafNear, vehAlerts } from './services/tracking.js'
+import { Badge, Button, Card, Chip, Empty, Table, Td, PageHead } from '@/components/ui'
+import { fT, plural } from '@/utils/format.js'
+import { CITY, FP, LSC, LT_UI, NP, cityVeh, compass, gfOf, gpsOf, h01, levelOf, llOf, netVeh, stnPos, tAt, trafNear, vehAlerts } from './services/tracking.js'
 
 const C = { rider: '#1f4fd1', truck: '#7a4bd1', parked: '#5a6475', off: '#9aa3b2', pend: '#e0a800', done: '#0b7a4b', bad: '#d64545' }
 const LAYERS = [['route', 'Active route'], ['plan', 'Planned path'], ['stops', 'Delivery stops'], ['geo', 'Hub geofences'], ['traf', 'Traffic']]
@@ -19,13 +21,14 @@ const pl = (pts) => pts.map((p) => p.join(',')).join(' ')
 
 function Marker({ v, sel, onPick }) {
   const g = v.f ? gpsOf(v.f) : { st: 'Online' }
-  const fill = g.st !== 'Online' ? C.off : v.k === 't' || v.k === 'n' ? (v.inc ? C.bad : C.truck) : v.k === 'p' ? C.parked : C.rider
-  const r = sel ? 15 : v.k === 'p' ? 8 : 12
+  const fill = g.st !== 'Online' ? C.off : v.k === 't' || v.k === 'n' ? (v.k === 'n' && v.inc ? C.bad : C.truck) : v.k === 'p' ? C.parked : C.rider
+  const n = v.k === 'n'
+  const r = n ? (sel ? 13 : 10) : sel ? 15 : v.k === 'p' ? 8 : 12
   return (
     <g transform={`translate(${v.pos[0]} ${v.pos[1]}) rotate(${v.hd})`} onClick={() => onPick(v.id)} className="cursor-pointer">
-      <title>{`${v.id} · ${v.who} · ${v.spd} km/h`}</title>
+      <title>{`${v.id} · ${n ? v.trip.id : v.who} · ${v.spd} km/h`}</title>
       <circle r={r} fill={fill} stroke={sel ? '#FFCC00' : '#fff'} strokeWidth={sel ? 4 : 2} />
-      {v.k === 'p' ? <text y="4" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff" transform={`rotate(${-v.hd})`}>P</text> : <path d="M0 -8 L6 5 L0 2 L-6 5 Z" fill="#fff" />}
+      {v.k === 'p' ? <text y="4" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff" transform={`rotate(${-v.hd})`}>P</text> : <path d={n ? 'M0 -7 L5 4 L0 2 L-5 4 Z' : 'M0 -8 L6 5 L0 2 L-6 5 Z'} fill="#fff" />}
     </g>
   )
 }
@@ -42,9 +45,15 @@ function CityMapLive({ h, V, sel, onPick }) {
         return <circle key={k} cx={x + 40} cy={y - 30} r={40 + tf * 40} fill={tf > 0.6 ? '#d64545' : tf > 0.4 ? '#e0a800' : '#0b7a4b'} opacity=".13"><title>{`Traffic near ${STATIONS[k].name}: ${tf > 0.6 ? 'heavy' : tf > 0.4 ? 'moderate' : 'light'}`}</title></circle>
       })}
       {L.geo && Object.entries(sp).map(([k, [x, y]]) => <circle key={k} cx={x} cy={y} r={gfOf(k) * LSC} fill="none" stroke="#1f4fd1" strokeWidth="1.5" strokeDasharray="3 5" opacity=".6"><title>{`${STATIONS[k].name} geofence ${gfOf(k)} km`}</title></circle>)}
-      <circle cx={FP[0]} cy={FP[1]} r="34" fill="none" stroke="#111" strokeDasharray="4 4" opacity=".4" />
-      <rect x={FP[0] - 13} y={FP[1] - 13} width="26" height="26" fill="#111" stroke="#FFCC00" strokeWidth="3" />
-      <text x={FP[0] + 20} y={FP[1] + 5} fontSize="12" fontWeight="700">Hub</text>
+      <circle cx={FP[0]} cy={FP[1]} r="34" fill="none" stroke="#1f4fd1" strokeWidth="1.5" strokeDasharray="3 5" opacity=".6" />
+      <rect x={FP[0] - 13} y={FP[1] - 13} width="26" height="26" rx="5" fill="#111" stroke="#FFCC00" strokeWidth="3"><title>{Object.values(FCS).find((f) => f.city === h)?.name ?? 'Hub'}</title></rect>
+      <text x={FP[0] + 20} y={FP[1] + 4} fontSize="12" fontWeight="700">Hub</text>
+      {Object.entries(sp).map(([k, [x, y]]) => (
+        <g key={k}>
+          <rect x={x - 9} y={y - 9} width="18" height="18" rx="4" fill="#111" stroke="#FFCC00" strokeWidth="2.5" />
+          <text x={x + 14} y={y - 10} fontSize="12" fontWeight="700">{STATIONS[k].name.replace(' DS', '')}</text>
+        </g>
+      ))}
       {V.filter((v) => v.k === 'r').map((v) => {
         const s = sel === v.id
         const sp0 = sp[v.stn]
@@ -52,17 +61,11 @@ function CityMapLive({ h, V, sel, onPick }) {
           <g key={`r${v.id}`}>
             {L.plan && <polyline points={pl([sp0, ...v.tr.pts, sp0])} fill="none" stroke={C.parked} strokeDasharray="5 5" strokeWidth={s ? 2 : 1.2} opacity={s ? 0.9 : 0.45} />}
             {L.route && <polyline points={pl([v.pos, ...v.tr.pts.slice(v.tr.i), sp0])} fill="none" stroke={C.rider} strokeWidth={s ? 3.5 : 2} opacity={s ? 1 : 0.6} />}
-            {L.stops && v.tr.os.map((o, i) => <circle key={o.id} cx={v.tr.pts[i][0]} cy={v.tr.pts[i][1]} r="4.5" fill={i < v.tr.i ? (o.st === 'NDR' ? C.bad : C.done) : C.pend} stroke="#fff" />)}
+            {L.stops && v.tr.os.map((o, i) => { const dn = i < v.tr.done; return <circle key={o.id} cx={v.tr.pts[i][0]} cy={v.tr.pts[i][1]} r="4.5" fill={dn ? (o.st === 'NDR' ? C.bad : C.done) : C.pend} stroke="#fff" strokeWidth="1.5"><title>{`${o.awb} · ${dn ? (o.st === 'NDR' ? 'failed' : 'delivered') : 'pending'}`}</title></circle> })}
           </g>
         )
       })}
       {L.route && V.filter((v) => v.k === 't').map((v) => <line key={`t${v.id}`} x1={v.path[0][0]} y1={v.path[0][1]} x2={v.path[1][0]} y2={v.path[1][1]} stroke={C.truck} strokeWidth="2" strokeDasharray="7 5" />)}
-      {Object.entries(sp).map(([k, [x, y]]) => (
-        <g key={k}>
-          <rect x={x - 9} y={y - 9} width="18" height="18" fill="#111" stroke="#FFCC00" strokeWidth="2.5" />
-          <text x={x} y={y - 14} textAnchor="middle" fontSize="12" fontWeight="600" stroke="#f6f6f2" strokeWidth="3" paintOrder="stroke">{STATIONS[k].name.replace(' DS', '')}</text>
-        </g>
-      ))}
       {V.map((v) => <Marker key={v.k + v.id} v={v} sel={sel === v.id} onPick={onPick} />)}
     </svg>
   )
@@ -73,7 +76,7 @@ function NetMap({ V, sel, onPick }) {
   return (
     <svg viewBox="0 0 420 480" className="w-full rounded-lg border border-line bg-[#f6f6f2]" role="img" aria-label="Line-haul network">
       {LANES.map(([a, b]) => <line key={a + b} x1={NP(a)[0]} y1={NP(a)[1]} x2={NP(b)[0]} y2={NP(b)[1]} stroke="#e2e1d9" strokeWidth="3" />)}
-      {L.geo && Object.keys(HUBS).map((k) => <circle key={k} cx={NP(k)[0]} cy={NP(k)[1]} r="16" fill="none" stroke="#1f4fd1" strokeDasharray="3 4" />)}
+      {L.geo && Object.keys(HUBS).map((k) => <circle key={k} cx={NP(k)[0]} cy={NP(k)[1]} r="16" fill="none" stroke="#1f4fd1" strokeDasharray="3 4" opacity=".6" />)}
       {V.map((v) => (
         <g key={`l${v.trip.id}`}>
           {L.plan && <line x1={v.a[0]} y1={v.a[1]} x2={v.b[0]} y2={v.b[1]} stroke={C.parked} strokeDasharray="5 5" />}
@@ -87,26 +90,27 @@ function NetMap({ V, sel, onPick }) {
 }
 
 function VehDrawer({ v, h, net, onClose, onPlay }) {
-  const g = v.f ? gpsOf(v.f) : gpsOf({ id: v.id })
+  const f = v.f || allV().find((x) => x.id === v.id)
+  const g = f ? gpsOf(f) : { st: 'Online', ping: Math.round(1 + h01(v.id) * 3), sig: 4, sim: 'Jio IoT' }
   const T = tAt()
-  const lvl = levelOf(v.id)
-  const loc = v.k === 'p' ? `Parked at ${STATIONS[v.stn].name} · ${llOf(h, v.pos)}` : v.k === 'r' ? (v.tr.st === 'At stop' && v.tr.next ? `At ${v.tr.next.pin}` : `Near ${v.tr.next?.pin ?? STATIONS[v.stn].area} · ${llOf(h, v.pos)}`) : net ? tPos(v.trip).txt : `${CITY[h]} city transfer · ${llOf(h, v.pos)}`
+  const lvl = f ? fInfo(f).lvl : levelOf(v.id)
+  const loc = v.k === 'p' ? `Parked at ${STATIONS[v.stn].name} · ${llOf(h, v.pos)}` : v.k === 'r' ? `${v.tr.st === 'At stop' && v.tr.next ? `At ${v.tr.next.pin}` : `Near ${v.tr.next?.pin ?? STATIONS[v.stn].area}`} · ${llOf(h, v.pos)}` : net ? tPos(v.trip).txt : `${CITY[h]} city transfer · ${llOf(h, v.pos)}`
   const rows = [
     ['Current driver', v.who],
     ['Registration', v.id],
-    ['Active trip', v.k === 'p' ? 'None · available at station' : v.k === 'r' ? `${v.run.id} · ${STATIONS[v.stn].name}` : `${v.trip.id} · ${v.trip.from} → ${v.trip.to}`],
-    ['Shipments', v.k === 'p' ? '0' : v.k === 'r' ? `${v.tr.os.length - v.tr.done} to deliver · ${v.tr.done} done` : `${v.trip.shp ?? v.trip.mfs?.length ?? 0} on board`],
+    ['Active trip', v.k === 'p' ? 'None · available at station' : v.k === 'r' ? `${v.run.id} · ${STATIONS[v.stn].name}` : `${v.trip.id} · ${HUBS[v.trip.from]?.name ?? v.trip.from} → ${dest(v.trip.to)}`],
+    ['Shipments', v.k === 'p' ? '0' : v.k === 'r' ? `${v.tr.os.length - v.tr.done} to deliver · ${v.tr.done} done` : `${tripOrders(v.trip).length} on board`],
     ['Last known location', loc],
     ['Last GPS', LT_UI.ago ? `Recorded ${fT(T)}` : `${g.ping} min ago · ${fT(Date.now() - g.ping * 6e4)}`],
-    [isEV(v.f) ? 'Battery' : 'Fuel', <div key="l" className="grid grid-cols-[1fr_40px] items-center gap-1.5"><div className="h-2.5 overflow-hidden rounded-[5px] bg-panel-2"><i className="block h-full" style={{ width: `${lvl}%`, background: lvl < 35 ? '#D40511' : '#FFCC00' }} /></div><b className="text-[13px]">{lvl}%</b></div>],
-    ['Connectivity', `${g.st} · signal ${g.sig}/5 · ${g.sim}`],
+    [f && isEV(f) ? 'Battery' : 'Fuel', <div key="l" className="grid grid-cols-[1fr_40px] items-center gap-1.5"><div className="h-2.5 overflow-hidden rounded-[5px] bg-panel-2"><i className="block h-full" style={{ width: `${Math.min(100, lvl)}%`, background: lvl > 100 ? '#D40511' : lvl > 85 ? '#e06a00' : '#FFCC00' }} /></div><b className="text-[13px]">{lvl}%</b></div>],
+    ['Connectivity', `${g.st} · signal ${g.sig || 4}/5${g.sim ? ` · ${g.sim}` : ''}`],
   ]
   if (v.k === 'r' && v.tr.next) rows.push(['Next stop', <span key="n"><AwbLink o={v.tr.next} /> · {v.tr.next.pin}</span>])
   return (
     <div className="fixed inset-0 z-[85] flex justify-end bg-black/30" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside role="dialog" aria-modal="true" aria-label={`Vehicle ${v.id}`} className="h-full w-[min(440px,100%)] overflow-auto bg-white p-5 shadow-[-10px_0_30px_rgba(0,0,0,.2)]">
         <header className="mb-3 flex items-center justify-between border-b border-line pb-3">
-          <div><b className="font-mono text-lg">{v.id}</b><br /><small className="text-muted">{v.f?.t ?? v.trip?.vt ?? 'Vehicle'}</small></div>
+          <div><b className="font-mono text-lg">{v.id}</b><br /><small className="text-muted">{f ? f.t : v.trip?.vt ?? ''}</small></div>
           <button onClick={onClose} aria-label="Close" className="grid size-11 place-items-center"><X className="size-5" /></button>
         </header>
         <div className="mb-3 flex flex-wrap gap-2">
@@ -117,7 +121,7 @@ function VehDrawer({ v, h, net, onClose, onPlay }) {
           {rows.map(([k, x]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd>{x}</dd></div>)}
         </dl>
         <div className="mt-4 flex gap-2">
-          <Link to="/fleet-management/vehicle-details" onClick={() => (FLEET_UI.vd = v.id)} className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-line px-3.5 font-semibold hover:border-ink">Fleet record</Link>
+          {f && <Link to="/fleet-management/vehicle-details" onClick={() => (FLEET_UI.vd = f.id)} className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-line px-3.5 font-semibold hover:border-ink">Fleet record</Link>}
           <Button onClick={onPlay}>Play history</Button>
         </div>
       </aside>
@@ -155,27 +159,25 @@ export default function LiveMap() {
     bump()
   }
   const ago = LT_UI.ago
-  const A = vehAlerts(stations)
+  const A = vehAlerts()
 
   return (
     <>
-      <PageHead title="Live map" sub={<>Vehicles with direction, speed and last GPS time, active and planned routes, stops, geofences, traffic and alerts. {ago ? <b>Playback: {fT(T)}</b> : 'Live'}.</>} />
-      <Segment value={LT_UI.mode} onChange={(k) => { LT_UI.mode = k; LT_UI.v = ''; bump() }} items={[['city', `City · ${CITY[h]}`], ['net', 'Line-haul network']]} />
+      <PageHead title="Live map" sub={<>Vehicles with direction, speed and last GPS time, active and planned routes, stops, geofences, traffic and alerts. {ago ? <b>Playback: {fT(T)}</b> : 'Live'}.</>} actions={<Segment value={LT_UI.mode} onChange={(k) => { LT_UI.mode = k; LT_UI.v = ''; bump() }} items={[['city', `City · ${CITY[h]}`], ['net', 'Line-haul network']]} />} />
       <div className="mb-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] [&>section]:mb-0">
-        <Card title={net ? 'Line-haul network' : `${CITY[h]} · ${V.length} vehicle${V.length === 1 ? '' : 's'}`}>
+        <Card title={net ? 'Line-haul network' : `${CITY[h]} · ${plural(V.length, 'vehicle')}`}>
           <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
-            {LAYERS.map(([k, l]) => <label key={k} className="flex items-center gap-1.5 text-[14px]"><input type="checkbox" checked={!!LT_UI.lay[k]} onChange={(e) => { LT_UI.lay[k] = e.target.checked ? 1 : 0; bump() }} />{l}</label>)}
+            {LAYERS.map(([k, l]) => <label key={k} className="flex items-center gap-1.5 text-[14px]"><input type="checkbox" checked={!!LT_UI.lay[k]} onChange={(e) => { LT_UI.lay[k] = e.target.checked ? 1 : 0; bump() }} />{` ${l}`}</label>)}
           </div>
           {net ? <NetMap V={V} sel={sel} onPick={pick} /> : <CityMapLive h={h} V={V} sel={sel} onPick={pick} />}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button small onClick={togglePlay}>{play ? 'Pause' : 'Play history'}</Button>
-            <input type="range" min="0" max="240" step="5" value={240 - ago} className="min-w-[160px] flex-1" aria-label="Time" onChange={(e) => { setPlay(false); LT_UI.ago = 240 - +e.target.value; bump() }} />
-            <b className="min-w-[90px] text-[14px]">{ago ? `${Math.floor(ago / 60)}h ${ago % 60}m ago` : 'Live'}</b>
+            <input type="range" min="0" max="240" step="5" value={240 - ago} className="min-w-[160px] flex-1" aria-label="Playback time" onChange={(e) => { setPlay(false); LT_UI.ago = 240 - +e.target.value; bump() }} />
+            <span className="min-w-[90px] text-[14px]">{ago ? `${Math.floor(ago / 60)}h ${ago % 60}m ago` : 'Live'}</span>
             {ago > 0 && <Button small onClick={() => { setPlay(false); LT_UI.ago = 0; bump() }}>Back to live</Button>}
           </div>
           <p className="mt-2 text-[13px] text-muted">
-            {[['Rider', C.rider], ['Truck', C.truck], ['Parked', C.parked], ['GPS offline', C.off], ['Pending stop', C.pend], ['Delivered', C.done], ['Failed or alert', C.bad]].map(([l, c]) => <span key={l} className="mr-3 whitespace-nowrap"><i className="mr-1 inline-block size-2.5 rounded-full align-middle" style={{ background: c }} />{l}</span>)}
-            <br />Arrows point in the direction of travel; tap a vehicle for details.
+            {[['Rider', C.rider], ['Truck', C.truck], ['Parked', C.parked], ['GPS offline', C.off], ['Pending stop', C.pend], ['Delivered', C.done], ['Failed or alert', C.bad]].map(([l, c], i, all) => <i key={l} className="not-italic"><i className="mr-1 inline-block size-2.5 rounded-full align-middle" style={{ background: c }} />{l}{i < all.length - 1 ? ' ' : '. Arrows point in the direction of travel; tap a vehicle for details.'}</i>)}
           </p>
         </Card>
         <div className="flex flex-col gap-4 [&>section]:mb-0">
@@ -184,24 +186,24 @@ export default function LiveMap() {
               <ul className="flex flex-col gap-2 text-[14px]">
                 {A.slice(0, 8).map((a, i) => <li key={i}><Badge tone={a[1]}>{a[0]}</Badge> <b>{a[2]}</b><br /><small className="text-muted">{a[3]} · {fT(a[4])}</small></li>)}
               </ul>
-            ) : <p className="text-muted">No breakdown, temperature or GPS alerts</p>}
+            ) : <Empty>No breakdown, temperature or GPS alerts</Empty>}
           </Card>
           <Card title="Vehicles">
             {V.length ? (
               <Table cols={['Vehicle', 'Speed', 'Last GPS', '']}>
                 {V.map((v) => {
-                  const g = v.f ? gpsOf(v.f) : { st: 'Online', ping: 1 + Math.floor(v.spd % 4) }
+                  const g = v.f ? gpsOf(v.f) : { st: 'Online', ping: Math.round(1 + h01(v.id) * 3) }
                   return (
                     <tr key={v.k + v.id} className={sel === v.id ? '[&>td]:bg-brand/10' : ''}>
-                      <Td><span className="font-mono text-[13px]">{v.id}</span><br /><small className="text-muted">{v.who}</small></Td>
-                      <Td className="whitespace-nowrap">{v.spd} km/h</Td>
-                      <Td className="whitespace-nowrap">{ago ? fT(T) : g.st === 'Online' ? `${g.ping} min ago` : <span className="font-semibold text-accent">{g.st}</span>}</Td>
+                      <Td className="font-mono"><small>{v.id}</small><br /><small className="font-sans text-muted">{v.who}</small></Td>
+                      <Td num>{v.spd} km/h</Td>
+                      <Td className="whitespace-nowrap"><small>{ago ? fT(T).split(', ').pop() : g.st === 'Online' ? `${g.ping} min ago` : <span className="font-semibold text-accent">{g.st}</span>}</small></Td>
                       <Td><Button small onClick={() => pick(v.id)}>Details</Button></Td>
                     </tr>
                   )
                 })}
               </Table>
-            ) : <p className="text-muted">{ago ? 'No vehicles moving at this time' : 'No vehicles on the road'}</p>}
+            ) : <Empty>{ago ? 'No vehicles moving at this time' : 'No vehicles on the road'}</Empty>}
           </Card>
         </div>
       </div>

@@ -27,8 +27,8 @@ export const UI_STATE = {
   slotOff: {}, // 'stn|slot|day0' → closed
   slotExtra: {}, // stn → [extra slots]
   slotRes: [], // checkout holds { k, s, d, exp }
-  // Local date (toISOString would give the UTC date, one day early before 05:30 IST).
-  blackouts: [{ k: 'BLR-KRM', d: ((t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`)(new Date(Date.now() + 3 * 864e5)), r: 'City marathon road closures' }],
+  blackouts: [], // { k, d: 'YYYY-MM-DD', r } — none seeded, as in the artifact
+
   pinBlk: {}, // PIN → reason, set by Network planning › Serviceability
   zoneOff: {}, // station → time its zone was disabled
   // Next ids continue from the artifact seed, as in the artifact: OMS-240226, DZ502000252…, MF3130, LH905, FRT/26-27/4114.

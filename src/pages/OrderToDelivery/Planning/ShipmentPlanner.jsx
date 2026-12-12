@@ -6,7 +6,7 @@ import { Button, Card, Empty, LinkBtn, PageHead, StatusBadge, Table, Td, useToas
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { fD } from '@/utils/format.js'
 import { SLOTS, cgOf, dayCount, holidayOf, i2d, next7, planShipment, plCap, plDay, promisedDay, suggestDay, unplan } from './services/planning.js'
-import { Head, NoStations, StationSelect, usePlanning } from './components/parts.jsx'
+import { Head, NoStations, StationSelect, Sub, usePlanning } from './components/parts.jsx'
 
 const cellTone = (n, cap) => (n > cap ? 'bg-[#fde8ea]' : n > cap * 0.85 ? 'bg-brand-soft' : '')
 const selCls = 'min-h-9 rounded-md border border-line bg-white px-1.5 text-sm'
@@ -26,7 +26,7 @@ export default function ShipmentPlanner({ readOnly }) {
     let n = 0
     let late = 0
     unplanned.forEach((o) => {
-      const d = suggestDay(o)
+      const d = suggestDay(o, L)
       o.plan = { d, slot: o.slot || 'Any time', by: `Auto-plan · ${who}`, t: Date.now() }
       n++
       if (d > promisedDay(o)) late++
@@ -53,6 +53,7 @@ export default function ShipmentPlanner({ readOnly }) {
       ) : (
         <>
           <Card title="Capacity by station and day">
+            <Sub>Red: over capacity · amber: above 85%. Unplanned shipments are counted on their estimated day.</Sub>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] border-collapse text-[13px]">
                 <thead>
@@ -66,8 +67,8 @@ export default function ShipmentPlanner({ readOnly }) {
                     <tr key={s}>
                       <td className="border border-line p-1.5"><b>{STATIONS[s].name}</b><br /><small className="text-muted">{plCap(s)} drops/day</small></td>
                       {next7().map((d) => {
-                        const n = dayCount(s, d)
-                        const cap = plCap(s, d)
+                        const n = dayCount(s, d, L)
+                        const cap = plCap(s)
                         return (
                           <td key={d} className={`border border-line p-1.5 ${cellTone(n, cap)}`}>
                             {holidayOf(d) && <small className="block">Holiday</small>}
@@ -80,13 +81,12 @@ export default function ShipmentPlanner({ readOnly }) {
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-[13.5px] text-muted">Red: over capacity · amber: above 85%. Unplanned shipments are counted on their estimated day.</p>
           </Card>
           <Card title={`Unplanned · ${unplanned.length}`}>
             {unplanned.length ? (
               <Table cols={['Shipment', 'Station', 'Stage', 'Promised by', 'Estimated day', 'Plan for', 'Slot', '']}>
                 {unplanned.slice(0, 60).map((o) => {
-                  const sug = suggestDay(o)
+                  const sug = suggestDay(o, L)
                   const p = pick[o.id] ?? { d: sug, slot: SLOTS.includes(o.slot) ? o.slot : 'Any time' }
                   const set = (x) => setPick((q) => ({ ...q, [o.id]: { ...p, ...x } }))
                   return (

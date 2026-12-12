@@ -1,9 +1,32 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useScope } from '@/context/ScopeContext.jsx'
-import { Note } from '@/components/ui'
+import { Note, Tabs } from '@/components/ui'
 import { CITIES, DATE_RANGES, FULFILMENT_CENTRES as FCS, REGIONS, STATIONS } from '@/config/scope.js'
-import { CLOSED } from '@/data/network.js'
+import { CLOSED, NETWORK, VCAP, fcCity, tripCost } from '@/data/network.js'
+import { tripOrders } from '@/data/hub.js'
+import { rangeOK, useNetwork } from '@/hooks/useNetwork.js'
+
+// Control-tower view of the scoped network, built the way the command centre counts:
+// trips are the ones carrying at least one shipment in scope (any date, any lane), and stock
+// transfers follow the date range and, when a hub is picked, that hub.
+export function useTower() {
+  const net = useNetwork()
+  return useMemo(() => {
+    const ids = new Set(net.orders.map((o) => o.id))
+    const { scope, cityOK } = net
+    const T = NETWORK.trips.filter((t) => tripOrders(t).some((o) => ids.has(o.id)))
+    const STO =
+      scope.biz && scope.biz !== 'ful'
+        ? []
+        : NETWORK.transfers.filter((x) => rangeOK(scope.rng, x.t) && (scope.hub ? x.from === scope.hub || x.to === scope.hub : cityOK(fcCity(x.from)) || cityOK(fcCity(x.to))))
+    return { ...net, T, STO }
+  }, [net])
+}
+
+// Line-haul cost carried by a trip's shipments: trip cost times their share of the vehicle's weight capacity.
+export const tripWtOf = (t) => tripOrders(t).reduce((a, o) => a + o.wt, 0)
+export const allocOf = (t) => tripCost(t) * Math.min(1, tripWtOf(t) / (VCAP[t.vt] || 5000))
 
 export const countBy = (L) => L.reduce((c, o) => ((c[o.st] = (c[o.st] || 0) + 1), c), {})
 // Still on its way: not delivered, returned, cancelled, consolidated or split.
@@ -59,6 +82,20 @@ export function ScopeNote() {
     </Note>
   )
 }
+
+// Tab row above the national, regional, city, business and hub dashboards.
+export const CcTabs = () => (
+  <Tabs
+    items={[
+      ['/control-tower/national-dashboard', 'National'],
+      ['/control-tower/regional-dashboard', 'Regional'],
+      ['/control-tower/city-dashboard', 'City'],
+      ['/control-tower/business-dashboard', 'Business'],
+      ['/control-tower/hub-dashboard', 'Hub'],
+      ['/control-tower/operations-war-room', 'War room'],
+    ]}
+  />
+)
 
 // Small select used in page headers (region / city / hub pickers).
 export const HeadSelect = ({ value, onChange, options, label }) => (

@@ -1,4 +1,3 @@
-import { NETWORK } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { oxy } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { Button, Card, Empty, Grid, Kpis, LinkBtn, PageHead, Table, Td, useToast } from '@/components/ui'
@@ -17,9 +16,9 @@ function DevMap({ x }) {
     <>
       <svg viewBox={`0 0 ${W} ${Hh}`} className="w-full rounded-lg border border-line bg-panel" role="img" aria-label="Planned and actual path">
         <polyline points={plan.map((p) => p.join(',')).join(' ')} fill="none" stroke="#1f4fd1" strokeWidth="2" strokeDasharray="6 4" />
-        <polyline points={act.map((p) => p.join(',')).join(' ')} fill="none" stroke="#d64545" strokeWidth="2" />
+        <polyline points={act.map((p) => p.join(',')).join(' ')} fill="none" stroke="#d64545" strokeWidth="2.5" />
         {plan.slice(1, -1).map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="5" fill="#1f4fd1" />)}
-        <rect x={W / 2 - 8} y={Hh / 2 - 8} width="16" height="16" fill="#111" stroke="#FFCC00" strokeWidth="2" />
+        <rect x={W / 2 - 8} y={Hh / 2 - 8} width="16" height="16" rx="3" fill="#111" stroke="#FFCC00" strokeWidth="2" />
       </svg>
       <div className="mt-2 flex gap-4 text-[12.5px]"><span><i className="mr-1 inline-block h-0.5 w-5 bg-[#1f4fd1] align-middle" />Planned</span><span><i className="mr-1 inline-block h-0.5 w-5 bg-[#d64545] align-middle" />Actual (GPS)</span></div>
     </>
@@ -27,21 +26,21 @@ function DevMap({ x }) {
 }
 
 export default function RouteDeviation({ readOnly }) {
-  const { stations, user } = useRE()
+  const { drs, user } = useRE()
   const toast = useToast()
-  const D = NETWORK.drs.filter((d) => d.st === 'Open' && d.ids.length && stations.includes(d.stn)).map(devOfRun).sort((a, b) => b.dv - a.dv)
+  const D = drs.filter((d) => d.st === 'Open' && d.ids.length).map(devOfRun).sort((a, b) => b.dv - a.dv)
   const head = <PageHead title="Route deviation" sub="Planned path against the path the crew actually drove, from GPS. Deviations over 15% need a reason." />
   if (!D.length) return <>{head}<Empty>No open runs</Empty></>
   const x = D.find((r) => r.d.id === RE_UI.rdv) ?? D.find((r) => r.dv > 0.15) ?? D[0]
-  const pc = (v) => `${(v * 100).toFixed(1)}%`
+  const pc = (v) => `${(v * 100).toFixed(0)}%`
 
   return (
     <>
       {head}
       <Kpis items={[
-        { v: D.filter((r) => r.dv > 0.15).length, l: 'Runs over 15%' },
+        { v: D.filter((r) => r.dv > 0.15).length, l: 'Runs over 15%', tone: D.some((r) => r.dv > 0.15) ? 'y' : undefined },
         { v: D.filter((r) => r.dv > 0.15 && !RDEV[r.d.id]?.w).length, l: 'Without a reason', tone: 'r' },
-        { v: D.filter((r) => RDEV[r.d.id]?.ok).length, l: 'Reviewed' },
+        { v: D.filter((r) => RDEV[r.d.id]?.ok).length, l: 'Reviewed', tone: 'g' },
       ]} />
       <Grid>
         <Card title={`${x.d.id} · ${x.d.rider}`}>
@@ -50,7 +49,7 @@ export default function RouteDeviation({ readOnly }) {
             <KV rows={[['Planned', `${x.pl.toFixed(1)} km`], ['Actual', `${x.ac.toFixed(1)} km`], ['Deviation', <span key="d" className={x.dv > 0.15 ? 'font-semibold text-accent' : ''}>{pc(x.dv)}</span>], ['Reason', RDEV[x.d.id]?.w || 'Not given']]} />
           </div>
         </Card>
-        <Card title="Runs" sticky>
+        <Card title="Runs">
           <Table cols={['Run', 'Planned#', 'Actual#', 'Deviation#', 'Reason', '']}>
             {D.map((r) => {
               const rv = RDEV[r.d.id] || {}
@@ -58,13 +57,13 @@ export default function RouteDeviation({ readOnly }) {
               return (
                 <tr key={r.d.id} className={r === x ? '[&>td]:bg-brand/10' : ''}>
                   <Td><LinkBtn className="font-mono" onClick={() => { RE_UI.rdv = r.d.id; bump() }}>{r.d.id}</LinkBtn><br /><small className="text-muted">{r.d.rider}</small></Td>
-                  <Td num>{r.pl.toFixed(1)}</Td><Td num>{r.ac.toFixed(1)}</Td>
+                  <Td num>{r.pl.toFixed(1)} km</Td><Td num>{r.ac.toFixed(1)} km</Td>
                   <Td num className={over ? 'font-semibold text-accent' : ''}>{pc(r.dv)}</Td>
                   <Td>{over ? (
-                    <select className="min-h-9 rounded-lg border-[1.5px] border-line bg-white px-2 text-[14px]" disabled={readOnly} value={rv.w || ''} onChange={(e) => rdvW(r.d.id, e.target.value)}>
+                    <select aria-label="Reason" className="min-h-9 rounded-lg border-[1.5px] border-line bg-white px-2 text-[14px]" disabled={readOnly} value={rv.w || ''} onChange={(e) => rdvW(r.d.id, e.target.value)}>
                       <option value="">Select</option>{RDEVR.map((w) => <option key={w}>{w}</option>)}
                     </select>
-                  ) : <span className="text-muted">Within tolerance</span>}</Td>
+                  ) : <small className="text-muted">Within tolerance</small>}</Td>
                   <Td>{rv.ok ? <span className="font-semibold text-ok">Reviewed</span> : over && rv.w && !readOnly && <Button small onClick={() => { rdvAck(r.d.id, user.name); toast('Deviation reviewed') }}>Mark reviewed</Button>}</Td>
                 </tr>
               )

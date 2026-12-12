@@ -8,14 +8,14 @@ import { HT, Sub, useTM } from './components/parts.jsx'
 const ecost = (t) => tripKm(t) * (VCOST[t.vt] || 40) * 0.7
 
 export default function EmptyKm({ readOnly }) {
-  const { trips, cityOK } = useTM()
+  const { trips, bags } = useTM()
   const toast = useToast()
   const T = trips.filter((t) => t.kind === 'Line-haul' && t.st === 'Arrived')
   const km = T.reduce((a, t) => a + tripKm(t), 0)
   const E = T.filter((t) => !t.bh)
   const ekm = E.reduce((a, t) => a + tripKm(t), 0)
   const c = E.reduce((a, t) => a + ecost(t), 0)
-  const M = bhCands(trips, cityOK).filter((x) => x.bags.length || x.rto)
+  const M = bhCands(trips, bags).filter((x) => x.bags.length || x.rto)
   // Artifact ekmAll: every returning vehicle with freight gets its backhaul.
   const ekmAll = () => {
     let n = 0

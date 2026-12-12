@@ -5,12 +5,12 @@ import { createPortal } from 'react-dom'
 import { Link, Route, Routes, useNavigate } from 'react-router-dom'
 import { MoreHorizontal } from 'lucide-react'
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { BUSINESSES, STATIONS } from '@/config/scope.js'
+import { BUSINESSES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { CH_TO_BIZ, HOUR, SLA_H, ST } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, LinkBtn, Modal, PageHead, Td, useToast } from '@/components/ui'
-import { plural } from '@/utils/format.js'
-import { LC, assignRider, addNote, bestRider, blockOf, isTerminal, lastEventAt, lcStage, log } from './services/lifecycle.js'
+import { LC, bestRiderFor, blockOf, lastEventAt, lcStage, log } from './services/lifecycle.js'
+import { allocate1 } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { DEFAULT_GROUPS, GROUPS, syncState } from './components/deliveryColumns.jsx'
 import { Check } from './components/parts.jsx'
 import { actionsFor, useRecordActions } from './components/RecordActions.jsx'
@@ -27,16 +27,16 @@ const sortVal = { created: (o) => o.created, sla: (o) => o.sla, updated: lastEve
 const viewOK = {
   '': () => true,
   exc: (o) => ['NDR', 'RTO'].includes(o.st) || !!o.hold || !!o.blk,
-  due4: (o, now) => !isTerminal(o) && o.sla >= now && o.sla < now + 4 * HOUR,
+  due4: (o, now) => o.sla > now && o.sla - now < 4 * HOUR && !['DEL', 'RTO', 'CXL'].includes(o.st),
   codofd: (o) => o.st === 'OFD' && o.pay === 'COD',
   nosync: (o) => syncState(o)[0] !== 'Synced',
   unasg: (o) => o.st === 'DS',
 }
 const slaOK = {
   '': () => true,
-  breached: (o, now) => !isTerminal(o) && o.sla < now,
-  due4: (o, now) => !isTerminal(o) && o.sla >= now && o.sla < now + 4 * HOUR,
-  today: (o, now) => !isTerminal(o) && new Date(o.sla).toDateString() === new Date(now).toDateString(),
+  breached: (o, now) => o.sla < now && !['DEL', 'RTO', 'CXL'].includes(o.st),
+  due4: (o, now) => o.sla - now < 4 * HOUR && o.sla > now,
+  today: (o, now) => new Date(o.sla).toDateString() === new Date(now).toDateString(),
 }
 const squash = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, '')
 
@@ -98,7 +98,7 @@ function RowMenu({ o, onRun }) {
 }
 
 function DeliveryList({ readOnly }) {
-  const { orders, stations } = useNetwork()
+  const { orders, scope, cityOK } = useNetwork()
   const toast = useToast()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -129,7 +129,7 @@ function DeliveryList({ readOnly }) {
         (!f.pay || o.pay === f.pay) &&
         slaOK[f.sla](o, now) &&
         (!f.src || o.src === f.src) &&
-        (!q || ((hay) => hay.toLowerCase().includes(q) || squash(hay).includes(qs))([o.id, o.awb, o.ref, o.inv, o.cust, o.phone, o.pin, o.city, o.rider].join(' '))),
+        (!q || ((hay) => hay.toLowerCase().includes(q) || squash(hay).includes(qs))([o.id, o.awb, o.ref, o.inv, o.cust, o.phone, o.pin, STATIONS[o.stn].cn, o.rider, o.drs].join(' '))),
       )
       .sort((a, b) => (sortVal[f.sort](a) - sortVal[f.sort](b)) * f.dir)
   }, [orders, f, view])
@@ -139,7 +139,8 @@ function DeliveryList({ readOnly }) {
   const shown = list.slice(pg * PAGE, pg * PAGE + PAGE)
   const cols = GROUPS.filter(([k]) => groups.includes(k))
   const selected = orders.filter((o) => sel.has(o.id)) // only what is in the current scope
-  const stnOpts = [...new Set([...stations, ...orders.map((o) => o.stn)])].filter((k) => STATIONS[k])
+  // Stations in scope (a fulfilment centre picked as the header hub brings in its city's stations).
+  const stnOpts = Object.keys(STATIONS).filter((k) => (scope.hub ? k === scope.hub || (FCS[scope.hub] && STATIONS[k].city === FCS[scope.hub].city) : cityOK(STATIONS[k].city)))
   const now = Date.now()
   const pageAllOn = shown.length > 0 && shown.every((o) => sel.has(o.id))
 
@@ -152,7 +153,7 @@ function DeliveryList({ readOnly }) {
     const text = toCsv(rows)
     try {
       await navigator.clipboard.writeText(text)
-      toast(`${plural(rows.length, 'row')} copied as CSV`)
+      toast(`${rows.length} rows copied as CSV`)
     } catch {
       setCsv(text)
     }
@@ -162,14 +163,18 @@ function DeliveryList({ readOnly }) {
   const bulk = {
     assign: () => {
       let n = 0
-      selected.filter((o) => o.st === 'DS').forEach((o) => { if (assignRider(o, bestRider(o)[0])) n++ })
+      const ex = {}
+      selected.filter((o) => o.st === 'DS').forEach((o) => {
+        const b = bestRiderFor(o, ex)
+        if (b) { ex[b.r] = (ex[b.r] || 0) + 1; allocate1(o, b.r); n++ }
+      })
       toast(`${n} assigned`)
       done()
     },
     labels: () => {
       const w = selected.filter((o) => o.awb)
       if (!w.length) return toast('None of the selected have an AWB', true)
-      toast(`Opening ${plural(w.length, 'label')}`)
+      toast(`Opening ${w.length} labels`)
       navigate(`/delivery-management/labels-and-documents?doc=label&id=${w.map((o) => o.id).join(',')}`)
     },
     resched: () => {
@@ -179,7 +184,8 @@ function DeliveryList({ readOnly }) {
       done()
     },
     note: () => {
-      selected.forEach((o) => addNote(o, 'Bulk review done', user?.roleLabel ?? 'Ops user'))
+      // a bulk review note goes on each record without a history entry, as in the artifact
+      selected.forEach((o) => o.notes.push({ t: Date.now(), who: user?.roleLabel ?? 'Ops user', text: 'Bulk review done' }))
       toast(`Note added to ${selected.length}`)
       done()
     },
@@ -190,7 +196,7 @@ function DeliveryList({ readOnly }) {
   return (
     <>
       <PageHead
-        title={`All deliveries · ${plural(list.length, 'record')}`}
+        title={`All deliveries · ${list.length} records`}
         sub="The central record of every delivery from OMS and WMS: who, where, when, how it is paid, its sync state and audit history."
         actions={
           <>
@@ -274,7 +280,7 @@ function DeliveryList({ readOnly }) {
             <tbody className="[&>tr:hover>td]:bg-[#fbfaf5]">
               {!shown.length && <tr><td colSpan={99}><Empty>No deliveries match these filters</Empty></td></tr>}
               {shown.map((o) => (
-                <tr key={o.id} className={!isTerminal(o) && o.sla < now ? '[&>td]:bg-[#fde8ea]' : ''} title={blockOf(o) || undefined}>
+                <tr key={o.id} className={o.sla < now && !['DEL', 'RTO', 'CXL', 'SPL', 'CON'].includes(o.st) ? '[&>td]:bg-[#fde8ea]' : ''} title={blockOf(o) || undefined}>
                   <Td><Check checked={sel.has(o.id)} onChange={(on) => setSel((p) => { const n = new Set(p); if (on) n.add(o.id); else n.delete(o.id); return n })} label={`Select ${o.id}`} /></Td>
                   {cols.flatMap(([k, , c]) => c.map(([l, cell]) => <Td key={k + l}>{cell(o)}</Td>))}
                   <Td><RowMenu o={o} onRun={run} /></Td>

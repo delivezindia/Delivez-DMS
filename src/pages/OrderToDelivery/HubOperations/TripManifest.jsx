@@ -9,8 +9,8 @@ import { bump } from '@/data/store.js'
 import { VVOL, mVol, tType } from '@/pages/OrderToDelivery/TransportManagement/services/transport.js'
 import { Badge, Button, Card, Empty, Field, Grid, Modal, PageHead, inputCls, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
-import { mfRecon, mfaOf } from './services/hubOps.js'
-import { Bar, KV, Sub, useHub } from './components/parts.jsx'
+import { HUB_UI, mfRecon, mfaOf } from './services/hubOps.js'
+import { KV, Sub, UBar, useHub } from './components/parts.jsx'
 
 const REASONS = ['Bag added after closure', 'Bag offloaded for space', 'Wrong destination on a bag', 'Vehicle changed']
 const APPROVERS = [ROLES.SUPER_ADMIN, ROLES.NATIONAL_OPS_HEAD, ROLES.CITY_OPS_MANAGER, ROLES.HUB_MANAGER]
@@ -24,15 +24,18 @@ const ApRow = ({ done, label, hint, children }) => (
 )
 
 export default function TripManifest({ readOnly }) {
-  const { trips } = useHub()
+  const { TR } = useHub()
   const { user } = useAuth()
   const toast = useToast()
   const [params] = useSearchParams()
-  const [sel, setSel] = useState(() => params.get('trip') || '')
+  const qTrip = params.get('trip') || ''
+  if (qTrip && HUB_UI.mfwQ !== qTrip) { HUB_UI.mfwQ = qTrip; HUB_UI.mfw = qTrip }
+  const sel = HUB_UI.mfw ?? ''
+  const setSel = (v) => { HUB_UI.mfw = v; bump() }
   const [dlg, setDlg] = useState('')
   const [err, setErr] = useState('')
   const [f, setF] = useState({ reason: REASONS[0], text: '' })
-  const L = trips.slice(-30).reverse()
+  const L = TR.slice(-30).reverse()
   const t = L.find((x) => x.id === sel) ?? L.find((x) => x.st === 'Planned') ?? L[0]
   const who = user?.roleLabel ?? 'Ops user'
   const head = (
@@ -82,7 +85,7 @@ export default function TripManifest({ readOnly }) {
           <KV rows={[['Registration', <span className="font-mono">{t.veh}</span>], ['Vehicle class', `${t.vt} · ${VCLS[TCLS[t.vt]] ?? 'Truck'}`], ['Driver', <>{t.drv} · <span className="font-mono">{crewId(t)}</span></>], ['Capacity', `${cap.toLocaleString('en-IN')} kg · ${VVOL[t.vt] || '—'} m³`]]} />
         </Card>
         <Card title="Shipment summary">
-          <KV rows={[['Total shipments', os.length], ['Bags', ms.length], ['Loose cargo', loose ? plural(loose, 'piece') : 'None'], ['Weight', <>{wt} of {cap.toLocaleString('en-IN')} kg <Bar pct={(wt / cap) * 100} /></>], ['Volume', `${vol.toFixed(2)} m³${VVOL[t.vt] ? ` of ${VVOL[t.vt]}` : ''}`]]} />
+          <KV rows={[['Total shipments', os.length], ['Bags', ms.length], ['Loose cargo', loose ? plural(loose, 'piece') : 'None'], ['Weight', <>{wt} of {cap.toLocaleString('en-IN')} kg <UBar u={Math.round((wt / cap) * 100)} /></>], ['Volume', `${vol.toFixed(2)} m³${VVOL[t.vt] ? ` of ${VVOL[t.vt]}` : ''}`]]} />
         </Card>
         <Card title="Scan reconciliation">
           <div className="mb-2 grid grid-cols-3 gap-2 text-center">

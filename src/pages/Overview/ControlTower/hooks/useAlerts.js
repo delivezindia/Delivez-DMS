@@ -3,7 +3,6 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { CITIES, STATIONS } from '@/config/scope.js'
 import { CLOSED, HOUR, stationCity, fcCity } from '@/data/network.js'
-import { systemHealth } from '@/data/integrations.js'
 import { inr } from '@/utils/format.js'
 import { useNow } from '../components/shared.jsx'
 
@@ -32,7 +31,10 @@ const save = (fn) => {
   subs.forEach((f) => f())
 }
 
-function derive({ orders, trips, drs, transfers, stations }, now) {
+// Service health the alert centre watches (the artifact's fixed demo list; only degraded services raise an alert).
+const HEALTH = [['OMS order feed', 'Operational', 120], ['WMS order feed', 'Operational', 95], ['AWB & label service', 'Operational', 60], ['Tracking API', 'Operational', 140], ['SMS / WhatsApp gateway', 'Degraded', 2400], ['UPI COD collections', 'Operational', 310]]
+
+function derive({ orders, trips, drs, transfers }, now) {
   const A = []
   const add = (id, sev, title, ent, own, t, go) => A.push({ id, sev, title, ent, own, t, go })
   const open = (o) => !CLOSED.includes(o.st)
@@ -49,7 +51,8 @@ function derive({ orders, trips, drs, transfers, stations }, now) {
   trips.filter((t) => t.sealOk === false).forEach((t) =>
     add(`SEAL-${t.id}`, 'P1', 'Seal mismatch on arrival', `${t.id} · ${t.veh}`, 'Security & loss prevention', t.arr, { to: '/transport-management/line-haul-and-feeder-trips' }),
   )
-  stations.forEach((k) => {
+  // Every station in the network is checked against the scoped orders (a Bengaluru FC feeds stations in other cities).
+  Object.keys(STATIONS).forEach((k) => {
     const n = orders.filter((o) => o.stn === k && ['INB', 'DS'].includes(o.st)).length
     if (n >= 3) add(`BKL-${k}`, n >= 6 ? 'P2' : 'P3', `Station backlog: ${n} shipments not out`, STATIONS[k].name, `City ops · ${CITIES[stationCity(k)]}`, now - 2 * HOUR, { to: '/lastmile-dispatch/manual-dispatch' })
   })
@@ -63,8 +66,8 @@ function derive({ orders, trips, drs, transfers, stations }, now) {
   transfers.filter((x) => x.st === 'Received with variance').forEach((x) =>
     add(`STO-${x.id}`, 'P3', 'Transfer received short', x.id, 'Finance & COD', x.arr, { to: '/hub-operations/stock-transfers' }),
   )
-  systemHealth().filter((h) => h.status !== 'Operational').forEach((h) =>
-    add(`SYS-${h.name}`, 'P2', `${h.name} degraded`, `${h.ms} ms response`, 'IT on-call', now - 40 * 60e3, null),
+  HEALTH.filter((h) => h[1] !== 'Operational').forEach(([name, , ms]) =>
+    add(`SYS-${name}`, 'P2', `${name} degraded`, `${ms} ms response`, 'IT on-call', now - 40 * 60e3, null),
   )
   return A
 }
@@ -88,5 +91,6 @@ export function useAlerts() {
   const update = useCallback((id, patch) => save((p) => ({ ...p, state: { ...p.state, [id]: { ...p.state[id], ...patch } } })), [])
   const raise = useCallback((a) => save((p) => ({ ...p, manual: [...p.manual, { ...a, id: `MAN-${Date.now()}`, t: Date.now(), go: null }] })), [])
 
-  return { alerts, update, raise, now }
+  // Deadlines are checked against the moment of rendering, so an alert whose deadline is "now" already counts as overdue.
+  return { alerts, update, raise, now: Date.now() }
 }

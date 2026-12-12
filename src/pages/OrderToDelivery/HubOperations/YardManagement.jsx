@@ -1,3 +1,4 @@
+import { gt } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
@@ -8,7 +9,7 @@ export default function YardManagement({ readOnly }) {
   const { fac: f, cityOK } = useHub()
   const toast = useToast()
   const list = yardList(f)
-  const occ = Object.values(YARD).filter((y) => y.f === f && y.bay && !y.out && !y.dock)
+  const occ = Object.entries(YARD).filter(([, y]) => y.f === f && y.bay && !y.out && !y.dock).map(([id, y]) => ({ id, bay: y.bay }))
   const state = (t, dir) => {
     const y = YARD[t.id]
     if (y?.dock) return `At dock ${y.dock}`
@@ -40,7 +41,7 @@ export default function YardManagement({ readOnly }) {
                       {!y?.in && !(dir === 'Inbound' && t.st === 'Departed') && <Button small variant="primary" onClick={() => {
                         const used = new Set(Object.values(YARD).filter((x) => x.f === f && x.bay && !x.out).map((x) => x.bay))
                         const bay = BAYS.find((b) => !used.has(b)) ?? ''
-                        YARD[t.id] = { ...y, f, dir, veh: t.veh, in: Date.now(), bay }
+                        YARD[t.id] = { f, in: Date.now(), bay }
                         bump()
                         toast(`${t.veh} gated in · parked at ${bay || 'overflow'}`)
                       }}>Gate in</Button>}
@@ -50,7 +51,7 @@ export default function YardManagement({ readOnly }) {
                         if (!a) return toast('No dock free in the next 24 h', true)
                         a.st = 'Checked in'
                         a.s = Math.min(a.s, Date.now())
-                        Object.assign(y, { dock: a.dock, dkT: Date.now(), bay: '' })
+                        y.dock = a.dock
                         bump()
                         toast(`${t.veh} at dock ${a.dock} for ${a.kind.toLowerCase()}`)
                       }}>Send to dock</Button>}
@@ -73,7 +74,7 @@ export default function YardManagement({ readOnly }) {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1.5">
           {BAYS.map((b) => {
             const y = occ.find((x) => x.bay === b)
-            return <div key={b} className={`rounded-lg border-[1.5px] px-2 py-1.5 text-xs ${y ? 'border-ink bg-brand-soft' : 'border-dashed border-line'}`}><b className="block font-mono">{b}</b>{y ? y.veh : 'Free'}</div>
+            return <div key={b} className={`rounded-lg border-[1.5px] px-2 py-1.5 text-xs ${y ? 'border-ink bg-brand-soft' : 'border-dashed border-line'}`}><b className="block font-mono">{b}</b>{y ? gt(y.id)?.veh : 'Free'}</div>
           })}
         </div>
       </Card>

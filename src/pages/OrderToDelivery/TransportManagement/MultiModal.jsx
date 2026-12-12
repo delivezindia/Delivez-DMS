@@ -1,3 +1,4 @@
+import { allocate1 } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS } from '@/data/network.js'
 import { dest } from '@/data/hub.js'
@@ -10,9 +11,9 @@ import { HT, Sub, useTM } from './components/parts.jsx'
 const hubN = (k) => HUBS[k]?.name ?? k
 
 export default function MultiModal({ readOnly }) {
-  const { orders, trips, cityOK } = useTM()
+  const { orders, trips, bags } = useTM()
   const toast = useToast()
-  const W = waitBags(cityOK).filter((m) => FCS[m.fc].city !== hubOf(m.to))
+  const W = waitBags(bags).filter((m) => FCS[m.fc].city !== hubOf(m.to))
   const Dr = orders.filter(droneOK)
   const T = trips.filter((t) => t.mode && t.mode !== 'Road')
   const book = (m, o) => {
@@ -69,7 +70,7 @@ export default function MultiModal({ readOnly }) {
               <Td><AwbLink o={o} /></Td>
               <Td>{STATIONS[o.stn].name}</Td>
               <Td num>{o.wt} kg</Td>
-              <Td>{!readOnly && <Button small onClick={() => { droneGo(o); toast(`${o.awb} dispatched by drone`) }}>Dispatch by drone</Button>}</Td>
+              <Td>{!readOnly && <Button small onClick={() => { droneGo(o, allocate1); toast(`${o.awb} dispatched by drone`) }}>Dispatch by drone</Button>}</Td>
             </tr>
           ))}
         </HT>

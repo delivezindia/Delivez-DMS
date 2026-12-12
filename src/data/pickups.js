@@ -30,7 +30,7 @@ export const dayLabel = (t) => {
 }
 export const todayIdx = () => (new Date().getDay() + 6) % 7 // Monday = 0
 // Merchant that ships a merchant-sourced order (matched by name only).
-export const merOf = (o) => o.mer ?? MER[Math.floor(h01(o.id + 'mer') * MER.length)]
+export const merOf = (o) => o.mer ?? MER[Math.floor(h01(o.id + 'm') * MER.length)]
 
 // End of a 'HH:MM–HH:MM' window on the given day.
 export const winEnd = (date, win) => {
@@ -112,14 +112,14 @@ export const ENDED = 'That pickup window has already ended. Choose a later windo
 
 // Creates today's request for every active schedule due today (Scheduled pickups › Create today's
 // requests). A reserved schedule's crew and vehicle are assigned straight away unless the merchant
-// is on hold (or the window has already ended).
+// is on hold.
 export function generateToday(scheds = SCHEDULES) {
   let n = 0
   scheds
     .filter((s) => s.on && s.days[todayIdx()] && !PICKUPS.some((p) => p.sched === s.id && p.t >= day0()))
     .forEach((s) => {
       const p = addPickup({ id: nextPkId(5000), mer: s.mer, stn: s.stn, addr: `${s.mer} warehouse, ${STATIONS[s.stn].area}`, slot: s.slot, pk: s.pk, sched: s.id, ap: true })
-      if (s.res && s.r && !MERCHANT.hold[s.mer] && !winPassed(day0(), s.slot)) Object.assign(p, { r: s.r, v: s.v, win: s.slot, st: 'Assigned' })
+      if (s.res && s.r && !MERCHANT.hold[s.mer]) Object.assign(p, { r: s.r, v: s.v, win: s.slot, st: 'Assigned' })
       n++
     })
   return n

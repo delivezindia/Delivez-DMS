@@ -11,7 +11,7 @@ import { fD, fT, inr, plural } from '@/utils/format.js'
 import { log } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { Segment, Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
-import { CARR, CBK, CSTK, RA_UI, book, cbBags, quote } from './services/resource.js'
+import { CARR, CBK, CSTK, RA_UI, VOIDED, book, cbBags, quote } from './services/resource.js'
 import { KV, Pipeline, useRA } from './components/parts.jsx'
 
 const VOID = ['Label damaged', 'Order cancelled', 'Wrong service', 'Duplicate AWB']
@@ -98,7 +98,7 @@ export default function CarrierBooking({ readOnly }) {
           <Sub>Voiding returns the order to intake; the number is never reused.</Sub>
           {R.length ? (
             <Table cols={['AWB', 'Shipment', 'Issued', 'Destination', '']}>
-              {R.map((o) => <tr key={o.id}><Td className="font-mono">{o.awb}</Td><Td><AwbLink o={o} /></Td><Td>{fT((o.ev.find((e) => e.s === 'RTD') || o).t ?? o.created)}</Td><Td>{dest(mfDest(o))}</Td><Td><Link to="/delivery-management/labels-and-documents" className="font-semibold text-info hover:underline">Reprint label</Link>{!readOnly && <> · <LinkBtn onClick={() => { setWhy(VOID[0]); setVd(o) }}>Void</LinkBtn></>}</Td></tr>)}
+              {R.map((o) => <tr key={o.id}><Td className="font-mono">{o.awb}</Td><Td><AwbLink o={o} /></Td><Td>{fT(o.ev.find((e) => e.s === 'RTD')?.t || o.created)}</Td><Td>{dest(mfDest(o))}</Td><Td><Link to="/delivery-management/labels-and-documents" className="font-semibold text-info hover:underline">Reprint label</Link>{!readOnly && <> · <LinkBtn onClick={() => { setWhy(VOID[0]); setVd(o) }}>Void</LinkBtn></>}</Td></tr>)}
             </Table>
           ) : <Empty>Every issued AWB is bagged</Empty>}
         </Card>
@@ -157,7 +157,7 @@ export default function CarrierBooking({ readOnly }) {
         </Modal>
       )}
       {vd && (
-        <Modal title={`Void AWB ${vd.awb}?`} onClose={() => setVd(null)} footer={<><Button variant="primary" onClick={() => { const old = vd.awb; vd.awb = ''; vd.st = 'NEW'; log(vd, FCS[vd.fc].name, `AWB ${old} voided: ${why}`); setVd(null); bump(); toast(`${old} voided; order back in intake`) }}>Void</Button><Button onClick={() => setVd(null)}>Cancel</Button></>}>
+        <Modal title={`Void AWB ${vd.awb}?`} onClose={() => setVd(null)} footer={<><Button variant="primary" onClick={() => { const old = vd.awb; VOIDED.push({ awb: old, o: vd.id, r: why, t: Date.now(), by: who }); vd.awb = ''; vd.st = 'NEW'; log(vd, FCS[vd.fc].name, `AWB ${old} voided: ${why}`); setVd(null); bump(); toast(`${old} voided; order back in intake`) }}>Void</Button><Button onClick={() => setVd(null)}>Cancel</Button></>}>
           <Field label="Reason"><select className={inputCls} value={why} onChange={(e) => setWhy(e.target.value)}>{VOID.map((v) => <option key={v}>{v}</option>)}</select></Field>
         </Modal>
       )}

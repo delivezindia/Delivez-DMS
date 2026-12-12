@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, LANES, VCOST, hubDist } from '@/data/network.js'
-import { Button, Card, Empty, Field, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
+import { HUBS, LANES, NETWORK, VCOST, hubDist } from '@/data/network.js'
+import { Button, Card, Field, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fmtN, inr } from '@/utils/format.js'
 import { addLane, lh, simNet } from './services/networkPlan.js'
+import { Sub } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
 
 export default function NetworkPlanning({ readOnly }) {
-  const { trips, cityOK } = useNetwork()
+  const { cityOK } = useNetwork()
   const toast = useToast()
   const H = Object.keys(HUBS)
   const [f, setF] = useState({ sc: 'add', a: H[0], b: H[5] })
@@ -24,7 +25,8 @@ export default function NetworkPlanning({ readOnly }) {
     toast(`Corridor ${HUBS[f.a].name} ⇄ ${HUBS[f.b].name} added`)
   }
   const stationsOf = (h) => Object.keys(STATIONS).filter((k) => STATIONS[k].city === h)
-  const tripsBetween = (a, b) => trips.filter((t) => (t.from === a && t.to === b) || (t.from === b && t.to === a)).length
+  // Every trip on the lane (artifact S.trips), not only those in the header scope.
+  const tripsBetween = (a, b) => NETWORK.trips.filter((t) => (t.from === a && t.to === b) || (t.from === b && t.to === a)).length
 
   return (
     <>
@@ -40,6 +42,7 @@ export default function NetworkPlanning({ readOnly }) {
         </Table>
       </Card>
       <Card title="Add corridor and simulate network">
+        <Sub>{sim ? (sim.sc === 'add' ? `Scenario: new corridor ${HUBS[sim.a].name} ⇄ ${HUBS[sim.b].name}.` : `Scenario: ${HUBS[sim.a].name} closed.`) : 'Times include 2 h handling at each hub.'}</Sub>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-3">
           <Field label="Scenario"><select className={inputCls} value={f.sc} onChange={(e) => setF((q) => ({ ...q, sc: e.target.value }))}><option value="add">Add a corridor</option><option value="close">Close a hub</option></select></Field>
           <Field label="From / hub"><select className={inputCls} value={f.a} onChange={(e) => setF((q) => ({ ...q, a: e.target.value }))}>{H.map((h) => <option key={h} value={h}>{HUBS[h].name}</option>)}</select></Field>
@@ -54,10 +57,10 @@ export default function NetworkPlanning({ readOnly }) {
           <tr><Td>Hub pairs unreachable</Td><Td>{now.un}</Td><Td>{sim ? sim.r.un : ''}</Td></tr>
           <tr><Td>Corridors</Td><Td>{LANES.length}</Td><Td>{sim ? sim.lanes : ''}</Td></tr>
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">{sim ? (sim.sc === 'add' ? `Scenario: new corridor ${HUBS[sim.a].name} ⇄ ${HUBS[sim.b].name}.` : `Scenario: ${HUBS[sim.a].name} closed.`) : 'Times include 2 h handling at each hub.'}</p>
       </Card>
       <Kpis items={[{ v: H.length, l: 'Gateways' }, { v: LANES.length, l: 'Line-haul lanes' }, { v: Object.keys(STATIONS).length, l: 'Delivery stations' }, { v: Object.values(STATIONS).reduce((a, s) => a + s.pins.length, 0), l: 'PIN codes' }]} />
       <Card title="Route hierarchy">
+        <Sub>Gateway → fulfilment centres and delivery stations → PIN codes.</Sub>
         {H.filter(cityOK).map((h) => {
           const fcs = Object.entries(FCS).filter(([, v]) => v.city === h)
           const sts = stationsOf(h)
@@ -70,24 +73,19 @@ export default function NetworkPlanning({ readOnly }) {
             </div>
           )
         })}
-        <p className="mt-2 text-[13.5px] text-muted">Gateway → fulfilment centres and delivery stations → PIN codes.</p>
       </Card>
       <Card title="Hub connectivity">
         <Table cols={['From', 'To', 'Distance#', 'Transit', 'Departures', 'Trips · period#']}>
           {LANES.map(([a, b]) => {
             const d = hubDist(a, b)
-            return <tr key={a + b}><Td>{HUBS[a].name}</Td><Td>{HUBS[b].name}</Td><Td num>{fmtN(d * 7)} km</Td><Td>{lh(a, b)} h</Td><Td>{d < 120 ? '3 daily' : 'Daily 21:00'}</Td><Td num>{tripsBetween(a, b)}</Td></tr>
+            return <tr key={a + b}><Td>{HUBS[a].name}</Td><Td>{HUBS[b].name}</Td><Td num>{fmtN(d * 7)} km</Td><Td>{(2 + d * 0.045).toFixed(1)} h</Td><Td>{d < 120 ? '3 daily' : 'Daily 21:00'}</Td><Td num>{tripsBetween(a, b)}</Td></tr>
           })}
         </Table>
       </Card>
       <Card title="Coverage gaps">
-        {H.filter((h) => !stationsOf(h).length).length ? (
-          <Table cols={['Gateway', 'Gap']}>
-            {H.filter((h) => !stationsOf(h).length).map((h) => <tr key={h}><Td>{HUBS[h].name}</Td><Td>No delivery station · city not served for last mile</Td></tr>)}
-          </Table>
-        ) : (
-          <Empty>Nothing to show in this scope</Empty>
-        )}
+        <Table empty cols={['Gateway', 'Gap']}>
+          {H.filter((h) => !stationsOf(h).length).map((h) => <tr key={h}><Td>{HUBS[h].name}</Td><Td>No delivery station · city not served for last mile</Td></tr>)}
+        </Table>
       </Card>
     </>
   )

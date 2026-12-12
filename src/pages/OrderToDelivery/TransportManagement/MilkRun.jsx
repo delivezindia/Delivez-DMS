@@ -1,13 +1,13 @@
+import { allocate1, sugR } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { Link } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
-import { cityName } from '@/data/network.js'
 import { BULK_RUNS, DAYS, MERCHANT, PICKUPS, PKWIN, SCHEDULES, vNeed } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Chip, Empty, PageHead, Td, useToast } from '@/components/ui'
 import { MILK, fo, milkPlan, mkGo, mkStop } from './services/transport.js'
 import { HT, Sub, UBar, lk, useTM } from './components/parts.jsx'
 
-const stnName = (k) => `${STATIONS[k].name}, ${cityName(STATIONS[k].city)}`
+const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 
 export default function MilkRun({ readOnly }) {
   const { orders, stations } = useTM()
@@ -28,7 +28,7 @@ export default function MilkRun({ readOnly }) {
     toast(`${a.length} pickups consolidated into ${id}`)
   }
   const go = (k) => {
-    const r = mkGo(k, milkPlan(k, orders))
+    const r = mkGo(k, milkPlan(k, orders), sugR, allocate1)
     toast(`${r.id}: ${r.stops.length} stops for ${r.r}`)
   }
 

@@ -1,25 +1,25 @@
 import { useNavigate } from 'react-router-dom'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { VCAP, VCOST } from '@/data/network.js'
-import { MFS, dest, loadOk, tripWt } from '@/data/hub.js'
+import { dest, loadOk, tripWt } from '@/data/hub.js'
 import { Badge, Button, Card, Grid, Kpis, PageHead, StatusBadge, Td, useToast } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { inr } from '@/utils/format.js'
 import { startTrip } from './services/hubOps.js'
-import { Bar, HT, Sub, useHub } from './components/parts.jsx'
+import { HT, Sub, UBar, useHub } from './components/parts.jsx'
 
 export default function Outbound({ readOnly }) {
-  const { orders, trips, drs, cityOK } = useHub()
+  const { orders, drs, MF, TR } = useHub()
   const toast = useToast()
   const nav = useNavigate()
-  const planned = trips.filter((t) => t.st === 'Planned')
-  const waiting = MFS.filter((m) => m.st === 'Closed' && !m.trip && cityOK(m.fc.split('-')[0]))
+  const planned = TR.filter((t) => t.st === 'Planned')
+  const waiting = MF.filter((m) => !m.trip)
   const hl = orders.filter((o) => o.hl && o.st !== 'DEL').concat(orders.filter((o) => o.hl && o.st === 'DEL').slice(-5))
-  const dispatch = (t) => {
+  const dispatch = (t, msg = 'scanned and departed') => {
     if (!t.handover) return toast(`${t.id}: dispatch blocked · finish warehouse handover scans and checks first`, true)
     if (!loadOk(t)) return toast(`${t.id}: dispatch blocked · load ${tripWt(t)} kg exceeds ${t.vt} capacity`, true)
     if (startTrip(t) === false) return toast(`${t.id}: dispatch blocked · finish warehouse handover scans and checks first`, true)
-    toast(`${t.id} scanned and departed`)
+    toast(`${t.id} ${msg}`)
   }
 
   return (
@@ -37,7 +37,7 @@ export default function Outbound({ readOnly }) {
                 <Td className="font-mono">{t.id}<br /><small className="font-sans text-muted">{dest(t.to)}</small></Td>
                 <Td>{t.veh}<br /><small className="text-muted">{t.vt} · {cap.toLocaleString('en-IN')} kg</small></Td>
                 <Td num>{(t.mfs || []).length}</Td>
-                <Td className="min-w-[130px]"><Bar pct={(w / cap) * 100} /><small>{w} kg</small></Td>
+                <Td className="min-w-[130px]"><UBar u={Math.round((w / cap) * 100)} /><small>{w} kg</small></Td>
                 <Td>{t.handover ? <Badge tone="g">Confirmed</Badge> : <Badge tone="y">Pending</Badge>}</Td>
                 <Td>{!ok ? <span className="font-semibold text-accent">Overloaded · re-plan</span> : t.handover ? <span className="font-semibold text-ok">Cleared to dispatch</span> : 'Waiting for handover'}</Td>
                 <Td>{!readOnly && ok && (t.handover ? <Button small variant="yellow" onClick={() => dispatch(t)}>Dispatch</Button> : <Button small onClick={() => nav(`/hub-operations/warehouse-handover?trip=${t.id}`)}>Handover</Button>)}</Td>
@@ -50,7 +50,7 @@ export default function Outbound({ readOnly }) {
         <Card title="Hyperlocal bypass">
           <Sub>No feeder trip, no station inbound: shipments leave the FC with the rider.</Sub>
           <HT cols={['Shipment', 'Route', 'Status', 'Saved']}>
-            {hl.map((o) => <tr key={o.id}><Td><ShipLink o={o} /></Td><Td>{FCS[o.fc]?.name ?? o.fc} → customer</Td><Td><StatusBadge st={o.st} /></Td><Td>≈3 h · {inr((VCOST['14 ft'] * 35) / 12)}</Td></tr>)}
+            {hl.map((o) => <tr key={o.id}><Td><ShipLink o={o} /></Td><Td>{FCS[o.fc].name} → customer</Td><Td><StatusBadge st={o.st} /></Td><Td>≈3 h · {inr((VCOST['14 ft'] * 35) / 12)}</Td></tr>)}
           </HT>
         </Card>
       )}
@@ -65,7 +65,7 @@ export default function Outbound({ readOnly }) {
       <Grid>
         <Card title="Trips ready to depart">
           <HT cols={['Trip', 'Lane', 'Vehicle', 'Bags#', '']}>
-            {planned.map((t) => <tr key={t.id}><Td className="font-mono">{t.id}</Td><Td>{t.from} → {STATIONS[t.to]?.name ?? t.to}</Td><Td className="font-mono">{t.veh}</Td><Td num>{(t.mfs || []).length}</Td><Td>{!readOnly && <Button small variant="primary" onClick={() => dispatch(t)}>Depart</Button>}</Td></tr>)}
+            {planned.map((t) => <tr key={t.id}><Td className="font-mono">{t.id}</Td><Td>{t.from} → {STATIONS[t.to]?.name ?? t.to}</Td><Td className="font-mono">{t.veh}</Td><Td num>{(t.mfs || []).length}</Td><Td>{!readOnly && <Button small variant="primary" onClick={() => dispatch(t, 'departed')}>Depart</Button>}</Td></tr>)}
           </HT>
         </Card>
         <Card title="Bags waiting for a vehicle">

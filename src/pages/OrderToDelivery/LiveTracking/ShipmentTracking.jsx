@@ -25,7 +25,7 @@ export default function ShipmentTracking() {
           <Button variant="primary" onClick={() => go(q)}>Track</Button>
         </div>
         {!LT_UI.q && (
-          <p className="mt-2 text-[14px] text-muted">Try {orders.filter((x) => x.awb).slice(-3).map((x, i) => <span key={x.id}>{i > 0 && ', '}<LinkBtn className="font-mono" onClick={() => go(x.awb)}>{x.awb}</LinkBtn></span>)}</p>
+          <p className="mt-2 text-[14px] text-muted">Try {orders.slice(-3).map((x, i) => <span key={x.id}>{i > 0 && ', '}<LinkBtn className="font-mono" onClick={() => go(x.awb || x.id)}>{x.awb || x.id}</LinkBtn></span>)}</p>
         )}
       </Card>
       {LT_UI.q && !o && <Empty>No shipment found for {LT_UI.q}</Empty>}
@@ -34,7 +34,7 @@ export default function ShipmentTracking() {
           <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="font-mono text-2xl font-bold">{o.awb || o.id}</h2>
-              <p className="text-[14px] text-muted">{o.cust} · {STATIONS[o.stn].city} {o.pin} · {o.opt}</p>
+              <p className="text-[14px] text-muted">{o.cust} · {STATIONS[o.stn].cn} {o.pin} · {o.opt}</p>
             </div>
             <StatusBadge st={o.st} />
           </div>

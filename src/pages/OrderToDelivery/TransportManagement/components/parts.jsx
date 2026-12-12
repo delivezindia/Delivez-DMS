@@ -3,16 +3,20 @@ import { Link } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { Empty, Table } from '@/components/ui'
 import { MFS } from '@/data/hub.js'
+import { NETWORK } from '@/data/network.js'
 import { CHAIN } from '../services/transport.js'
 
-// Network in scope plus the bags holding an order in scope (artifact MF()).
+// Network in scope plus the bags holding an order in scope (artifact MF()) and the trips carrying
+// one of those bags (artifact TR()), so business, date range and city scope match the artifact.
 export function useTM() {
   const net = useNetwork()
-  const bags = useMemo(() => {
+  const { bags, trips } = useMemo(() => {
     const ids = new Set(net.orders.map((o) => o.id))
-    return MFS.filter((m) => m.ids.some((i) => ids.has(i)))
+    const B = MFS.filter((m) => m.ids.some((i) => ids.has(i)))
+    const inB = new Set(B.map((m) => m.id))
+    return { bags: B, trips: NETWORK.trips.filter((t) => (t.mfs || []).some((i) => inB.has(i))) }
   }, [net])
-  return { ...net, bags }
+  return { ...net, bags, trips }
 }
 // Artifact .bar: a thin yellow progress bar.
 export const PBar = ({ p }) => (

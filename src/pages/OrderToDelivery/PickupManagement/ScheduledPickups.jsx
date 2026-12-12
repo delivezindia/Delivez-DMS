@@ -6,7 +6,7 @@ import { DAYS, PKWIN, SCHEDULES, day0, generateToday, todayIdx } from '@/data/pi
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Field, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { plural } from '@/utils/format.js'
-import { VehicleOptions, usePickups } from './components/parts.jsx'
+import { Sub, VehicleOptions, usePickups } from './components/parts.jsx'
 
 export default function ScheduledPickups({ readOnly }) {
   const { pickups, stations } = usePickups()
@@ -54,6 +54,7 @@ export default function ScheduledPickups({ readOnly }) {
         actions={!readOnly && <Button variant="yellow" onClick={generate}>Create today’s requests</Button>}
       />
       <Card title="This week">
+        <Sub>Reserved schedules are shown in dark. One-off requests show the number for each day.</Sub>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] table-fixed border-collapse text-[13px]">
             <thead>
@@ -91,7 +92,6 @@ export default function ScheduledPickups({ readOnly }) {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[13.5px] text-muted">Reserved schedules are shown in dark. One-off requests show the number for each day.</p>
       </Card>
       <Card title="Recurring schedules">
         <Table cols={['Merchant', 'Days', 'Window', 'Expected packages#', 'Crew', 'Vehicle', 'Status', '']}>

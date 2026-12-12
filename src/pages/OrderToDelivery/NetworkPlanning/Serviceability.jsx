@@ -3,13 +3,13 @@ import { useNetwork } from '@/hooks/useNetwork.js'
 import { FULFILMENT_CENTRES as FCS, STATIONS, stationOfPin } from '@/config/scope.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Chip, Field, LinkBtn, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { addrIQ } from '@/pages/OrderToDelivery/DeliveryManagement/AddressIntelligence.jsx'
-import { CARGOC, NETPLAN, RAD, SUSPEND_REASONS, VEHC, inPoly, kmOf, polyOf, radOf, svc } from './services/networkPlan.js'
+import { CARGOC, NETPLAN, RAD, SUSPEND_REASONS, VEHC, addrTest, inPoly, kmOf, polyOf, radOf, svc } from './services/networkPlan.js'
 
 export default function Serviceability({ readOnly }) {
   const { stations } = useNetwork()
   const toast = useToast()
-  const [pin, setPin] = useState('560034')
+  const { pin } = NETPLAN
+  const setPin = (v) => { NETPLAN.pin = v; bump() }
   const [cg, setCg] = useState('gen')
   const [vh, setVh] = useState('Two-wheeler')
   const [addr, setAddr] = useState('')
@@ -21,7 +21,7 @@ export default function Serviceability({ readOnly }) {
 
   const aPin = (addr.match(/\b[1-9]\d{5}\b/) || [''])[0]
   const aStn = aPin && stationOfPin(aPin)
-  const aIQ = aStn && addrIQ(addr, aPin)
+  const aIQ = aStn && addrTest(addr, aStn)
   const suspended = Object.entries(NETPLAN.pinBlk)
 
   const suspend = () => {
@@ -91,7 +91,7 @@ export default function Serviceability({ readOnly }) {
         {k ? (
           <>
             <p className="mb-1.5 mt-3">
-              {r.ok ? <Badge tone="g">Serviceable</Badge> : <Badge tone="r">Suspended</Badge>} · {STATIONS[k].name} · {r.km} km from station · {r.inR ? `inside the ${radOf(k)} km geofence` : <span className="font-semibold text-accent">outside the {radOf(k)} km geofence</span>}
+              {r.ok ? <Badge tone="g">Serviceable</Badge> : <Badge tone="r">Suspended</Badge>} · {STATIONS[k].name}, {STATIONS[k].cn} · {r.km} km from station · {r.inR ? `inside the ${RAD} km geofence` : <span className="font-semibold text-accent">outside the {RAD} km geofence</span>}
             </p>
             <Table cols={['Service', 'Available', 'Note']}>
               {r.L.map(([s, on, note]) => <tr key={s}><Td>{s}</Td><Td>{on ? <Badge tone="g">Yes</Badge> : <Badge tone="r">No</Badge>}</Td><Td><small>{note}</small></Td></tr>)}
@@ -110,9 +110,9 @@ export default function Serviceability({ readOnly }) {
         <Table cols={['Station', 'PIN codes', 'Geofence', 'Same day', 'Status']}>
           {stations.map((s) => (
             <tr key={s}>
-              <Td>{STATIONS[s].name}</Td>
+              <Td>{STATIONS[s].name}, {STATIONS[s].cn}</Td>
               <Td>{STATIONS[s].pins.map((p, i) => <span key={p}>{i > 0 && ', '}<LinkBtn onClick={() => setPin(p)} className="font-mono">{p}</LinkBtn>{NETPLAN.pinBlk[p] && <> <Chip>Off</Chip></>}</span>)}</Td>
-              <Td>{radOf(s)} km radius</Td>
+              <Td>{RAD} km radius</Td>
               <Td>{Object.values(FCS).some((f) => f.city === STATIONS[s].city) ? 'Yes' : 'No'}</Td>
               <Td>{STATIONS[s].pins.some((p) => NETPLAN.pinBlk[p]) ? <Badge tone="y">Partly suspended</Badge> : <Badge tone="g">Live</Badge>}</Td>
             </tr>

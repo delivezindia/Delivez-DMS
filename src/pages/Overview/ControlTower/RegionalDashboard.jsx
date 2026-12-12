@@ -1,39 +1,39 @@
 import { useSearchParams } from 'react-router-dom'
-import { useNetwork } from '@/hooks/useNetwork.js'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { CITIES, REGIONS, STATIONS } from '@/config/scope.js'
-import { HUBS, RIDERS, VCAP, fcCity, metrics, stationCity, tripAlloc, tripCost, tripKm } from '@/data/network.js'
+import { HUBS, RIDERS, VCAP, fcCity, metrics, stationCity, tripCost, tripKm } from '@/data/network.js'
+import { hubCity, tripOrders } from '@/data/hub.js'
 import { Bars, Card, Chip, Empty, Grid, Kpis, LinkBtn, Meter, PageHead, SlaBadge, Table, Td } from '@/components/ui'
 import { fmtN, inr, pct } from '@/utils/format.js'
-import { HeadSelect, ScopeNote, SetInHeader, useOpenIn } from './components/shared.jsx'
+import { CcTabs, HeadSelect, ScopeNote, SetInHeader, allocOf, tripWtOf, useOpenIn, useTower } from './components/shared.jsx'
 
 export default function RegionalDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
   const openIn = useOpenIn()
-  const net = useNetwork()
+  const net = useTower()
   const q = params.get('reg')
   const r = REGIONS[scope.reg] ? scope.reg : REGIONS[q] ? q : 'S' // an unknown ?reg falls back instead of crashing
   const { name: rn, cities: hs } = REGIONS[r]
   const L = net.orders.filter((o) => hs.includes(o.city) || hs.includes(fcCity(o.fc)))
   const m = metrics(L)
-  const T = net.trips.filter((t) => hs.includes(t.from) || hs.includes(STATIONS[t.to] ? stationCity(t.to) : t.to))
+  const T = net.T.filter((t) => hs.includes(t.from) || hs.includes(t.to) || hs.includes(hubCity(t.to)))
 
   const lanes = {}
   T.filter((t) => t.kind === 'Line-haul').forEach((t) => {
     const k = [t.from, t.to].sort().join('–')
     const x = (lanes[k] ??= { trips: 0, run: 0, shp: 0, km: 0, cost: 0, alloc: 0, wt: 0, cap: 0 })
     x.trips++
-    x.shp += t.shp || 0
+    x.shp += tripOrders(t).length
     x.km += tripKm(t)
     x.cost += tripCost(t)
-    x.alloc += tripAlloc(t) || 0
-    x.wt += t.wt || 0
+    x.alloc += allocOf(t)
+    x.wt += tripWtOf(t)
     x.cap += VCAP[t.vt] || 5000
     if (t.st === 'Departed') x.run++
   })
 
-  const lh = T.reduce((a, t) => a + tripAlloc(t), 0)
+  const lh = T.reduce((a, t) => a + allocOf(t), 0)
   const lm = m.del * 38 + L.filter((o) => o.att).reduce((a, o) => a + o.att * 38, 0)
   const fm = L.length * 22
   const hd = L.length * 9 * 3
@@ -41,6 +41,7 @@ export default function RegionalDashboard() {
 
   return (
     <>
+      <CcTabs />
       <PageHead
         title={`${rn} region: ${Object.keys(lanes).length} corridors, ${inr(total)} operating cost`}
         sub="Regional hubs, transport corridors, capacity and costs."
@@ -122,7 +123,7 @@ export default function RegionalDashboard() {
             fmt={(v) => `${v}%`}
             rows={hs.map((h) => {
               const sts = Object.keys(STATIONS).filter((k) => stationCity(k) === h)
-              const cap = sts.reduce((a, k) => a + RIDERS[k].length, 0) * 20
+              const cap = sts.length * (RIDERS[sts[0]]?.length ?? 0) * 20
               const load = L.filter((o) => o.city === h && ['DS', 'OFD', 'INB'].includes(o.st)).length
               return [`${CITIES[h]} last mile`, Math.round((load / Math.max(1, cap)) * 100)]
             })}

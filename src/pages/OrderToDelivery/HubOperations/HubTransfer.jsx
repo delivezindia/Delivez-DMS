@@ -5,8 +5,8 @@ import { h01 } from './services/hubOps.js'
 import { HT, useHub } from './components/parts.jsx'
 
 export default function HubTransfer() {
-  const { trips } = useHub()
-  const L = trips.filter((t) => t.kind === 'Line-haul').slice(-25).reverse()
+  const { TR } = useHub()
+  const L = TR.filter((t) => t.kind === 'Line-haul').slice(-25).reverse()
   return (
     <>
       <PageHead title="Hub transfers" sub="Inter-hub movements with the full chain of custody: who held the shipments, from when, under which seal." />
@@ -14,7 +14,7 @@ export default function HubTransfer() {
           <HT cols={['Trip', 'Lane', 'Chain of custody', 'Gaps']}>
             {L.map((t) => {
               const bags = (t.mfs || []).map(gm).filter(Boolean)
-              const allRec = bags.every((m) => m.bscan || m.xd || m.rec)
+              const allRec = bags.every((m) => m.rec || m.bscan)
               const arr = !!t.arr
               const pl = t.st === 'Planned'
               const gaps = [t.sealOk === false && 'Seal mismatch', arr && !allRec && Date.now() - t.arr > 6 * 3600e3 && 'Bags unscanned over 6 h'].filter(Boolean)
