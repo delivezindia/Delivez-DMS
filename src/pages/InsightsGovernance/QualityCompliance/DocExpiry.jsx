@@ -20,7 +20,7 @@ export default function DocExpiry({ readOnly }) {
       <Card title={`Documents · ${L.length}`}>
         {L.length ? (
           <Table cols={['Document', 'For', 'Type', 'Expires', 'Status', '']}>
-            {L.slice(0, 80).map((x) => <tr key={x.n + x.w}><Td>{x.n}</Td><Td>{x.w}</Td><Td>{x.k}</Td><Td>{fD(new Date(`${x.d}T00:00:00`))}</Td><Td><Badge tone={x.dd < 0 ? 'r' : x.dd <= 30 ? 'y' : 'g'}>{x.dd < 0 ? `Expired ${-x.dd} d ago` : x.dd <= 30 ? `Due in ${x.dd} d` : 'Valid'}</Badge></Td><Td>{x.dd <= 30 && !readOnly && <Button small onClick={() => toast(renew(x))}>Record renewal</Button>}</Td></tr>)}
+            {L.slice(0, 80).map((x, i) => <tr key={`${x.n}|${x.w}|${x.k}|${i}`}><Td>{x.n}</Td><Td>{x.w}</Td><Td>{x.k}</Td><Td>{fD(new Date(`${x.d}T00:00:00`))}</Td><Td><Badge tone={x.dd < 0 ? 'r' : x.dd <= 30 ? 'y' : 'g'}>{x.dd < 0 ? `Expired ${-x.dd} d ago` : x.dd <= 30 ? `Due in ${x.dd} d` : 'Valid'}</Badge></Td><Td>{x.dd <= 30 && !readOnly && <Button small onClick={() => toast(renew(x))}>Record renewal</Button>}</Td></tr>)}
           </Table>
         ) : <Empty>Nothing due</Empty>}
         {L.length > 80 && <p className="mt-2 text-[13.5px] text-muted">Showing the first 80 of {L.length}.</p>}

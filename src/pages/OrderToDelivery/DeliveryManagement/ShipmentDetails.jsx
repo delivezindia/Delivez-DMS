@@ -11,6 +11,9 @@ import { Button, Card, Empty, Grid, PageHead, StatusBadge, Table, Td, useToast }
 import { fD, fT, inr } from '@/utils/format.js'
 import * as L from './services/lifecycle.js'
 import { addrIQ } from './services/address.js'
+import { podOn } from '@/pages/OrderToDelivery/PodCompliance/services/pod.js'
+import { tickets } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
+import { claims } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
 import { clientOf, deliveryId, riderVehicle, volWt } from './components/deliveryColumns.jsx'
 import { ServiceChips, StageBar } from './components/parts.jsx'
 import { actionsFor, useRecordActions } from './components/RecordActions.jsx'
@@ -304,7 +307,8 @@ export default function ShipmentDetails({ readOnly }) {
       <>
         <KV rows={[['Current', o.blk ? 'Blocked by WMS' : o.hold ? 'On hold' : o.st === 'NDR' ? `Failed delivery: ${o.ndr?.r ?? ''}` : o.icp ? 'Intercepted' : 'None'], o.vErr && ['Validation', o.vErr.join(', ')]]} />
         <T2 cols={['Ticket / claim', 'Type', 'Status']}>
-          {o.hold && <tr><Td className="font-mono">{`TK-${o.id.replace(/\D/g, '').slice(-5)}`}</Td><Td>{String(o.hold)}</Td><Td>Open</Td></tr>}
+          {tickets().filter((x) => x.o === o.id).map((x) => <tr key={x.id}><Td className="font-mono">{x.id}</Td><Td>{x.cat}</Td><Td>{x.st}</Td></tr>)}
+          {claims().filter((x) => x.o === o.id).map((x) => <tr key={x.id}><Td className="font-mono">{x.id}</Td><Td>{x.ty} claim</Td><Td>{x.st}</Td></tr>)}
         </T2>
       </>
     ),
@@ -316,18 +320,24 @@ export default function ShipmentDetails({ readOnly }) {
         </T2>
       </>
     ),
-    POD: o.pod ? (
+    // Artifact sdTab (POD wrapper): the proof list set in POD & Compliance › POD configuration for the
+    // shipment's business, under the tab whether or not it is delivered yet.
+    POD: (
       <>
-        <KV rows={[['Received by', `${o.pod.rcv || o.cust} (${o.pod.rel || 'Self'})`], ['Time', fT(o.pod.t)], ['Method', o.book?.pod || 'OTP verified'], ['Location', `${podDist(o)} km from address`], o.pod.ob && ['Open box', o.pod.ob], o.pod.qc && ['Doorstep QC', o.pod.qc]]} />
-        <T2 cols={['Check', 'Result']}>
-          {fakeChk(o).map(([l, ok, n]) => <tr key={l}><Td>{l}</Td><Td>{ok ? <span className="text-ok">Passed</span> : <span className="text-accent">Failed</span>} · {n}</Td></tr>)}
-        </T2>
+        {o.pod ? (
+          <>
+            <KV rows={[['Received by', `${o.pod.rcv || o.cust} (${o.pod.rel || 'Self'})`], ['Time', fT(o.pod.t)], ['Method', o.book?.pod || 'OTP verified'], ['Location', `${podDist(o)} km from address`], o.pod.ob && ['Open box', o.pod.ob], o.pod.qc && ['Doorstep QC', o.pod.qc]]} />
+            <T2 cols={['Check', 'Result']}>
+              {fakeChk(o).map(([l, ok, n]) => <tr key={l}><Td>{l}</Td><Td>{ok ? <span className="text-ok">Passed</span> : <span className="text-accent">Failed</span>} · {n}</Td></tr>)}
+            </T2>
+          </>
+        ) : (
+          <Empty>Not delivered yet</Empty>
+        )}
         <p className="mt-2 text-[13.5px] text-muted">
-          Proof required for {BUS6.find((x) => x[0] === (CH_TO_BIZ[o.ch] || 'exp'))?.[1] ?? bizName(o)}: {L.podReq(o).join(', ') || 'Handed to consignee'}. <Link to="/pod-compliance/pod-configuration" className="font-semibold text-info">Configure</Link>
+          Proof required for {BUS6.find((x) => x[0] === (CH_TO_BIZ[o.ch] || 'exp'))?.[1] ?? bizName(o)}: {podOn(CH_TO_BIZ[o.ch] || 'exp').map((x) => x[1]).join(', ')}. <Link to="/pod-compliance/pod-configuration" className="font-semibold text-info">Configure</Link>
         </p>
       </>
-    ) : (
-      <Empty>Not delivered yet</Empty>
     ),
     'Integration events': (
       <T2 cols={['Time', 'Direction', 'Event', 'Detail']}>

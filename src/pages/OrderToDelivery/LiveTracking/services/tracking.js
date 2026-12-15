@@ -108,11 +108,12 @@ export function gpsOf(f) {
 export const levelOf = (id) => Math.round(30 + h01(id + Math.floor(now() / 36e5)) * 60)
 
 // Artifact vehAlerts: open breakdowns, line-haul breakdown incidents, cold-chain excursions and GPS faults (network-wide).
+// Cold-chain jobs stay listed once Done, as in the artifact (its filter only drops Closed / Delivered / Completed).
 export function vehAlerts() {
   const A = []
   BD().filter((b) => b.st !== 'Resolved').forEach((b) => A.push(['Breakdown', 'r', `${b.veh}: ${b.iss}`, b.loc, b.t]))
   TINC.filter((i) => i.st === 'Open' && /Breakdown/.test(i.ty)).forEach((i) => A.push(['Breakdown', 'r', `${i.trip}: ${i.note}`, 'Line-haul', i.t]))
-  SJ.filter((j) => SVX[j.svc]?.caps?.sensor && !/Closed|Delivered|Completed|Done/.test(j.st || '')).forEach((j) => {
+  SJ.filter((j) => SVX[j.svc]?.caps?.sensor && !/Closed|Delivered|Completed/.test(j.st || '')).forEach((j) => {
     const x = excursions(j).at(-1)
     if (x) A.push(['Temperature', 'r', `${j.id}: ${x.mx} °C, outside ${SVX[j.svc].caps.sensor.lo}–${SVX[j.svc].caps.sensor.hi} °C`, SVX[j.svc].n || j.svc, x.t])
   })

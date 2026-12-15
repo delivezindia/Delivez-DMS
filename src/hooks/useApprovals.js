@@ -112,9 +112,9 @@ export function useInbox() {
   const decide = useCallback(
     async (a, d) => {
       if (d === 'Approved' && a.kind === 'RTO approval' && a.ent?.st === 'NDR') {
-        const { rtoOk } = await import('@/pages/OrderToDelivery/ReturnsRto/services/returns.js')
-        const r = rtoOk(a.ent, user || {})
-        if (r?.err) return r.err
+        // Artifact apOk: the approval inbox returns the shipment to origin directly.
+        const { rto } = await import('@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js')
+        rto(a.ent, 'RTO approved from approval inbox')
       }
       decisions = { ...decisions, [a.id]: { d, t: Date.now(), by: user?.name || 'Demo user' } }
       localStorage.setItem(KEY, JSON.stringify(decisions))

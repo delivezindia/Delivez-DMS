@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { PageHead } from '@/components/ui'
-import { SVK, SVS, SVX, jobsOf, svCfg, svPath, svSteps } from './services/specialized.js'
+import { SVK, SVX, jobsOf, svCfg, svPath, svSteps } from './services/specialized.js'
 
 export default function ServiceCatalogue() {
   return (
@@ -12,7 +12,7 @@ export default function ServiceCatalogue() {
           const cfg = svCfg(k)
           return (
             <Link key={k} to={svPath(k)} className={`flex flex-col gap-1 rounded-lg border p-4 hover:border-ink ${cfg.on ? 'border-line bg-panel' : 'border-dashed border-line bg-panel-2 opacity-70'}`}>
-              <b className="text-[17px]"><span aria-hidden="true">{SVS[k][0]}</span> {c.n}</b>
+              <b className="text-[17px]">{c.n}</b>
               <small className="text-muted">{c.d}</small>
               <span className="text-[13.5px]">{jobsOf(k).filter((j) => j.st === 'Active').length} active · {svSteps(k).length} steps · SLA {cfg.sla} h{cfg.on ? '' : ' · disabled'}</span>
               <em className="text-[12.5px] not-italic text-muted">{Object.values(c.caps).map((x) => x.l).join(' · ')}</em>

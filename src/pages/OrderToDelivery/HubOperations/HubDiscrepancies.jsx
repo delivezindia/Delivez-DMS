@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { STATIONS } from '@/config/scope.js'
-import { DISC, fo, hubCity, hubKind } from '@/data/hub.js'
+import { DISC, DISC_SEED, fo, hubCity, hubKind } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Field, Kpis, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
@@ -13,6 +13,7 @@ const TONE = { Missing: 'r', Extra: 'b', Damaged: 'y', Misrouted: 'n' }
 
 export default function HubDiscrepancies({ readOnly }) {
   const { hub: k, cityOK } = useHub()
+  DISC_SEED.on = true
   const { user } = useAuth()
   const toast = useToast()
   const tab = HUB_UI.hdf ?? ''

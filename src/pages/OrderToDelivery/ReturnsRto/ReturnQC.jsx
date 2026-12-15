@@ -1,7 +1,7 @@
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, PageHead, inputCls, useToast } from '@/components/ui'
 import { QC_COND, RR_UI, itemOf, qcGo } from './services/returns.js'
-import { useRR } from './components/parts.jsx'
+import { Sub, useRR } from './components/parts.jsx'
 
 export default function ReturnQC({ readOnly }) {
   const { R, user } = useRR()
@@ -24,20 +24,20 @@ export default function ReturnQC({ readOnly }) {
         const ok = f.cond && f.ph >= 2
         return (
           <Card key={r.id} title={`${r.rawb} · ${itemOf(r)}`}>
+            <Sub>{r.type} · {r.reason}</Sub>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1 text-[13.5px] text-muted">Condition
                 <select className={inputCls} value={f.cond} disabled={readOnly} onChange={(e) => set(r, { cond: e.target.value })}><option value="">Select</option>{QC_COND.map((x) => <option key={x}>{x}</option>)}</select>
               </label>
-              {sr && <label className="flex flex-col gap-1 text-[13.5px] text-muted">Serial number (expected {sr.sr})<input className={`${inputCls} font-mono`} value={f.sr} disabled={readOnly} onChange={(e) => set(r, { sr: e.target.value })} /></label>}
+              {sr && <label className="flex flex-col gap-1 text-[13.5px] text-muted">{`Serial number (expected ${sr.sr})`}<input className={`${inputCls} font-mono`} value={f.sr} disabled={readOnly} onChange={(e) => set(r, { sr: e.target.value })} /></label>}
             </div>
-            <p className="mt-3 text-[14px]">Evidence photos: <b>{f.ph}</b> {!readOnly && <Button small className="ml-2" onClick={() => set(r, { ph: f.ph + 1 })}>Add photo</Button>}</p>
+            <p className="mt-3 text-[13.5px] text-muted">{`Evidence photos: ${f.ph} `}{!readOnly && <Button small className="ml-2" onClick={() => set(r, { ph: f.ph + 1 })}>Add photo</Button>}</p>
             {!readOnly && (
               <div className="mt-3 flex gap-2">
-                <Button variant="primary" disabled={!ok} onClick={() => go(r, 'Pass')}>Pass</Button>
-                <Button variant="red" disabled={!ok} onClick={() => go(r, 'Fail')}>Fail</Button>
+                <Button small variant="primary" disabled={!ok} onClick={() => go(r, 'Pass')}>Pass</Button>
+                <Button small disabled={!ok} onClick={() => go(r, 'Fail')}>Fail</Button>
               </div>
             )}
-            <p className="mt-2 text-[13.5px] text-muted">{r.type} · {r.reason}{!ok ? ' · choose a condition and add at least 2 photos' : ''}</p>
           </Card>
         )
       })}

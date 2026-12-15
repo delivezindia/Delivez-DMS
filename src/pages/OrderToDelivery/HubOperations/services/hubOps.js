@@ -9,7 +9,7 @@ import { FLEET } from '@/data/fleet.js'
 import { bump } from '@/data/store.js'
 import { rangeOK } from '@/hooks/useNetwork.js'
 import {
-  DISC, HMASTER, HOVX, MFS, SCAN, SEQ, addDisc, bagOf, crewId, dest, fo, gm, gt, hubCity, hubKind, hubName, loadOk, newTrip, pkgs, tripOrders, tripWt,
+  DISC, DISC_SEED, HMASTER, HOVX, MFS, SCAN, SEQ, addDisc, bagOf, crewId, dest, fo, gm, gt, hubCity, hubKind, hubName, loadOk, newTrip, pkgs, tripOrders, tripWt,
 } from '@/data/hub.js'
 import { arriveTrip, assignRider, inboundScan, log, startTrip } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { nnSeq, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
@@ -54,6 +54,7 @@ export function scopeLists(orders, scope, cityOK) {
 export const ymd2 = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const crewPresence = (k) => Math.round(84 + h01(k + ymd2(NOW())) * 12)
 export function hubStats(k) {
+  DISC_SEED.on = true
   const kd = hubKind(k)
   const os = NETWORK.orders
   const n = (f) => os.filter(f).length
@@ -390,7 +391,6 @@ export function hubInv(k) {
 
 /* ---------- returns ---------- */
 export const RBINS = ['Restock', 'Refurbish', 'Damaged / scrap', 'Return to merchant']
-export const HO_RCV = {} // orderId → time received at hub returns desk
 export const binSug = (x) => (x.st === 'RTO' ? 'Restock' : /Damaged/.test(x.reason || '') ? 'Damaged / scrap' : /Defective/.test(x.reason || '') ? 'Refurbish' : /Wrong item|Not as described/.test(x.reason || '') ? 'Return to merchant' : 'Restock')
 
 /* ---------- stock transfers ---------- */

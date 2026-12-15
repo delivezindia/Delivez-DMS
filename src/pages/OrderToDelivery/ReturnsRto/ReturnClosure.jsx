@@ -9,7 +9,7 @@ export default function ReturnClosure({ readOnly }) {
   const toast = useToast()
   const [disp, setDisp] = useState({})
   const L = R.filter((r) => ['Received at FC', 'Return closed', 'QC failed'].includes(r.st) && !r.cl)
-  const C = R.filter((r) => r.cl).sort((a, b) => b.cl.t - a.cl.t).slice(0, 10)
+  const C = R.filter((r) => r.cl).slice(-10).reverse()
 
   return (
     <>
@@ -21,8 +21,8 @@ export default function ReturnClosure({ readOnly }) {
               const d = disp[r.id] ?? binSug(r)
               return (
                 <tr key={r.id}>
-                  <Td><RLink r={r} /></Td><Td>{itemOf(r)}</Td><Td>{r.qc2?.res ?? (r.st === 'QC failed' ? 'Fail' : 'Pass (WMS)')}</Td>
-                  <Td><select className={selCls} value={d} disabled={readOnly} onChange={(e) => setDisp({ ...disp, [r.id]: e.target.value })} aria-label={`Disposition for ${r.rawb}`}>{RBINS.map((x) => <option key={x}>{x}</option>)}</select></Td>
+                  <Td><RLink r={r} /></Td><Td><small>{itemOf(r)}</small></Td><Td>{r.qc2 ? r.qc2.res : 'Pass (WMS)'}</Td>
+                  <Td><select className={selCls} value={d} disabled={readOnly} onChange={(e) => setDisp({ ...disp, [r.id]: e.target.value })} aria-label="Disposition">{RBINS.map((x) => <option key={x}>{x}</option>)}</select></Td>
                   <Td>{!readOnly && <Button small variant="primary" onClick={() => { rcGo(r, d, user.name); toast(`${r.rawb} closed · ${d}`) }}>Close</Button>}</Td>
                 </tr>
               )
@@ -33,7 +33,7 @@ export default function ReturnClosure({ readOnly }) {
       <Card title="Closed">
         {C.length ? (
           <Table cols={['Reverse ID', 'Disposition', 'Closed']}>
-            {C.map((r) => <tr key={r.id}><Td className="font-mono">{r.rawb}</Td><Td>{r.cl.d}</Td><Td>{fT(r.cl.t)} · {r.cl.by}</Td></tr>)}
+            {C.map((r) => <tr key={r.id}><Td><RLink r={r} /></Td><Td>{r.cl.d}</Td><Td>{fT(r.cl.t)} · {r.cl.by}</Td></tr>)}
           </Table>
         ) : <Empty>None yet</Empty>}
       </Card>

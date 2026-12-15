@@ -1,16 +1,34 @@
 // Specialised services: 14 configurable workflows (cold chain, pharma, white glove, secure, …) with
 // capability gates (checks, fields, scans, photos, seal match, dual verification, temperature sensor,
 // flights, connections, escalation, downtime), the service console, cold-chain monitoring and workflow config.
+// Mirrors the Delivez DMS artifact (svNew, svGate, capPanel, svJob, svView, sv-con, sv-ccm, sv-cfg and their actions).
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { bump } from '@/data/store.js'
-import { plural } from '@/utils/format.js'
+import { CFG as ADM } from '@/data/admin.js'
+import { NOW } from '@/data/network.js'
+import { UI_STATE, bump } from '@/data/store.js'
+import { fT, plural } from '@/utils/format.js'
+import SEED from './svSeed.json'
 
 export const now = () => Date.now()
 const H = 36e5
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
-const pk = (a, s) => a[Math.floor(h01(s) * a.length)]
-const rnd = (a) => a[Math.floor(Math.random() * a.length)]
-const hm = (t) => new Date(t).toTimeString().slice(0, 5)
+// The artifact's seeded random generator (mulberry32), continued from its state right after a fresh load:
+// new jobs, flights, photos and acknowledgements pick the same stations, FCs and labels as the artifact does.
+let seedA = -1497673537
+const R = () => {
+  seedA |= 0
+  seedA = (seedA + 0x6d2b79f5) | 0
+  let t = Math.imul(seedA ^ (seedA >>> 15), 1 | seedA)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+const pick = (a) => a[Math.floor(R() * a.length)]
+const pk2 = (a, s) => a[Math.floor(h01(s) * a.length)]
+export const hm = (t) => fT(t).split(', ')[1]
+const awbNo = () => {
+  const n = ++UI_STATE.seq.awb
+  return `${ADM.awb || 'DZ'}${n}${n % 7}`
+}
 
 /* ---------- service definitions ---------- */
 export const SVX = {
@@ -51,45 +69,47 @@ export const SVS = {
   lug: ['🛄', ['Flight reference', 'Bag count', 'Luggage tags', 'Handover identity'], ['Tags printed', 'Bags weighed', 'ID verified at pickup'], ['Airport-cleared crew'], ['Baggage receipt', 'ID record'], ['Same ID at handover', 'Bag count matched'], ['Track bags', 'Report missing bag', 'Change delivery time']],
 }
 export const SAMPLE = { rcv: 'Dr. Meera Pillai', lic: 'KA/BLR/20B/4471', otp: '4826', by: 'Arjun (white-glove team)', cust: 'Customer', notes: 'Demo given, packaging removed', seal: 'TE-883104', eq: 'CNC turning centre', dim: '4.2×2.1×2.4', wt: '7.8', pno: 'ODC/KA/2026/1182', pval: '15 Dec 2026', route: 'NH 48 via Nelamangala, night only', pass: 'EXH-7B-0921', gate: 'Gate 4 (goods)', hall: 'Hall 2 · Stall 7B', win: '06:00–08:00 setup day', contact: 'Rahul Verma · +91 98450 22110', nm: 'As per ticket', idt: 'Aadhaar', idn: '4417', old: 'SN73019922', ack: 'Employee DZE48211', onb: 'Sanjay V (OBC-114)', ph: '+91 98860 11223', perm: 'NPNT/BLR/2026/0331', zone: 'Green zone', pilot: 'RPC-KA-2291', rider: 'Imran P', pad: 'LP-WFD-02', rooms: '2 BHK', vol: '620', date: '12 Dec 2026', team: 'Team Bravo', size: '4', pnr: 'X7KQ2M', flt: '6E 512' }
-export const ESC_WHO = ['Not escalated', 'Hub supervisor', 'City operations manager', 'National operations head']
 
-/* ---------- workflow configuration ---------- */
+/* ---------- workflow configuration (artifact S.svcCfg) ---------- */
 const CFG = {}
 export const svCfg = (k) => (CFG[k] ??= { on: 1, sla: SVX[k].sla, opt: {}, extra: [] })
 export const svSteps = (k) => SVX[k].steps.concat(svCfg(k).extra.map((x) => [x]))
-export const SVADD = {}
+export const SVADD = {} // typed new-step names per service
 
 /* ---------- jobs ---------- */
-export const SJ = []
-export const SVSEL = {}
-let awbSeq = 80100
-export function svNew(k, i, t = now()) {
+// The two jobs per service the artifact creates at start-up (svMig) on a fresh load: same ids, AWBs, customers,
+// stations, steps and evidence. Times were captured at SEED.at and move forward so the jobs are as old as there.
+const SHIFT = NOW - SEED.at
+const shiftT = (v) => {
+  if (Array.isArray(v)) return v.map(shiftT)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shiftT(x)]))
+  return typeof v === 'number' && Math.abs(v - SEED.at) < 400 * 24 * H ? v + SHIFT : v
+}
+export const SJ = shiftT(SEED.sj)
+export const SVSEL = {} // service → selected job id
+export const UI = { svc: 'cold', ccj: '' } // console service and cold-chain monitor shipment (artifact S.ui.svc / S.ui.ccj)
+
+// Artifact svNew: callers set the time, SLA and log for a job created now.
+export function svNew(k, i) {
   const c = SVX[k]
   const h = h01(k + i + 'j')
-  const stns = Object.keys(STATIONS)
-  const fcs = Object.keys(FCS)
-  const stn = pk(stns, k + i + 's')
-  const fc = pk(fcs, k + i + 'f')
-  const n = k === 'pm' ? 24 : k === 'lug' ? 2 : k === 'it' ? 3 : 2
-  const j = { id: `SJ${7000 + SJ.length}`, svc: k, awb: `DZS${++awbSeq}${awbSeq % 7}`, cust: c.cust[Math.floor(h * c.cust.length)], from: FCS[fc].name, to: `${STATIONS[stn].name}, ${STATIONS[stn].cn}`, t, step: 0, st: 'Active', d: { f: {}, ck: {}, sc: {}, ph: {}, ack: {}, codes: {}, v: {} }, log: [] }
+  const stn = pick(Object.keys(STATIONS))
+  const fc = pick(Object.keys(FCS))
+  const n = k === 'pm' ? 24 : k === 'lug' ? 2 : k === 'it' ? 3 : k === 'med' ? 2 : 0
+  const j = { id: `SJ${7000 + SJ.length}`, svc: k, awb: awbNo(), cust: c.cust[Math.floor(h * c.cust.length)], from: FCS[fc].name, to: `${STATIONS[stn].name}, ${STATIONS[stn].cn}`, t: now() - Math.round(h * 10) * H, step: 0, st: 'Active', d: { f: {}, ck: {}, sc: {}, ph: {}, ack: {}, codes: {}, v: {} }, log: [] }
   Object.entries(c.caps).forEach(([ck, cp]) => {
-    if (cp.t === 'scan') j.d.codes[ck] = Array.from({ length: n }, (_, x) => `${cp.pre}-${String(10000 + Math.floor(h01(j.id + ck + x) * 89999))}`)
+    if (cp.t === 'scan') j.d.codes[ck] = Array.from({ length: n || 2 }, (_, x) => `${cp.pre}-${String(10000 + Math.floor(h01(j.id + ck + x) * 89999))}`)
   })
-  if (k === 'spare') j.d.down = { machine: pk(['Paint robot 4', 'Press line B', 'Engine assembly torque tool'], j.id), since: j.t - 2 * H, loss: Math.round(2 + h * 8) * 100000 }
+  if (k === 'spare') j.d.down = { machine: pick(['Paint robot 4', 'Press line B', 'Engine assembly torque tool']), since: j.t - 2 * H, loss: Math.round(2 + h * 8) * 100000 }
   j.sla = j.t + svCfg(k).sla * H
   j.log.push([j.t, 'Job created'])
   SJ.push(j)
   return j
 }
 export const jobsOf = (k) => SJ.filter((j) => j.svc === k)
-export const isLate = (j) => j.st !== 'Done' && now() > j.sla
+export const isLate = (j) => j.st === 'Active' && now() > j.sla
 
-/* ---------- temperature (cold chain) ---------- */
-export const ccOf = (j) =>
-  (j.cc ??= {
-    lo: 2, hi: 8, prod: pk(['Vaccines', 'Insulin pens', 'Biologics', 'Fresh dairy'], j.id), pack: pk(['Insulated box', 'Reefer container', 'Phase-change shipper'], j.id + 'p'),
-    sensor: `SNS-${10000 + Math.floor(h01(j.id + 's') * 89999)}`, bat: Math.round(55 + h01(j.id + 'b') * 44), sim: [], disp: '',
-  })
+/* ---------- temperature ---------- */
 // Logger readings every 15 minutes since the job started; about half the jobs get one short excursion.
 export function temps(j) {
   const n = Math.max(8, Math.min(96, Math.floor((now() - j.t) / 9e5)))
@@ -97,48 +117,105 @@ export function temps(j) {
   const at0 = 12 + Math.floor(h01(j.id + 'ea') * 20)
   return Array.from({ length: n }, (_, i) => [j.t + i * 9e5, +(ex && i >= at0 && i < at0 + 4 ? 8.6 + h01(j.id + i) * 1.8 : 4.4 + Math.sin(i / 6) * 1.2 + (h01(j.id + 'n' + i) - 0.5) * 0.8).toFixed(1)])
 }
-export const ccRead = (j) => [...temps(j), ...ccOf(j).sim].sort((a, b) => a[0] - b[0])
-// Runs of out-of-range readings, against this shipment's own range.
+// Workflow excursions (artifact excursions): logger readings against the service's 2–8 °C range; `i` keys acknowledgements.
 export function excursions(j) {
-  const c = ccOf(j)
+  const c = SVX[j.svc].caps.sensor
   const X = []
   let cur = null
-  ccRead(j).forEach(([t, v], i) => {
+  temps(j).forEach(([t, v], i) => {
     const out = v < c.lo || v > c.hi
     if (out && !cur) {
-      cur = { i, t, e: t, mx: v, n: 1 }
+      cur = { i, t, mx: v, n: 1 }
       X.push(cur)
     } else if (out) {
       cur.n++
-      cur.e = t
-      cur.mx = v > c.hi ? Math.max(cur.mx, v) : Math.min(cur.mx, v)
+      cur.mx = Math.max(cur.mx, v)
     } else cur = null
   })
   return X
 }
 
+/* ---------- cold chain monitor (artifact ccOf / ccRead / ccExc) ---------- */
+export const ccOf = (j) =>
+  (j.cc ??= {
+    lo: 2, hi: 8, prod: pk2(['Vaccines', 'Insulin pens', 'Biologics', 'Fresh dairy'], j.id), pack: pk2(['Insulated box', 'Reefer container', 'Phase-change shipper'], j.id + 'p'),
+    sensor: `SNS-${10000 + Math.floor(h01(j.id + 's') * 89999)}`, hum: h01(j.id + 'h') < 0.6, bat: Math.round(55 + h01(j.id + 'b') * 44), sim: [], disp: '',
+  })
+export const ccRead = (j) => [...temps(j), ...ccOf(j).sim].sort((a, b) => a[0] - b[0])
+// Runs of out-of-range readings (logger and simulated) against this shipment's own range; `s` is the start time.
+export function ccExc(j) {
+  const c = ccOf(j)
+  const X = []
+  let cur = null
+  ccRead(j).forEach(([t, v]) => {
+    const out = v < c.lo || v > c.hi
+    if (out && !cur) {
+      cur = { s: t, e: t, mx: v, n: 1 }
+      X.push(cur)
+    } else if (out) {
+      cur.e = t
+      cur.n++
+      cur.mx = v > c.hi ? Math.max(cur.mx, v) : Math.min(cur.mx, v)
+    } else cur = null
+  })
+  return X
+}
+export const DISP = ['Accept', 'Accept with deviation', 'Quarantine', 'Reject']
+export function ccSet(j, k, v) {
+  const c = ccOf(j)
+  c[k] = k === 'prod' ? v : +v
+  let err = ''
+  if (c.lo >= c.hi) {
+    err = 'Lowest must be below highest'
+    c[k] = k === 'lo' ? c.hi - 1 : c.lo + 1
+  }
+  bump()
+  return { err }
+}
+export function ccDisp(j, v, by) {
+  Object.assign(ccOf(j), { disp: v, dby: by, dt: now() })
+  j.log.push([now(), `Quality disposition: ${v || 'cleared'}`])
+  bump()
+}
+// Returns true when the simulated reading is outside the shipment's range.
+export function ccSim(j, v) {
+  const c = ccOf(j)
+  c.sim.push([now(), +v])
+  bump()
+  return +v < c.lo || +v > c.hi
+}
+export function ccEsc(j, s) {
+  ;(j.esc ??= []).push(+s)
+  j.log.push([now(), 'Excursion escalated to quality team'])
+  bump()
+}
+const csvRows = (rows) => rows.map((r) => r.map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+export const ccCsv = (j) => {
+  const c = ccOf(j)
+  return csvRows([['Time', 'Temperature C', 'In range'], ...ccRead(j).map(([t, v]) => [fT(t), v, v >= c.lo && v <= c.hi ? 'Yes' : 'No'])])
+}
+
 /* ---------- flights ---------- */
-const AP = ['BLR', 'BOM', 'DEL', 'HYD', 'MAA', 'CCU']
 export const flightTxt = (j) => (j.d.fl || []).map((f) => `${f.no} ${f.a}→${f.b} ${hm(f.dep)}–${hm(f.arr)}`).join(' · ')
 export const flSt = (f) => (now() < f.dep ? 'Scheduled' : now() < f.arr ? 'In the air' : 'Landed')
-export function bookFl(j, seeded = false) {
+export function bookFl(j) {
   const legs = SVX[j.svc].caps.fl?.legs || 1
-  const r = seeded ? (a, s) => pk(a, j.id + s) : (a) => rnd(a)
-  const a = r(AP, 'a')
-  const b = r(AP.filter((x) => x !== a), 'b')
-  const v = r(AP.filter((x) => x !== a && x !== b), 'v')
+  const t0 = Math.max(now(), j.t) + 2 * H
+  const ap = ['BLR', 'BOM', 'DEL', 'HYD', 'MAA', 'CCU']
+  const a = pick(ap)
+  const b = pick(ap.filter((x) => x !== a))
+  const v = pick(ap.filter((x) => x !== a && x !== b))
   const L = legs === 2 ? [[a, v], [v, b]] : [[a, b]]
-  let t = Math.max(now(), j.t) + 2 * H
+  let t = t0
   j.d.fl = L.map(([x, y], i) => {
-    const f = { no: `${r(['6E', 'AI', 'QP', 'SG'], 'al' + i)} ${100 + Math.floor((seeded ? h01(j.id + 'fn' + i) : Math.random()) * 899)}`, a: x, b: y, dep: t, arr: t + 2 * H, delay: i === 0 && h01(j.id + 'dl') < 0.4 ? Math.round(30 + h01(j.id) * 60) : 0 }
+    const f = { no: `${pick(['6E', 'AI', 'QP', 'SG'])} ${100 + Math.floor(Math.random() * 899)}`, a: x, b: y, dep: t, arr: t + 2 * H, delay: i === 0 && h01(j.id + 'dl') < 0.4 ? Math.round(30 + h01(j.id) * 60) : 0 }
     t = f.arr + 75 * 6e4
     return f
   })
 }
 export const connMin = (j) => {
-  const F = j.d.fl
-  if (!F || F.length < 2) return null
-  return Math.round((F[1].dep - (F[0].arr + F[0].delay * 6e4)) / 6e4)
+  const F = j.d.fl || []
+  return F.length < 2 ? null : Math.round((F[1].dep - (F[0].arr + F[0].delay * 6e4)) / 6e4)
 }
 
 /* ---------- gates ---------- */
@@ -180,12 +257,21 @@ export function svGate(j, ci) {
   if (cp.t === 'flight') return [!!d.fl?.length, d.fl ? flightTxt(j) : 'No flight booked']
   return [1, '']
 }
+// Escalation level shown and raised by the priority-escalation panel: at least what the SLA used calls for.
+export const escLevel = (j) => {
+  const el = (now() - j.t) / (j.sla - j.t)
+  return [Math.max(j.d.esc || 0, el < 0.5 ? 1 : el < 0.8 ? 2 : 3), el]
+}
+export const ESC_WHO = ['', 'Operations desk', 'City head · Ravi K', 'National control tower']
 
-/* ---------- job actions ---------- */
+/* ---------- job actions (artifact svNew, svStep, svFill, … handlers) ---------- */
 const log = (j, a) => j.log.push([now(), a])
 export const act = {
   create(k) {
     const j = svNew(k, SJ.length + Math.random())
+    j.t = now()
+    j.sla = now() + svCfg(k).sla * H
+    j.log = [[now(), 'Job created']]
     if (j.d.down) j.d.down.since = now() - 30 * 6e4
     SVSEL[k] = j.id
     bump()
@@ -193,7 +279,7 @@ export const act = {
   },
   step(j) {
     const St = svSteps(j.svc)
-    const [l, ci] = St[Math.min(j.step, St.length - 1)]
+    const [l, ci] = St[j.step]
     if (ci && !svCfg(j.svc).opt[j.step] && !svGate(j, ci)[0]) return { err: 'Complete the checks for this step first' }
     log(j, `Completed: ${l}`)
     if (j.svc === 'spare' && j.step === St.length - 1 && j.d.down) j.d.down.end = now()
@@ -209,7 +295,7 @@ export const act = {
   check(j, ci, i, on) {
     const L = (j.d.ck[ci] ??= [])
     if (on && !L.includes(i)) L.push(i)
-    if (!on && L.includes(i)) L.splice(L.indexOf(i), 1)
+    if (!on) L.splice(L.indexOf(i), 1)
     bump()
   },
   field(j, ci, k, v) {
@@ -240,11 +326,11 @@ export const act = {
     bump()
   },
   photo(j, ci, name) {
-    ;(j.d.ph[ci] ??= []).push(name ?? `${rnd(['Front', 'Left side', 'Right side', 'Top', 'Packaging', 'Serial plate'])} · ${hm(now())}`)
+    ;(j.d.ph[ci] ??= []).push(name ?? `${pick(['Front', 'Left side', 'Right side', 'Top', 'Packaging', 'Serial plate'])} · ${hm(now())}`)
     bump()
   },
   ack(j, i) {
-    j.d.ack[i] = rnd(['Product within stability data · released', 'Gel packs replaced at hub', 'QA approved after review'])
+    j.d.ack[i] = pick(['Product within stability data · released', 'Gel packs replaced at hub', 'QA approved after review'])
     log(j, 'Temperature excursion acknowledged')
     bump()
   },
@@ -257,84 +343,23 @@ export const act = {
     const F = j.d.fl
     F[1].dep = F[0].arr + F[0].delay * 6e4 + 110 * 6e4
     F[1].arr = F[1].dep + 2 * H
-    F[1].no = `${rnd(['6E', 'AI', 'QP'])} ${100 + Math.floor(Math.random() * 899)}`
+    F[1].no = `${pick(['6E', 'AI', 'QP'])} ${100 + Math.floor(Math.random() * 899)}`
     log(j, `Second leg rebooked on ${F[1].no}`)
     bump()
   },
   escalate(j) {
-    const el = (now() - j.t) / (j.sla - j.t)
-    j.d.esc = Math.min(3, Math.max(j.d.esc || 0, el < 0.5 ? 1 : el < 0.8 ? 2 : 3) + 1)
+    j.d.esc = Math.min(3, escLevel(j)[0] + 1)
     log(j, `Escalated to level ${j.d.esc}`)
     bump()
   },
 }
 
-// Console actions: logged on the latest active job of the service.
+// Console actions (artifact svAct): logged on the latest active job of the service.
 export function svAct(k, a, by) {
   const j = SJ.filter((x) => x.svc === k && x.st === 'Active').at(-1)
   if (!j) return { err: `No active ${SVX[k].n} job; create one first` }
   log(j, `${a} · ${by}`)
   if (/Quarantine/.test(a)) Object.assign(ccOf(j), { disp: 'Quarantine', dby: by, dt: now() })
   bump()
-  return { msg: `${a} recorded on ${j.id}`, j }
+  return { msg: `${a} recorded on ${j.id}` }
 }
-
-/* ---------- cold chain monitor ---------- */
-export const CC_UI = { j: '' }
-export const DISP = ['Accept', 'Accept with deviation', 'Quarantine', 'Reject']
-export function ccSet(j, k, v) {
-  const c = ccOf(j)
-  if (k === 'prod') c.prod = v
-  else {
-    const old = c[k]
-    c[k] = +v
-    if (c.lo >= c.hi) {
-      c[k] = old
-      bump()
-      return { err: 'Lowest must be below highest' }
-    }
-  }
-  bump()
-  return {}
-}
-export function ccDisp(j, v, by) {
-  Object.assign(ccOf(j), { disp: v, dby: by, dt: now() })
-  log(j, `Quality disposition: ${v || 'cleared'}`)
-  bump()
-}
-export function ccSim(j, v) {
-  ccOf(j).sim.push([now(), +v])
-  bump()
-  return +v < ccOf(j).lo || +v > ccOf(j).hi
-}
-export function ccEsc(j, i) {
-  ;(j.esc ??= []).push(i)
-  log(j, 'Excursion escalated to quality team')
-  bump()
-}
-export const ccCsv = (j) => {
-  const c = ccOf(j)
-  return ['Time,Temperature C,In range', ...ccRead(j).map(([t, v]) => `${new Date(t).toISOString()},${v},${v >= c.lo && v <= c.hi ? 'Yes' : 'No'}`)].join('\n')
-}
-
-/* ---------- seed: two jobs per service at different steps ---------- */
-function autoComplete(j, upto) {
-  svSteps(j.svc).slice(0, upto).forEach(([l, ci]) => {
-    const cp = ci && SVX[j.svc].caps[ci]
-    if (cp?.t === 'check') j.d.ck[ci] = cp.items.map((_, i) => i)
-    if (cp?.t === 'fields') j.d.f[ci] = Object.fromEntries(cp.fields.map(([k]) => [k, k === 'seal' ? 'TE-883104' : SAMPLE[k] || 'Sample']))
-    if (cp?.t === 'scan') j.d.sc[ci] = (j.d.codes[ci] || []).slice()
-    if (cp?.t === 'photo') j.d.ph[ci] = Array.from({ length: cp.n }, (_, i) => `${['Front', 'Left side', 'Top'][i % 3]} · ${hm(j.t + 36e5)}`)
-    if (cp?.t === 'flight') bookFl(j, true)
-    if (cp?.t === 'verify') j.d.v[ci] = { a: 'DZE10422', b: 'DZE11873' }
-    if (cp?.t === 'match') j.d.f[ci] = { v: 'TE-883104' }
-    if (cp?.t === 'sensor') excursions(j).forEach((x) => (j.d.ack[x.i] = 'QA approved after review'))
-    j.log.push([j.t + 36e5, `Completed: ${l}`])
-  })
-  j.step = upto
-}
-SVK.forEach((k) => [0, 1].forEach((i) => {
-  const h = h01(k + i + 'seed')
-  const j = svNew(k, i, now() - Math.round(1 + h * 10) * H)
-  autoComplete(j, Math.floor(h * svSteps(k).length))
-}))

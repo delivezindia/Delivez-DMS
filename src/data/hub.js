@@ -122,6 +122,9 @@ function derive() {
   )
 }
 derive()
+// The artifact seeds discrepancies lazily (discSeed) on the first visit to Hub dashboard or Hub discrepancies,
+// so Exception cases only open cases for the seeded ones after that visit (`on`); `n` = how many were seeded.
+export const DISC_SEED = { n: DISC.length, on: false }
 
 // extra: { code } the raw barcode scanned, { trip } the trip a seal mismatch belongs to.
 export function addDisc(ty, hub, o, src, extra = {}) {

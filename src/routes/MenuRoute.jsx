@@ -3,7 +3,7 @@
 //                          first sub-menu by default and lazy-loads the screens.
 //   <MenuPage slug page> – one sub-menu screen; passes mod / sub / readOnly to the page.
 import { Suspense, useEffect } from 'react'
-import { Navigate, Outlet, useOutletContext } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { ShieldOff } from 'lucide-react'
 import { getModule } from '@/config/modules.js'
 import { permOf } from '@/config/permissions.js'
@@ -12,9 +12,11 @@ import { audit } from '@/data/security.js'
 import { useStoreVersion } from '@/data/store.js'
 import Loader from '@/components/common/Loader.jsx'
 import ModulePlaceholder from '@/components/common/ModulePlaceholder.jsx'
+import ErrorBoundary from '@/components/common/ErrorBoundary.jsx'
 
 export function MenuGate({ moduleId }) {
   const { user } = useAuth()
+  const { pathname } = useLocation()
   useStoreVersion()
   const mod = getModule(moduleId)
   const access = permOf(user?.role, moduleId)
@@ -33,9 +35,11 @@ export function MenuGate({ moduleId }) {
     )
 
   return (
-    <Suspense fallback={<Loader />}>
-      <Outlet context={{ mod, readOnly: access === 'view' }} />
-    </Suspense>
+    <ErrorBoundary key={pathname}>
+      <Suspense fallback={<Loader />}>
+        <Outlet context={{ mod, readOnly: access === 'view' }} />
+      </Suspense>
+    </ErrorBoundary>
   )
 }
 

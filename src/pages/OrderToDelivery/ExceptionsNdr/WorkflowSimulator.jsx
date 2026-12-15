@@ -4,11 +4,10 @@ import { bump } from '@/data/store.js'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Button, Card, Empty, Grid, PageHead, Table, Td, inputCls } from '@/components/ui'
 import { fT } from '@/utils/format.js'
-import { EXC, EXT, EX_UI, excDue, excSync } from './services/exceptions.js'
+import { EXC, EXT, EX_UI, excDue } from './services/exceptions.js'
 
 export default function WorkflowSimulator() {
   const navigate = useNavigate()
-  excSync()
   const ty = EXT[EX_UI.sim] ? EX_UI.sim : 'Customer unavailable'
   const e = EXT[ty]
   const open = EXC.filter((c) => c.type === ty && c.st !== 'Closed')
@@ -17,7 +16,8 @@ export default function WorkflowSimulator() {
     <>
       <PageHead title="Exception workflow simulator" sub="Each exception type has its own resolution path, evidence, approvals and deadline." />
       <Card>
-        <label className="flex max-w-sm flex-col gap-1 text-[13.5px] text-muted">Exception
+        <label className="flex max-w-sm flex-col gap-1 text-[13.5px] text-muted">
+          <span>Exception</span>
           <select className={inputCls} value={ty} onChange={(ev) => { EX_UI.sim = ev.target.value; bump() }}>{Object.keys(EXT).map((k) => <option key={k}>{k}</option>)}</select>
         </label>
       </Card>
@@ -26,7 +26,7 @@ export default function WorkflowSimulator() {
           <ol className="flex flex-col gap-2">
             {e.steps.map((s, i) => (
               <li key={s} className={`flex items-center gap-3 rounded-lg border p-3 ${i === 0 ? 'border-ink bg-brand/10' : 'border-line'}`}>
-                <b className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm text-brand">{i + 1}</b>{s}
+                <b>{i + 1}. {s}</b>
               </li>
             ))}
           </ol>
@@ -34,7 +34,7 @@ export default function WorkflowSimulator() {
         <Card title="Rules">
           <dl className="grid grid-cols-[170px_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 text-[14.5px]">
             {[
-              ['Reason code', <span key="c" className="font-mono">{e.code}</span>], ['Category', e.cat], ['Severity', e.sev], ['Resolve within', `${e.sla} h`],
+              ['Reason code', e.code], ['Category', e.cat], ['Severity', e.sev], ['Resolve within', `${e.sla} h`],
               ['Evidence', e.ev.join(', ')], ['Allowed resolutions', e.res.map((r) => (e.ap[r] ? `${r} (${e.ap[r].toLowerCase()} approval)` : r)).join(', ')],
               ['Investigation', e.inv ? 'Root cause, corrective action and accountability required' : 'Not required'], ['Owning department', e.dept],
             ].map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd>{v}</dd></div>)}

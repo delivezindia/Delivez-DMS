@@ -7,7 +7,8 @@ import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HOUR, NDR_REASONS, NETWORK, ST } from '@/data/network.js'
 import { gm, gt } from '@/data/hub.js'
 import { allocate1, failAttempt, setSt, stnName } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
-import { tkNew } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
+import { CX_UI, tkNew } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
+import { EX_UI } from '@/pages/OrderToDelivery/ExceptionsNdr/services/exceptions.js'
 import { createRev } from '@/pages/OrderToDelivery/ReturnsRto/services/returns.js'
 import { slotClosed, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
 import { Button, Field, Modal, Table, Td, inputCls, useToast } from '@/components/ui'
@@ -87,8 +88,9 @@ export function useRecordActions({ readOnly }) {
   const run = (k, o) => {
     if (k === 'view') return navigate(DETAIL(o))
     if (k === 'label') return navigate(`/delivery-management/labels-and-documents?doc=label&id=${o.id}`)
-    if (k === 'track') return navigate('/customer-experience/unified-tracking')
-    if (k === 'icp') return navigate('/exceptions-ndr/shipment-interception')
+    // As in the artifact, Track and Intercept open their screen with this shipment already entered.
+    if (k === 'track') { CX_UI.q = o.awb || o.id; return navigate('/customer-experience/unified-tracking') }
+    if (k === 'icp') { EX_UI.icq = o.awb || o.id; return navigate('/exceptions-ndr/shipment-interception') }
     if (k === 'ret') {
       if (readOnly) return toast('Not allowed for this role', true)
       const r = createRev(o, 'Return', 'Return initiated by operations')

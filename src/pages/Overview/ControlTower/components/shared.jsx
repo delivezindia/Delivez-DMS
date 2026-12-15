@@ -42,21 +42,17 @@ export function useNow(ms = 30e3) {
   return now
 }
 
-// "Open" from one dashboard row into another: moves the header filter too, so the target page shows that row.
+// "Open" from one dashboard row into another, as the artifact's ccCity / ccBiz do.
+// City: only picks the dashboard's city; the header city is never changed (a city set in the header wins,
+// and the page says "City set in header"). Business: a business set in the header (other than Fulfilment)
+// moves to the opened one, so the business page shows it.
 export function useOpenIn() {
   const { scope, setScope } = useScope()
   const navigate = useNavigate()
-  const city = useCallback(
-    (h) => {
-      if (scope.reg && !REGIONS[scope.reg].cities.includes(h)) setScope('reg', '')
-      if (scope.city && scope.city !== h) setScope('city', h)
-      navigate(`/control-tower/city-dashboard?city=${h}`)
-    },
-    [scope.reg, scope.city, setScope, navigate],
-  )
+  const city = useCallback((h) => navigate(`/control-tower/city-dashboard?city=${h}`), [navigate])
   const biz = useCallback(
     (k) => {
-      if (scope.biz && scope.biz !== k) setScope('biz', k)
+      if (scope.biz && scope.biz !== 'ful' && scope.biz !== k) setScope('biz', k)
       navigate(`/control-tower/business-dashboard?biz=${k}`)
     },
     [scope.biz, setScope, navigate],

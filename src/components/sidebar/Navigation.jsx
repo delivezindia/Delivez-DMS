@@ -1,4 +1,6 @@
 // Black module rail: group headings → collapsible modules → sub-menus.
+// Accordion: only one module is open at a time. Opening one closes the rest, and moving to a page in
+// another module opens that module and closes the others.
 // Desktop: sticky under the header. The header's sidebar button collapses it to a 68px icon rail
 // (choice remembered); hovering or focusing an icon opens that menu's sub-menus beside it.
 // Mobile (<1024px): slide-in drawer opened by the same button; closes on backdrop, ✕, Escape or a link.
@@ -11,15 +13,6 @@ import { permOf } from '@/config/permissions.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { useStoreVersion } from '@/data/store.js'
 import { useMenuCount } from '@/data/menuCounts.js'
-
-const OPEN_KEY = 'dms_mopen'
-const readOpen = () => {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(OPEN_KEY)) ?? [])
-  } catch {
-    return new Set()
-  }
-}
 
 const Count = ({ n, dark }) => (
   <i className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold not-italic ${dark ? 'bg-ink text-white' : 'bg-[#2c2c2c] text-white'}`}>
@@ -124,8 +117,14 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
   useStoreVersion() // permission overrides from Administration › Permissions
   const menuCount = useMenuCount() // sidebar badges (some follow the header scope)
   const { mod: activeMod, sub: activeSub } = findLocation(pathname)
-  const [opened, setOpened] = useState(readOpen) // saved on this device
-  const [closed, setClosed] = useState(() => new Set()) // collapsed this session
+  const activeId = activeMod?.id ?? null
+  const [openId, setOpenId] = useState(activeId) // the one expanded module
+  const [seenActive, setSeenActive] = useState(activeId)
+  // Navigating into another module opens it and closes whatever was open.
+  if (activeId !== seenActive) {
+    setSeenActive(activeId)
+    setOpenId(activeId)
+  }
   const navRef = useRef(null)
   const groups = MENU_GROUPS.map((g) => ({ ...g, modules: g.modules.filter((m) => permOf(user?.role, m.id) !== 'none') })).filter((g) => g.modules.length)
   // Bring the open module into view, e.g. after opening a page lower in the menu by link or URL.
@@ -141,20 +140,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
     if (r.top < n.top + 40 || r.bottom > n.bottom - 12) nav.scrollTop += r.top - n.top - n.height / 3
   }, [activeMod?.id, activeSub?.slug, collapsed, mobileOpen])
 
-  const toggle = (id, isOpen) => {
-    const o = new Set(opened)
-    const c = new Set(closed)
-    if (isOpen) {
-      o.delete(id)
-      c.add(id)
-    } else {
-      o.add(id)
-      c.delete(id)
-    }
-    setOpened(o)
-    setClosed(c)
-    localStorage.setItem(OPEN_KEY, JSON.stringify([...o]))
-  }
+  const toggle = (id, isOpen) => setOpenId(isOpen ? null : id)
 
   return (
     <>
@@ -186,7 +172,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
 
               {mods.map((m) => {
                 const active = m.id === activeMod?.id
-                const isOpen = (opened.has(m.id) || active) && !closed.has(m.id)
+                const isOpen = m.id === openId
                 const total = m.subs.reduce((a, s) => a + menuCount(s.path), 0)
                 const Icon = m.icon
                 return (

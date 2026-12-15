@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { bump } from '@/data/store.js'
 import { Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
 import { RV } from '@/pages/OrderToDelivery/ReturnsRto/services/returns.js'
-import { HO_RCV, RBINS, binSug } from './services/hubOps.js'
+import { RBINS, binSug } from './services/hubOps.js'
 import { HT, Sub, useHub } from './components/parts.jsx'
 
 export default function HubReturns({ readOnly }) {
@@ -14,12 +14,12 @@ export default function HubReturns({ readOnly }) {
   const rev = RV().filter((r) => ids.has(r.id))
   // Arriving RTOs show their NDR reason; once received they read just 'RTO' (artifact).
   const item = (x, rcv) => (x.st === 'RTO' ? { ref: x.awb || x.id, text: rcv ? 'RTO' : `RTO · ${x.ndr?.r ?? 'Returned'}`, st: 'RTO' } : { ref: x.rawb || x.id, text: `${x.type} · ${x.reason}`, st: x.st })
-  const arriving = [...rto.filter((o) => !HO_RCV[o.id]), ...rev.filter((r) => ['Picked up', 'In transit to FC'].includes(r.st))]
-  const toSeg = [...rto.filter((o) => HO_RCV[o.id] && !o.seg), ...rev.filter((r) => ['Received at FC', 'Return closed'].includes(r.st) && !r.seg)]
+  const arriving = [...rto.filter((o) => !o.rtoRecv), ...rev.filter((r) => ['Picked up', 'In transit to FC'].includes(r.st))]
+  const toSeg = [...rto.filter((o) => o.rtoRecv && !o.seg), ...rev.filter((r) => ['Received at FC', 'Return closed'].includes(r.st) && !r.seg)]
   const segd = [...orders.filter((o) => o.seg), ...RV().filter((r) => r.seg)]
 
   const receive = (x) => {
-    if (x.st === 'RTO') HO_RCV[x.id] = Date.now()
+    if (x.st === 'RTO') x.rtoRecv = Date.now() // shared with Returns & RTO (artifact S.ho)
     else { x.st = 'Received at FC'; x.ev?.push({ t: Date.now(), note: 'Received at hub returns desk' }) }
     bump()
     toast('Received · ready to segregate')

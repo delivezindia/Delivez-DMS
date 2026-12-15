@@ -95,10 +95,7 @@ export function AttemptModal({ o, onClose, toast }) {
   const go = () => {
     if (boxes.some((b) => !f.ck[b])) return setErr('Complete every check before handing over')
     if (serials.some((i) => (f.sr[i.sr] || '').trim().toUpperCase() !== i.sr)) return setErr('Serial / IMEI does not match the shipment')
-    if (f.otp.trim() !== otpOf(o)) {
-      o.otpBad = (o.otpBad || 0) + 1 // wrong tries feed the OTP log in POD & Compliance
-      return setErr('OTP does not match. Ask the customer for the 4-digit code.')
-    }
+    if (f.otp.trim() !== otpOf(o)) return setErr('OTP does not match. Ask the customer for the 4-digit code.')
     deliver(o, { rcv: f.rcv.trim() || o.cust, rel: f.rel, pm: o.pay === 'COD' ? f.pm : '' })
     toast(`${o.awb} delivered`)
     onClose()
