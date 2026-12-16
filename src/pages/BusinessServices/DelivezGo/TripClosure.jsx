@@ -11,12 +11,15 @@ export default function TripClosure({ readOnly }) {
   const { b } = useGo()
   const toast = useToast()
   const navigate = useNavigate()
-  const [kf, setKf] = useState('')
+  // Final distance typed per booking; it starts at the quoted distance (artifact value="${b.km}").
+  const [kfs, setKfs] = useState({})
+  const kf = kfs[b.id] ?? String(b.km)
+  const setKf = (v) => setKfs({ ...kfs, [b.id]: v })
   const A = approved(b)
   const P = pending(b)
   const base = baseFare(b)
   const close = () => {
-    const r = go.close(b, b.kmF || kf || b.km)
+    const r = go.close(b, b.kmF || kf)
     say(toast, r)
     if (r.redirect) navigate('/delivez-go/additional-charges')
   }
@@ -27,7 +30,7 @@ export default function TripClosure({ readOnly }) {
       <Card title="Close trip">
         <KV rows={[
           ['Quoted distance', `${b.km} km`],
-          ['Final distance', b.kmF ? `${b.kmF} km` : <input key="k" type="number" min="1" className={`${inputCls} w-32`} disabled={readOnly} placeholder={String(b.km)} value={kf} onChange={(e) => setKf(e.target.value)} />],
+          ['Final distance', b.kmF ? `${b.kmF} km` : <span key="k"><input type="number" min="1" className={`${inputCls} max-w-[120px]`} disabled={readOnly} value={kf} onChange={(e) => setKf(e.target.value)} /> km</span>],
           ['Base fare', inr(base)],
           ['Approved charges', A.length ? A.map((c) => `${c.k} ${inr(c.amt)}`).join(', ') : 'None'],
           ['Pending charges', P.length || 'None'],
@@ -37,7 +40,7 @@ export default function TripClosure({ readOnly }) {
         <div className="mt-3">
           {b.st === 'Closed' ? <Badge tone="g">Closed</Badge> : !readOnly && <Button variant="yellow" disabled={!b.ver.d || P.length > 0} onClick={close}>Close trip</Button>}
           {b.st !== 'Closed' && !b.ver.d && <p className="mt-1 text-[13.5px] text-muted">Delivery must be confirmed first.</p>}
-          {b.st !== 'Closed' && P.length > 0 && <p className="mt-1 text-[13.5px] text-muted">Approve or reject pending charges first.</p>}
+          {b.st !== 'Closed' && b.ver.d && P.length > 0 && <p className="mt-1 text-[13.5px] text-muted">Approve or reject pending charges first.</p>}
         </div>
       </Card>
     </>

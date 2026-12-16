@@ -21,6 +21,8 @@ export default function RuleStudio({ readOnly }) {
   const w = live ? { ...cur.w, [live.f]: live.v } : cur.w
   const { T, n } = wNorm(w)
   const res = (r) => r.err ? toast(r.err, true) : r.msg && toast(r.msg)
+  // Like the artifact's change event: releasing or tabbing off a slider whose value did not move changes nothing.
+  const commit = (f, val) => { setLive(null); if (+val !== cur.w[f]) res(rsEdit(k, f, val, user)) }
 
   return (
     <>
@@ -40,8 +42,8 @@ export default function RuleStudio({ readOnly }) {
               <input
                 id={`rs-${f}`} type="range" min="0" max="60" step="1" value={w[f]} disabled={!can}
                 onChange={(e) => setLive({ f, v: +e.target.value })}
-                onPointerUp={(e) => { setLive(null); res(rsEdit(k, f, e.currentTarget.value, user)) }}
-                onKeyUp={(e) => { setLive(null); res(rsEdit(k, f, e.currentTarget.value, user)) }}
+                onPointerUp={(e) => commit(f, e.currentTarget.value)}
+                onKeyUp={(e) => commit(f, e.currentTarget.value)}
               />
             </div>
           ))}

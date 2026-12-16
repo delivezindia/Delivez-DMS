@@ -1,4 +1,4 @@
-// Alerts derived from the scoped network, plus the user's actions on them (saved on this device).
+// Alerts derived from the scoped network, plus the user's actions on them (kept for the session).
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { CITIES, STATIONS } from '@/config/scope.js'
@@ -13,21 +13,13 @@ export const ESCALATION = ['Owner', 'Regional ops head', 'National control tower
 export const TEAMS = ['Line-haul control', 'Customer care', 'Finance & COD', 'IT on-call', 'Security & loss prevention', ...Object.values(CITIES).map((c) => `City ops · ${c}`)]
 
 // One store for every screen that shows alerts (alert centre and war room stay in step).
-const KEY = 'dms_alerts'
-const read = () => {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY))
-    return { state: s?.state && typeof s.state === 'object' ? s.state : {}, manual: Array.isArray(s?.manual) ? s.manual.filter((a) => a && SEV_MIN[a.sev] && a.title) : [] }
-  } catch {
-    return { state: {}, manual: [] }
-  }
-}
-let store = read()
+// Kept with the in-memory sample data, so a reload resets the alerts and the actions on them together.
+localStorage.removeItem('dms_alerts') // actions saved by earlier builds no longer match the reseeded data
+let store = { state: {}, manual: [] }
 const subs = new Set()
 const subscribe = (f) => (subs.add(f), () => subs.delete(f))
 const save = (fn) => {
   store = fn(store)
-  localStorage.setItem(KEY, JSON.stringify(store))
   subs.forEach((f) => f())
 }
 

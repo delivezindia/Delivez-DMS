@@ -1,5 +1,5 @@
 import { Button, Card, Kpis, Table, Td, useToast } from '@/components/ui'
-import { GOB, GOST, TYPES, go, stops } from './services/go.js'
+import { GOB, TYPES, go, stops } from './services/go.js'
 import { GoHead, GoSum, useGo } from './components/parts.jsx'
 import { say } from './components/shared.jsx'
 
@@ -25,11 +25,6 @@ export default function TripManagement({ readOnly }) {
           {S.map((s, i) => <tr key={i}><Td>{i + 1}</Td><Td>{s}</Td><Td>{i === 0 ? 'Pickup' : b.ty === 'Round trip' && i === S.length - 1 ? 'Return to pickup' : 'Drop'}</Td><Td>{status(i)}</Td></tr>)}
         </Table>
         {NEXT[b.st] && !readOnly && <Button variant="primary" className="mt-3" onClick={() => say(toast, go.next(b))}>{NEXT[b.st]}</Button>}
-        {b.st !== 'Requested' && (
-          <ol className="mt-4 flex flex-wrap gap-1.5">
-            {GOST.map((s, i) => <li key={s} className={`rounded-lg border px-2 py-1 text-[12.5px] font-semibold ${i < GOST.indexOf(b.st) ? 'border-ok text-ok' : s === b.st ? 'border-ink bg-brand' : 'border-line text-muted'}`}>{s}</li>)}
-          </ol>
-        )}
       </Card>
     </>
   )

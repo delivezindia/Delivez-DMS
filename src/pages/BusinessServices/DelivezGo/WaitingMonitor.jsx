@@ -1,4 +1,4 @@
-import { Button, Card, Empty, PageHead, Table, Td, useToast } from '@/components/ui'
+import { Button, Card, PageHead, Table, Td, useToast } from '@/components/ui'
 import { inr } from '@/utils/format.js'
 import { GOB, go, goVc, goWait } from './services/go.js'
 import { useGo } from './components/parts.jsx'
@@ -15,8 +15,8 @@ export default function WaitingMonitor({ readOnly }) {
     <>
       <PageHead title="Waiting-time monitor" sub="Driver arrival, loading start and unloading finish, against 30 minutes free loading and 45 minutes free unloading." />
       <Card title="Bookings">
-        {L.length ? (
-          <Table cols={['Booking', 'Arrived', 'Loading started', 'Loading finished', 'Unloading finished', 'Chargeable wait#', 'Amount#', '']}>
+        <p className="-mt-1.5 mb-2.5 text-[13.5px] text-muted">Waiting is charged at ₹2 a minute for small vehicles and ₹4 for trucks.</p>
+          <Table empty cols={['Booking', 'Arrived', 'Loading started', 'Loading finished', 'Unloading finished', 'Chargeable wait#', 'Amount#', '']}>
             {L.map((b) => {
               const w = goWait(b)
               const mins = w.lw + w.uw
@@ -30,8 +30,6 @@ export default function WaitingMonitor({ readOnly }) {
               )
             })}
           </Table>
-        ) : <Empty>No driver has reached a pickup yet</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">Waiting is charged at ₹2 a minute for small vehicles and ₹4 for trucks.</p>
       </Card>
     </>
   )

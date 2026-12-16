@@ -20,7 +20,7 @@ export default function MoveBoard() {
             <tr key={m.id}>
               <Td className="font-mono">{m.id}</Td>
               <Td>{m.cust}<br /><small className="text-muted">{m.sv.prop}</small></Td>
-              <Td>{m.from} → {m.to}<br /><small className="text-muted">{m.km} km</small></Td>
+              <Td><small>{m.from} → {m.to} · {m.km} km</small></Td>
               <Td className="whitespace-nowrap">{fD(m.date)}</Td>
               <Td>{stageLabel(m)}{m.cl.st !== 'Open' ? ` · ${m.cl.st}` : ''}</Td>
               <Td><Button small onClick={() => { MV_UI.mv = m.id; navigate(mvPath(MVST[Math.min(9, m.stage)][0])) }}>Open</Button></Td>

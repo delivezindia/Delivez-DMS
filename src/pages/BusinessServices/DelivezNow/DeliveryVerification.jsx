@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, Empty, Grid, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
+import { Button, Card, Empty, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { CATS, DEMO_OTP, NOWO, NOWV, cat, nw } from './services/now.js'
 import { say, useNow } from './components/shared.jsx'
 
@@ -12,7 +12,6 @@ export default function DeliveryVerification({ readOnly }) {
   return (
     <>
       <PageHead title="Delivery verification" sub="Each category has its configured proof: OTP, handover, or an approved safe drop with photo." />
-      <Grid>
         <Card title="Verification rules">
           <Table cols={['Category', 'Proof required']}>{CATS.map((c) => <tr key={c}><Td><b>{c}</b></Td><Td>{NOWV[c]}</Td></tr>)}</Table>
         </Card>
@@ -28,7 +27,7 @@ export default function DeliveryVerification({ readOnly }) {
                       <div className="flex flex-wrap items-center gap-1.5">
                         {/OTP/.test(pr) ? <>
                           <input className={`${inputCls} min-h-9 w-32 font-mono`} placeholder={`OTP (demo ${DEMO_OTP})`} value={otp[o.id] ?? ''} onChange={(e) => setOtp({ ...otp, [o.id]: e.target.value })} />
-                          <Button small variant="primary" onClick={() => say(toast, nw.verify(o, 'otp', (otp[o.id] ?? '').trim()))}>Verify</Button>
+                          <Button small variant="primary" onClick={() => say(toast, nw.verify(o, 'otp', otp[o.id] ?? ''))}>Verify</Button>
                         </> : <>
                           <Button small variant="primary" onClick={() => say(toast, nw.verify(o, 'hand'))}>Handed over</Button>
                           {cat(o) === 'Grocery' && <Button small onClick={() => say(toast, nw.verify(o, 'drop'))}>Safe drop with photo</Button>}
@@ -42,7 +41,6 @@ export default function DeliveryVerification({ readOnly }) {
             </Table>
           ) : <Empty>No orders on the way</Empty>}
         </Card>
-      </Grid>
     </>
   )
 }

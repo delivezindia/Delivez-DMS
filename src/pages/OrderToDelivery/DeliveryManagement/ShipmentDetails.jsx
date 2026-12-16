@@ -12,6 +12,7 @@ import { fD, fT, inr } from '@/utils/format.js'
 import * as L from './services/lifecycle.js'
 import { addrIQ } from './services/address.js'
 import { podOn } from '@/pages/OrderToDelivery/PodCompliance/services/pod.js'
+import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { tickets } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
 import { claims } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
 import { clientOf, deliveryId, riderVehicle, volWt } from './components/deliveryColumns.jsx'
@@ -121,7 +122,7 @@ export default function ShipmentDetails({ readOnly }) {
     ...o.ev.filter((e) => OOUT[e.s]).map((e) => [e.t, 'DMS → OMS', OOUT[e.s], e.note]),
   ].sort((a, b) => b[0] - a[0])
   const audit = o.ev.filter((e) => /Edited by|Note|AI|approval|Intercept|revealed|override/i.test(e.note)).map((e) => [e.t, /revealed|override/i.test(e.note) ? user?.roleLabel ?? 'Ops user' : 'System', e.note, 'Done']).sort((a, b) => b[0] - a[0])
-  const req = o.book && `${o.book.veh} · ${o.book.route} · POD ${o.book.pod}${o.book.skills?.length ? ` · ${o.book.skills.join(', ')}` : ''}${o.book.equip?.length ? ` · ${o.book.equip.join(', ')}` : ''}`
+  const req = o.req && `${o.req.veh} · ${o.req.route} · POD ${o.req.pod}${o.req.skills?.length ? ` · ${o.req.skills.join(', ')}` : ''}${o.req.equip?.length ? ` · ${o.req.equip.join(', ')}` : ''}`
 
   const body = {
     Overview: (
@@ -291,7 +292,7 @@ export default function ShipmentDetails({ readOnly }) {
     ),
     'Delivery attempts': (
       <>
-        <KV rows={[['Attempts', o.att || 0], ['Max before return', L.MAX_ATT]]} />
+        <KV rows={[['Attempts', o.att || 0], ['Max before return', RULE.maxAtt]]} />
         <T2 cols={['Time', 'Outcome', 'Detail']}>
           {o.ev.filter((e) => ['NDR', 'DEL', 'OFD'].includes(e.s)).map((e, i) => (
             <tr key={i}>
@@ -326,7 +327,7 @@ export default function ShipmentDetails({ readOnly }) {
       <>
         {o.pod ? (
           <>
-            <KV rows={[['Received by', `${o.pod.rcv || o.cust} (${o.pod.rel || 'Self'})`], ['Time', fT(o.pod.t)], ['Method', o.book?.pod || 'OTP verified'], ['Location', `${podDist(o)} km from address`], o.pod.ob && ['Open box', o.pod.ob], o.pod.qc && ['Doorstep QC', o.pod.qc]]} />
+            <KV rows={[['Received by', `${o.pod.rcv || o.cust} (${o.pod.rel || 'Self'})`], ['Time', fT(o.pod.t)], ['Method', o.req?.pod || 'OTP verified'], ['Location', `${podDist(o)} km from address`], o.pod.ob && ['Open box', o.pod.ob], o.pod.qc && ['Doorstep QC', o.pod.qc]]} />
             <T2 cols={['Check', 'Result']}>
               {fakeChk(o).map(([l, ok, n]) => <tr key={l}><Td>{l}</Td><Td>{ok ? <span className="text-ok">Passed</span> : <span className="text-accent">Failed</span>} · {n}</Td></tr>)}
             </T2>

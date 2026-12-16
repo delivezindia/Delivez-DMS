@@ -458,7 +458,6 @@ export const reschedule = done((o, dayOffset, slot) => {
   log(o, 'Delivez DMS', `Rescheduled to ${DAY_NAMES[dayOffset] ?? `+${dayOffset} days`} ${slot}${off ? ` · taken off ${off}'s run` : ''}`)
   return ''
 })
-export const MAX_ATT = 3
 // Only a shipment out for delivery can fail an attempt; anywhere else the exception is a hold with a ticket.
 // Returns a short description of what happened.
 export const raiseException = done((o, reason) => {
@@ -466,13 +465,13 @@ export const raiseException = done((o, reason) => {
     o.att++
     o.ndr = { r: reason, t: now() }
     o.st = 'NDR'
-    log(o, stnLoc(o), `Attempt ${o.att} of ${MAX_ATT} failed: ${reason}`)
-    if (o.att >= MAX_ATT) {
+    log(o, stnLoc(o), `Attempt ${o.att} of ${RULE.maxAtt} failed: ${reason}`)
+    if (o.att >= RULE.maxAtt && RULE.autoRto) {
       o.st = 'RTO'
-      log(o, stnLoc(o), `Auto return-to-origin after ${MAX_ATT} failed attempts`)
+      log(o, stnLoc(o), `Auto return-to-origin after ${RULE.maxAtt} failed attempts`)
       return `Attempt ${o.att} failed · returning to origin`
     }
-    return `Attempt ${o.att} of ${MAX_ATT} failed`
+    return `Attempt ${o.att} of ${RULE.maxAtt} failed`
   }
   o.hold = reason
   log(o, 'Delivez DMS', `Put on hold · ticket opened: ${reason}`)

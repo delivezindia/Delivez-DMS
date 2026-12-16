@@ -2,14 +2,16 @@
 // allocation, pickup, loading, transit and drop; waiting, distance and loading charges need approval
 // before the trip is closed.
 import { FLEET } from '@/data/fleet.js'
+import { RIDERS } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { attOf, crew, licOk, rLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
-import { DRVS, HUB_FLEET } from '@/pages/OrderToDelivery/ResourceAssignment/services/resource.js'
+import { DRVS } from '@/pages/OrderToDelivery/ResourceAssignment/services/resource.js'
+import { clsOf } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
 
 const now = () => Date.now()
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 const pk = (a, s) => a[Math.floor(h01(s) * a.length)]
-const ymd = (t) => new Date(t).toISOString().slice(0, 10)
+const ymd = (t) => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10)
 
 // [code, name, payload kg, volume m³, tier]
 export const GOVC = [['2W', 'Two-wheeler', 20, 0.1, 1], ['ECL', 'Electric loader', 500, 3, 2], ['C3W', 'Cargo three-wheeler', 600, 3.5, 2], ['MINI', 'Mini-truck (7 ft)', 750, 6, 3], ['T14', '14 ft truck', 2000, 18, 4], ['T17', '17 ft truck', 3000, 26, 4], ['T20', '20 ft truck', 4000, 32, 4]]
@@ -27,6 +29,7 @@ const TRUCK_DRIVERS = () => DRVS().map((d) => d.n)
 const P = ['Peenya Industrial Area', 'Hebbal', 'Electronic City Phase 1', 'Yeshwanthpur APMC', 'Bommasandra', 'KR Market']
 const D = ['Whitefield', 'Koramangala', 'JP Nagar', 'Marathahalli', 'Hosur Road', 'Rajajinagar', 'Sarjapur Road']
 const RIDERS_BLR = () => crew().filter((c) => c.r === 'Rider' && c.stn.startsWith('BLR'))
+const RN = Object.values(RIDERS).flat() // the artifact's network-wide rider name list
 
 export const GOB = Array.from({ length: 9 }, (_, i) => {
   const vc = GOVC[[0, 1, 2, 3, 4, 2, 5, 6, 3][i]]
@@ -38,7 +41,7 @@ export const GOB = Array.from({ length: 9 }, (_, i) => {
   return {
     id: `GB${2101 + i}`, mode: i % 3 === 2 ? 'Scheduled' : 'Instant', at: i % 3 === 2 ? now() + (2 + i) * 36e5 : t0, vc: vc[0], pu: pk(P, `${i}p`), drops, ty,
     kg: Math.round(vc[2] * (0.3 + h * 0.6)), cust: pk(['Sri Balaji Traders', 'Mahalakshmi Steels', 'Green Leaf Organics', 'Udupi Caterers', 'Prestige Interiors'], `${i}c`), km: Math.round(6 + h * 28), st: GOST[st],
-    drv: st ? (vc[4] >= 3 ? pk(TRUCK_DRIVERS(), `${i}d`) : pk(RIDERS_BLR().map((c) => c.n), `${i}d`)) : '',
+    drv: st ? (vc[4] >= 3 ? pk(TRUCK_DRIVERS(), `${i}d`) : pk(RN, `${i}d`)) : '',
     veh: st ? `KA ${10 + Math.floor(h * 60)} ${vc[0] === 'ECL' ? 'EV' : 'GT'} ${1000 + Math.floor(h * 8999)}` : '',
     tm: { arr: st >= 2 ? t0 + 12 * 6e4 : 0, ls: st >= 3 ? t0 + (20 + h * 30) * 6e4 : 0, le: st >= 4 ? t0 + (55 + h * 30) * 6e4 : 0, da: st >= 5 ? t0 + (90 + h * 20) * 6e4 : 0, ue: st >= 6 ? t0 + (110 + h * 40) * 6e4 : 0 },
     ver: { p: st >= 4, c: st >= 4, d: st >= 6 }, chg: [], kmF: st >= 7 ? Math.round(6 + h * 28 + h * 5) : 0, pod: st >= 6 ? `OTP verified · ${pk(['Ramesh', 'Store manager', 'Security desk'], i)}` : '',
@@ -54,6 +57,8 @@ export function goSel() {
 }
 export const stTone = (st) => (st === 'Closed' ? 'g' : st === 'Requested' ? 'y' : 'b')
 export const stops = (b) => [b.pu, ...b.drops, ...(b.ty === 'Round trip' ? [b.pu] : [])]
+// Booking summary route: pickup → drops, plus "→ back" on a round trip (artifact goSum).
+export const routeOf = (b) => `${b.pu} → ${b.drops.join(' → ')}${b.ty === 'Round trip' ? ' → back' : ''}`
 export const onTrip = (b) => ['At pickup', 'Loading', 'In transit', 'At drop'].includes(b.st)
 
 /* ---------- drivers ---------- */
@@ -67,8 +72,8 @@ export function drivers(b) {
 }
 
 /* ---------- vehicles available now ---------- */
-const FL = { '2W': ['EV scooter', 'Motorbike'], ECL: ['EV cargo loader'], C3W: ['Cargo 3W'], MINI: ['Tata Ace', 'Bolero Pickup'], T14: ['14 ft'], T17: ['17 ft'], T20: ['24 ft'] }
-export const availNow = (k) => [...FLEET, ...HUB_FLEET].filter((f) => f.st === 'Active' && FL[k].includes(f.t) && !(f.who && rLoad(f.who, f.base) > 0)).length
+// Active vehicles of the category in the DMS fleet; 17 and 20 ft both count the large-truck class.
+export const availNow = (k) => FLEET.filter((f) => (k === 'T17' || k === 'T20' ? clsOf(f) === 'T32' : clsOf(f) === k) && f.st === 'Active').length
 
 /* ---------- waiting ---------- */
 export function goWait(b) {
@@ -107,7 +112,6 @@ export const go = {
   next(b) {
     const i = GOST.indexOf(b.st)
     const k = { Allocated: 'arr', 'At pickup': 'ls', Loading: 'le', 'In transit': 'da', 'At drop': 'ue' }[b.st]
-    if (b.st === 'At pickup' && !b.ver.p) return { err: 'Verify pickup in Trip verification first' }
     if (b.st === 'Loading' && !b.ver.c) return { err: 'Confirm cargo handover in Trip verification first' }
     if (b.st === 'At drop' && !b.ver.d) return { err: 'Confirm delivery in Trip verification first' }
     if (k) b.tm[k] = now()
@@ -120,10 +124,17 @@ export const go = {
     b.chg.push({ k: 'Waiting', d: `${w.lw + w.uw} min beyond free time`, amt: w.amt, st: 'Pending' })
     return done({ msg: 'Waiting charge raised for approval' })
   },
+  // Approvers only; anyone else is ignored without a message (artifact goChg).
   decide(b, i, v, user) {
-    if (!APPROVERS.includes(user.role)) return { err: 'Only a station supervisor or city operations can approve charges' }
+    if (!APPROVERS.includes(user.role)) return {}
     Object.assign(b.chg[i], { st: v, by: user.name })
-    return done({ msg: `${b.chg[i].k} charge ${v.toLowerCase()}` })
+    return done()
+  },
+  // Opening Additional charges raises the distance charge for any trip that ran past its quote.
+  syncDistance() {
+    GOB.forEach((b) => {
+      if (b.kmF > b.km && !b.chg.some((c) => c.k === 'Distance')) b.chg.push({ k: 'Distance', d: `${b.kmF - b.km} km beyond the quoted ${b.km} km`, amt: (b.kmF - b.km) * rate(b.vc), st: 'Pending' })
+    })
   },
   loadCharge(b, n) {
     n = Math.max(1, +n || 1)
@@ -137,7 +148,7 @@ export const go = {
     return done({ msg: 'Verified' })
   },
   close(b, kf) {
-    kf = +kf || b.kmF
+    kf = +kf
     if (!kf) return { err: 'Enter the final distance' }
     b.kmF = kf
     if (kf > b.km && !b.chg.some((c) => c.k === 'Distance')) {

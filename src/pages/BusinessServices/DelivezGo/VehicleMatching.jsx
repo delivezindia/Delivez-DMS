@@ -12,6 +12,7 @@ export default function VehicleMatching({ readOnly }) {
       <GoHead title="Vehicle matching" sub="Two-wheelers, electric loaders, cargo three-wheelers and trucks up to 20 ft, matched to payload." b={b} />
       <GoSum b={b} />
       <Card title="Categories">
+        <p className="-mt-1.5 mb-2.5 text-[13.5px] text-muted">Smallest category that fits is the cheapest; switch only before allocation.</p>
         <Table cols={['Category', 'Payload#', 'Volume#', 'Fits this booking', 'Available now#', '']}>
           {GOVC.map((v) => {
             const fits = b.kg <= v[2]
@@ -26,7 +27,6 @@ export default function VehicleMatching({ readOnly }) {
             )
           })}
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">Smallest category that fits is the cheapest; switch only before allocation.</p>
       </Card>
     </>
   )

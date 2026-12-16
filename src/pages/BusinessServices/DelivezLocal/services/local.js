@@ -22,13 +22,13 @@ export const LMS = ST0.map((st, i) => {
   }
 })
 export const getL = (id) => LMS.find((x) => x.id === id)
+// Handover checklist per shipment, kept across visits like the artifact's S.ui['lh'+id].
+export const LH = {}
 
-// Buyer opening hours as numbers, e.g. '09:00–18:00' → [9, 18].
-export const hrsOf = (x) => x.hrs.split('–').map((t) => +t.slice(0, 2) + +t.slice(3) / 60)
+// A slot can be booked when its hour falls inside the buyer's hours, e.g. '09:00–18:00' (artifact lm-sched).
 export const slotOk = (x, s) => {
-  const [a, b] = hrsOf(x)
-  const v = +s.slice(0, 2) + +s.slice(3) / 60
-  return v >= a && v < b
+  const [a, b] = x.hrs.split('–').map((t) => +t.slice(0, 2))
+  return +s.slice(0, 2) >= a && +s.slice(0, 2) < b
 }
 export const vehFor = (kg) => VLS.find((v) => v[0] !== 'Two-wheeler' && v[2] >= kg * 1.1)
 
@@ -44,8 +44,7 @@ export function collectionRoutes() {
   const g = {}
   LMS.filter((x) => ['Awaiting pickup', 'Ready for pickup'].includes(x.st)).forEach((x) => (g[x.br] ??= []).push(x))
   return Object.entries(g).map(([br, L], i) => {
-    const S = L.slice().sort((a, b) => b.rdy - a.rdy) // packing merchants visited last
-    return { id: `CR-${br.slice(0, 3).toUpperCase()}${i + 1}`, br, L: S, pk: L.reduce((a, x) => a + x.pk, 0), km: +(3 + L.length * 1.8).toFixed(1) }
+    return { id: `CR-${br.slice(0, 3).toUpperCase()}${i + 1}`, br, L, pk: L.reduce((a, x) => a + x.pk, 0), km: +(3 + L.length * 1.8).toFixed(1) }
   })
 }
 export function recon() {
@@ -62,19 +61,13 @@ const done = (r = {}) => {
   return r
 }
 export const lm = {
-  ready(x) {
-    x.rdy = true
-    x.st = 'Ready for pickup'
-    return done({ msg: `${x.id} packed and ready for pickup` })
-  },
   pick(x) {
     x.st = 'Picked'
-    return done({ msg: `${x.id} picked from ${x.mer}` })
+    return done()
   },
   consolidate(g) {
-    if (!g.v) return { err: `${g.kg} kg is more than the largest vehicle; split the load first` }
     g.L.forEach((x) => (x.st = 'Consolidated'))
-    return done({ msg: `Consolidated for ${g.area} on ${/^[AEIOU]/.test(g.v[0]) ? "an" : "a"} ${g.v[0]}` })
+    return done({ msg: `Consolidated for ${g.area}` })
   },
   appt(x, s) {
     x.appt = s
@@ -82,12 +75,12 @@ export const lm = {
   },
   out(x) {
     x.st = 'Out for delivery'
-    return done({ msg: `${x.id} out for delivery · ${x.appt}` })
+    return done()
   },
   deliver(x, h) {
-    if (!h?.inv || !h?.cnt || !h?.who?.trim()) return { err: 'Check the invoice, count the packages and name the recipient' }
+    if (!h?.inv || !h?.cnt || !h?.who) return { err: 'Check the invoice, count the packages and name the recipient' }
     x.st = 'Delivered'
-    x.hov = { ...h, who: h.who.trim() }
+    x.hov = { ...h }
     x.fin = `SET-${7700 + LMS.indexOf(x)}`
     return done({ msg: `${x.id} delivered to ${x.hov.who}` })
   },

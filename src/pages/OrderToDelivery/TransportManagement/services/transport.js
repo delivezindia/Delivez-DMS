@@ -3,7 +3,7 @@
 // consolidation, empty km and multi-modal. Works on the shared trip and bag model in data/hub.js.
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, LANES, NETWORK, VCAP, VCOST, hubDist } from '@/data/network.js'
-import { MFS, bagOf, fo, gm, gt, isHL, newTrip, tripOrders, tripWt } from '@/data/hub.js'
+import { MFS, bagOf, fo, gm, gt, isHL, newTrip, pkgs, tripOrders, tripWt } from '@/data/hub.js'
 import { FLEET } from '@/data/fleet.js'
 import { PICKUPS } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
@@ -434,8 +434,7 @@ export function modeGo(m, opt) {
   const t = createTrip([m], { vt: air ? 'Air cargo ULD' : 'Rail parcel van', veh: air ? `AI-${100 + Math.floor(Math.random() * 800)} ULD` : `Train ${12000 + Math.floor(Math.random() * 7000)}`, drv: air ? 'Air India Cargo' : 'Indian Railways parcel', mode: opt[0] })
   t.hrs = opt[1]
   t.eta = t.etd + t.hrs * H
-  const pk = tripOs(t).reduce((a, o) => a + o.pcs, 0)
-  t.hov = { sc: pk, id: true, cu: true, ok: now() }
+  t.hov = { sc: tripOrders(t).flatMap(pkgs), id: 1, cu: 1, ok: now() }
   t.handover = now()
   bump()
   return t

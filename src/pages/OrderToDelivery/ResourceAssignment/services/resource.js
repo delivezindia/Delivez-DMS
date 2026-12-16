@@ -13,7 +13,6 @@ const NOW = () => Date.now()
 const DAY = 864e5
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 const day0 = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
-const ymd = (t) => new Date(t).toISOString().slice(0, 10)
 // Local calendar date, and whole days from now to the start of that date (negative once it has passed).
 const ymd2 = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const dt = (o) => ymd2(NOW() + o * DAY)
@@ -35,7 +34,7 @@ export const HUB_FLEET = Object.keys(HUBS).flatMap((c, ci) =>
     return {
       id: `${PLATE[c]} ${String(10 + ((ci * 7 + i) % 80)).padStart(2, '0')} ${['TR', 'HV', 'LC', 'GT'][i % 4]} ${2000 + Math.round(h * 7000)}`, t, cls, cap: VCAP[t] ?? VCAPX[t], base: c,
       own: h > 0.25 ? 'Delivez owned' : 'Leased', st: h < 0.08 ? 'Maintenance' : 'Active',
-      ins: ymd(day0() + Math.round(-10 + h * 400) * DAY), fit: ymd(day0() + Math.round(-5 + h01(c + t + 'f') * 500) * DAY), odo, next: odo + Math.round(-800 + h01(c + t + 'n') * 9000),
+      ins: ymd2(day0() + Math.round(-10 + h * 400) * DAY), fit: ymd2(day0() + Math.round(-5 + h01(c + t + 'f') * 500) * DAY), odo, next: odo + Math.round(-800 + h01(c + t + 'n') * 9000),
     }
   }),
 )

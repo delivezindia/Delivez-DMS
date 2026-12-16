@@ -41,13 +41,14 @@ export const mPos = (o) => [Math.cos(o.m) * 1.5, Math.sin(o.m) * 1.5]
 /* ---------- riders ---------- */
 export const nowRiders = () =>
   ['BLR-KRM', 'BLR-WFD'].flatMap((k) =>
-    RIDERS[k].map((r) => ({ r, k, pos: [Math.cos(h01(`${r}p`) * 6.28) * 3, Math.sin(h01(`${r}p`) * 6.28) * 3], load: NOWO.filter((o) => o.rider === r && o.st === 'Picked').length + rLoad(r, k), c: crew().find((c) => c.n === r && c.stn === k) })),
+    RIDERS[k].map((r) => ({ r, k, pos: [Math.cos(h01(`${r}p`) * 6.28) * 3, Math.sin(h01(`${r}p`) * 6.28) * 3], load: NOWO.filter((o) => o.rider === r && o.st === 'Picked').length + rLoad(r, k), c: crew().find((c) => c.n === r) })),
   )
 export function riderCands(o) {
   return nowRiders()
     .map((x) => {
-      const off = x.c && ['Absent', 'On leave'].includes(attOf(x.c))
-      return { ...x, km: dkm(x.pos, mPos(o)), off, full: x.load >= 3, ok: !off && x.load < 3 }
+      // No crew record counts as off duty (artifact: ok needs x.c).
+      const off = !x.c || ['Absent', 'On leave'].includes(attOf(x.c))
+      return { ...x, km: +dkm(x.pos, mPos(o)).toFixed(1), off, full: x.load >= 3, ok: !off && x.load < 3 }
     })
     .sort((a, b) => b.ok - a.ok || a.km - b.km)
 }
@@ -60,7 +61,7 @@ export function batchCands() {
     .filter((L) => L.length >= 2)
     .map((L) => {
       const d = dkm(L[0].loc, L[1].loc)
-      const slack = Math.min(...L.map((o) => Math.round((nowDue(o) - now()) / 6e4)))
+      const slack = Math.min(...L.map((o) => (nowDue(o) - now()) / 6e4))
       return { L, d, slack, ok: d <= 2 && slack >= 15 }
     })
 }
@@ -79,14 +80,12 @@ export const nw = {
   status(o, st) {
     o.st = st
     if (st === 'Delayed') o.mwait = o.rider ? 5 : 0
-    // A rider already waiting at the merchant picks the order up as soon as it is ready.
-    if (st === 'Ready' && o.rider) o.st = 'Picked'
     return done()
   },
   assign(o, r) {
     o.rider = r
     if (o.st === 'Ready') o.st = 'Picked'
-    return done({ msg: `${o.id} assigned to ${r}${o.st === 'Picked' ? ' · picked up' : ' · waiting at the merchant'}` })
+    return done({ msg: `${o.id} assigned to ${r}` })
   },
   batch(L) {
     const b = `NB${31 + Object.keys(batches()).length}`
@@ -111,7 +110,7 @@ export const nw = {
   fail(o) {
     o.st = 'Failed'
     o.fail = { why: 'Customer not reachable', calls: 2 }
-    return done({ msg: `${o.id} marked failed` })
+    return done()
   },
   call(o) {
     o.fail.calls++

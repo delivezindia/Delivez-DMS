@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Badge, Button, Card, Empty, Kpis, PageHead, Table, Td } from '@/components/ui'
+import { Badge, Button, Card, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { GOB, GO_UI, goVc, onTrip, pending, stTone } from './services/go.js'
 import { useGo } from './components/parts.jsx'
@@ -11,17 +11,17 @@ export default function GoDashboard() {
   useGo()
   const navigate = useNavigate()
   const open = (b) => { GO_UI.b = b.id; navigate('/delivez-go/booking-details') }
-  const list = (L) => L.length ? (
-    <Table cols={['Booking', 'When', 'Vehicle', 'Route', 'Customer', 'Status', '']}>
+  const list = (L) => (
+    <Table empty cols={['Booking', 'When', 'Vehicle', 'Route', 'Customer', 'Status', '']}>
       {L.map((b) => (
         <tr key={b.id}>
           <Td className="font-mono">{b.id}</Td><Td className="whitespace-nowrap">{b.mode === 'Scheduled' ? fT(b.at) : 'Now'}</Td><Td>{goVc(b.vc)[1]}</Td>
-          <Td>{b.pu} → {b.drops.join(', ')}</Td><Td>{b.cust}</Td><Td><Badge tone={stTone(b.st)}>{b.st}</Badge></Td>
+          <Td><small>{b.pu} → {b.drops.join(' → ')}</small></Td><Td>{b.cust}</Td><Td><Badge tone={stTone(b.st)}>{b.st}</Badge></Td>
           <Td><Button small onClick={() => open(b)}>Open</Button></Td>
         </tr>
       ))}
     </Table>
-  ) : <Empty>None</Empty>
+  )
   return (
     <>
       <PageHead title="Delivez Go bookings" sub="On-demand and scheduled goods transport with employee drivers, from two-wheelers to 20 ft trucks." actions={<Link to="/delivez-go/booking-details" className={yellow}>New booking</Link>} />

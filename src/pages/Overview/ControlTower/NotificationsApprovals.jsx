@@ -79,16 +79,9 @@ function ncList(net, approvals, now) {
   return L.sort((a, b) => b.t - a.t)
 }
 
-// Acknowledgement, ownership and resolution per notification, kept on this device.
-const KEY = 'dms_nc'
-const readNcs = () => {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY))
-    return v && typeof v === 'object' ? v : {}
-  } catch {
-    return {}
-  }
-}
+// Acknowledgement, ownership and resolution per notification, kept for the session with the sample data.
+localStorage.removeItem('dms_nc') // state saved by earlier builds no longer matches the reseeded data
+let NCS = {}
 
 const tabCls = (on) => `-mb-[1.5px] shrink-0 border-b-[3px] px-3.5 py-2.5 font-semibold ${on ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink'}`
 
@@ -100,16 +93,15 @@ export default function NotificationsApprovals({ readOnly }) {
   const { user } = useAuth()
   const [c, setC] = useState('')
   const [st, setSt] = useState('open')
-  const [X, setX] = useState(readNcs)
+  const [X, setX] = useState(() => NCS)
   const L = useMemo(() => ncList(net, inbox.pending, Date.now()), [net, inbox.pending])
   const F = L.filter((n) => (!c || n.c === c) && (st === 'all' || (st === 'open' ? !X[n.id]?.res : !!X[n.id]?.res)))
   const me = user?.name || 'Demo user'
 
   const patch = (id, fn) =>
     setX((p) => {
-      const next = { ...p, [id]: fn({ ...p[id] }) }
-      localStorage.setItem(KEY, JSON.stringify(next))
-      return next
+      NCS = { ...p, [id]: fn({ ...p[id] }) }
+      return NCS
     })
   const ack = (id) => patch(id, (x) => ({ ...x, ack: Date.now(), ackBy: me }))
   const own = (id) => patch(id, (x) => ({ ...x, own: me }))

@@ -17,8 +17,9 @@ export const PINS = ['spin', 'rpin']
 export const ONE_UI = { sv: 'Courier', f: null }
 export const ONEB = []
 
-// Empty form for a service; selects start on their first option.
-export const newForm = (sv) => Object.fromEntries(ONEF[sv].map(([k]) => [k, SELECTS[k]?.[0] ?? '']))
+// Empty form for a service. Fields are stored in the order they are filled, and an untouched select
+// (urgency, condition) shows its first option without being stored, as on the artifact.
+export const newForm = () => ({})
 export const form = () => (ONE_UI.f ??= newForm(ONE_UI.sv))
 
 export function oneRoute(svc, f) {
@@ -36,7 +37,7 @@ export function oneRoute(svc, f) {
 export function book() {
   const sv = ONE_UI.sv
   const f = form()
-  const miss = ONEF[sv].filter(([k]) => !String(f[k] ?? '').trim())
+  const miss = ONEF[sv].filter(([k]) => !SELECTS[k] && !String(f[k] ?? '').trim())
   if (miss.length) return { err: `Fill: ${miss.map((x) => x[1]).join(', ')}` }
   const r = oneRoute(sv, f)
   if (sv === 'Courier' && /not serviceable/.test(r)) return { err: 'A PIN code is not serviceable' }

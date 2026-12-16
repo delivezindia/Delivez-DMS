@@ -29,7 +29,7 @@ export default function BookingDetails({ readOnly }) {
           <GoSum b={b} />
           <KV rows={[
             ['Customer', b.cust], ['Mode', b.mode === 'Scheduled' ? `Scheduled for ${fT(b.at)}` : 'Instant'], ['Vehicle category', goVc(b.vc)[1]], ['Pickup', b.pu],
-            ['Drops', <ol key="d" className="list-decimal pl-5">{b.drops.map((d) => <li key={d}>{d}</li>)}</ol>], ['Trip type', b.ty], ['Payload', `${b.kg} kg`],
+            ['Drops', <span key="d">{b.drops.map((d, i) => <span key={i}>{i > 0 && <br />}{i + 1}. {d}</span>)}</span>], ['Trip type', b.ty], ['Payload', `${b.kg} kg`],
             ['Driver and vehicle', b.drv ? `${b.drv} · ${b.veh}` : 'Not allocated'],
           ]} />
         </Card>

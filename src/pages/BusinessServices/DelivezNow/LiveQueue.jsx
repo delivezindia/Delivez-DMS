@@ -1,11 +1,10 @@
 import { bump } from '@/data/store.js'
 import { Segment } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
+import { lcAgo } from '@/pages/OrderToDelivery/CourierBags/components/parts.jsx'
 import { Card, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { inr } from '@/utils/format.js'
 import { CATS, NOWO, NOW_UI, cat, isOpen, nowDue, nowM } from './services/now.js'
 import { St, hm, useNow } from './components/shared.jsx'
-
-const ago = (t) => `${Math.max(0, Math.round((Date.now() - t) / 6e4))} min ago`
 
 /* ---------- Live order queue ---------- */
 export default function LiveQueue() {
@@ -24,8 +23,8 @@ export default function LiveQueue() {
               <Td className="font-mono">{o.id}</Td>
               <Td>{nowM(o)[0]}<br /><small className="text-muted">{cat(o)} · {nowM(o)[1]}</small></Td>
               <Td>{o.cust}<br /><small className="text-muted">{o.items} items · {inr(o.val)}</small></Td>
-              <Td className="whitespace-nowrap">{ago(o.t)}</Td><Td><St o={o} /></Td>
-              <Td className={`whitespace-nowrap ${isOpen(o) && nowDue(o) < Date.now() ? 'font-semibold text-accent' : ''}`}>{hm(nowDue(o))}</Td>
+              <Td className="whitespace-nowrap">{lcAgo(o.t)} ago</Td><Td><St o={o} /></Td>
+              <Td className="whitespace-nowrap">{hm(nowDue(o))}</Td>
             </tr>
           ))}
         </Table>

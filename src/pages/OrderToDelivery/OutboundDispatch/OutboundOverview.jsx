@@ -8,6 +8,8 @@ import { OriginSelect, Pipeline, UBar, useOutbound } from './components/parts.js
 
 export default function OutboundOverview() {
   const { k, cityOK } = useOutbound()
+  // Chennai, Kolkata and Nagpur have no fulfilment centre, so nothing leaves from them (the artifact page errors here).
+  if (!k) return <><PageHead title="Outbound dispatch" sub="Plan by lane and cut-off, bag, load, check readiness and dispatch." /><Card><Empty>No fulfilment centre in this scope. Choose a city with a fulfilment centre to see outbound dispatch.</Empty></Card></>
   const T = obTrips(k)
   const D = departedToday(k)
   const late = T.filter((t) => t.etd < Date.now())

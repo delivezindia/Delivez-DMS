@@ -10,6 +10,7 @@ export default function AdditionalCharges({ readOnly }) {
   const { b, user } = useGo()
   const toast = useToast()
   const [n, setN] = useState(2)
+  go.syncDistance()
   const rows = GOB.flatMap((x) => x.chg.map((c, i) => ({ b: x, c, i })))
   return (
     <>
@@ -30,11 +31,10 @@ export default function AdditionalCharges({ readOnly }) {
       {!readOnly && (
         <Card title="Add a loading adjustment">
           <div className="flex flex-wrap items-end gap-3">
-            <BookingSel b={b} />
+            <label className="flex flex-col gap-1 text-[13px] text-muted">Booking<BookingSel b={b} plain /></label>
             <label className="flex flex-col gap-1 text-[13px] text-muted">Labour (helpers × hours)<input type="number" min="1" className={`${inputCls} w-32`} value={n} onChange={(e) => setN(e.target.value)} /></label>
             <Button onClick={() => say(toast, go.loadCharge(b, n))}>Add loading charge</Button>
           </div>
-          <p className="mt-2 text-[13.5px] text-muted">₹250 per helper-hour, sent for approval.</p>
         </Card>
       )}
     </>

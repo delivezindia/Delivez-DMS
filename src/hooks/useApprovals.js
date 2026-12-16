@@ -1,6 +1,6 @@
 // Notifications, approvals and tasks for the current scope: one source for the header inboxes (approval,
 // task and notification panels) and for Control Tower › Notifications & approvals.
-// Approval decisions are kept on this device; approving an RTO approval returns the shipment to origin.
+// Approval decisions are kept for the session; approving an RTO approval returns the shipment to origin.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { useAuth } from '@/context/AuthContext.jsx'
@@ -9,18 +9,12 @@ import { HOUR } from '@/data/network.js'
 import { MFS } from '@/data/hub.js'
 import { inr } from '@/utils/format.js'
 
-/* ---------- decisions and read state (shared by every component, saved on this device) ---------- */
+/* ---------- decisions and read state (shared by every component) ---------- */
+// Decisions live with the in-memory sample data, so a reload resets both together (the read mark stays on this device).
 const KEY = 'dms_approvals'
 const SEEN_KEY = 'dms_notif_seen'
-const load = () => {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY))
-    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x?.d)) : {}
-  } catch {
-    return {}
-  }
-}
-let decisions = load()
+localStorage.removeItem(KEY) // decisions saved by earlier builds no longer match the reseeded data
+let decisions = {}
 let seen = +localStorage.getItem(SEEN_KEY) || 0
 let ver = 0
 const subs = new Set()
@@ -117,7 +111,6 @@ export function useInbox() {
         rto(a.ent, 'RTO approved from approval inbox')
       }
       decisions = { ...decisions, [a.id]: { d, t: Date.now(), by: user?.name || 'Demo user' } }
-      localStorage.setItem(KEY, JSON.stringify(decisions))
       emit()
       return ''
     },

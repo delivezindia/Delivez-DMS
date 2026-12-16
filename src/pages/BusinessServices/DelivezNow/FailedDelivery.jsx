@@ -11,7 +11,7 @@ export default function FailedDelivery({ readOnly }) {
     <>
       <PageHead title="Failed delivery" sub="Customer contact attempts and the product-specific rule for what happens next." />
       <Card title="Rules by category">
-        <Table cols={['Category', 'Rule']}>{CATS.map((c) => <tr key={c}><Td><b>{c}</b></Td><Td>{NOWF[c]}</Td></tr>)}</Table>
+        <Table cols={['Category', 'When delivery fails']}>{CATS.map((c) => <tr key={c}><Td><b>{c}</b></Td><Td>{NOWF[c]}</Td></tr>)}</Table>
       </Card>
       <Card title="Failed orders">
         {L.length ? (

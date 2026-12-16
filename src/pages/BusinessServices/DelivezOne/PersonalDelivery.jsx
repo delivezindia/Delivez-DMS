@@ -18,17 +18,17 @@ export default function PersonalDelivery({ readOnly }) {
   return (
     <>
       <PageHead title="Delivez One personal delivery" sub="The form changes with the service. Courier is one service: the DMS decides whether it goes direct locally or through the pan-India hub network." />
-      <Segment value={sv} onChange={(k) => { ONE_UI.sv = k; ONE_UI.f = newForm(k); bump() }} items={SERVICES.map((s) => [s, s])} />
+      <Segment value={sv} onChange={(k) => { if (k !== sv) ONE_UI.f = newForm(); ONE_UI.sv = k; bump() }} items={SERVICES.map((s) => [s, s])} />
       <Grid>
         <Card title={`${sv} booking`}>
           <div className="grid gap-2.5 sm:grid-cols-2">
             {ONEF[sv].map(([k, l]) => (
               <label key={k} className="flex flex-col gap-1 text-[13px] text-muted">{l}
                 {SELECTS[k] ? (
-                  <select className={inputCls} disabled={readOnly} value={f[k]} onChange={(e) => set(k, e.target.value)}>{SELECTS[k].map((x) => <option key={x}>{x}</option>)}</select>
+                  <select className={inputCls} disabled={readOnly} value={f[k] ?? SELECTS[k][0]} onChange={(e) => set(k, e.target.value)}>{SELECTS[k].map((x) => <option key={x}>{x}</option>)}</select>
                 ) : (
                   <input
-                    className={inputCls} disabled={readOnly} value={f[k]}
+                    className={inputCls} disabled={readOnly} value={f[k] ?? ''}
                     type={NUMS.includes(k) ? 'number' : 'text'} min={NUMS.includes(k) ? 0 : undefined}
                     inputMode={PINS.includes(k) ? 'numeric' : undefined} maxLength={PINS.includes(k) ? 6 : undefined} placeholder={PINS.includes(k) ? 'e.g. 560034' : undefined}
                     onChange={(e) => set(k, e.target.value)}
@@ -42,7 +42,7 @@ export default function PersonalDelivery({ readOnly }) {
         </Card>
         <Card title="Bookings">
           {ONEB.length ? (
-            <Table cols={['Booking', 'Service', 'Details', 'Route', 'Status']}>
+            <Table cols={['Booking', 'Service', 'Details', 'Route', '']}>
               {ONEB.slice().reverse().map((b) => (
                 <tr key={b.id}>
                   <Td className="font-mono">{b.id}<br /><small className="font-sans text-muted">{fT(b.t)}</small></Td>

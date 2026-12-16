@@ -14,6 +14,7 @@ export default function DriverAllocation({ readOnly }) {
       <GoHead title="Driver allocation" sub="Eligible Delivez employees for the vehicle category, with availability and distance from pickup." b={b} />
       <GoSum b={b} />
       <Card title="Eligible employees">
+        <p className="-mt-1.5 mb-2.5 text-[13.5px] text-muted">{b.st === 'Requested' ? 'Nearest available employee first.' : `Allocated to ${b.drv}.`}</p>
         <Table cols={['Employee', 'Licence', 'Availability', 'Distance to pickup#', '']}>
           {L.map((d) => (
             <tr key={d.n}>
@@ -25,7 +26,6 @@ export default function DriverAllocation({ readOnly }) {
             </tr>
           ))}
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">{b.drv ? `Allocated to ${b.drv}.` : 'Nearest available employee first.'}</p>
       </Card>
     </>
   )

@@ -18,8 +18,8 @@ export const MV_UI = { mv: '' }
 export const SKILLS = ['Packing', 'Heavy lift', 'Carpentry', 'Electrical', 'Appliance handling']
 export const EXC_TYPES = ['Delay', 'Damage in transit', 'Vehicle breakdown', 'Access issue at destination']
 export const RN = Object.values(RIDERS).flat()
-// Name plus crew ID: two supervisors can share a name, and the move must name exactly one of them.
-export const SUPS = () => crew().filter((c) => c.r === 'Supervisor').slice(0, 8).map((c) => `${c.n} (${c.id})`)
+// Supervisor names, as the artifact lists them (a name can repeat across stations).
+export const SUPS = () => crew().filter((c) => c.r === 'Supervisor').slice(0, 8).map((c) => c.n)
 
 const MVITEMS = [['Double bed', 1, '180×200×40', 60], ['Wardrobe (3 door)', 1, '150×60×210', 90], ['Sofa set', 1, '210×90×85', 75], ['Refrigerator', 1, '70×70×180', 70], ['Washing machine', 1, '60×60×85', 65], ['Dining table', 1, '150×90×75', 40], ['TV 55 inch', 1, '125×10×75', 18], ['Kitchen cartons', 8, '45×45×45', 12], ['Book cartons', 5, '40×30×30', 15], ['Clothes cartons', 6, '60×45×45', 10]]
 const C = ['Ritika Sharma', 'Arjun Nair', 'Farah Khan', 'Vivek Menon']
@@ -34,7 +34,7 @@ export const MOVES = C.map((n, i) => {
     items, mats: null, team: i ? `${pk(RN, n)} (packing lead)` : '',
     lab: { size: i ? 4 + i : 0, sk: i ? ['Packing', 'Heavy lift'] : [], sup: i ? pk(RN, `${n}s`) : '', st: i ? 'Assigned' : '' },
     veh: i > 1 ? { cat: '17 ft truck', id: `KA 51 TK ${3000 + i * 7}` } : null, lv: i > 2,
-    tr: { cust: i > 1 ? [[day0() + (i - 1) * 864e5 + 6 * 36e5, `Loading verified · ${items.length} items · custody with supervisor`]] : [], exc: [] },
+    tr: { cust: [], exc: [] },
     inst: { svc: [['Bed assembly', i > 2], ['Wardrobe assembly', i > 2], ['TV wall mount', false], ['Appliance connection', false]], done: false },
     cl: { acc: '', st: 'Open', claims: [] },
   }
@@ -110,7 +110,7 @@ export const mv = {
   },
   lab(m, k, v) {
     if (k === 'date') m.date = new Date(`${v}T00:00:00`).getTime() || m.date
-    else m.lab[k] = k === 'size' ? Math.max(2, Math.min(12, +v || 2)) : v
+    else m.lab[k] = k === 'size' ? +v : v
     return done()
   },
   skill(m, s, on) {
@@ -161,13 +161,6 @@ export const mv = {
     const x = mvItem(m, id)
     m.cl.claims.push({ id: `MC${800 + m.cl.claims.length + +m.id.slice(2)}`, it: x.n, itId: id, amt: Math.round(x.kg * 350), st: 'Raised' })
     return done(`Claim raised for ${x.n}`)
-  },
-  // Found during investigation: receive it and reopen the move for closure.
-  found(m, id) {
-    Object.assign(mvItem(m, id), { rc: true, dc: 'Good' })
-    m.tr.cust.push([now(), `Found during investigation: ${mvItem(m, id).n}`])
-    if (m.cl.st === 'Under investigation' && !missing(m).length) m.cl.st = 'Open'
-    return done(`${mvItem(m, id).n} marked found`)
   },
   acc(m, v) {
     m.cl.acc = v
