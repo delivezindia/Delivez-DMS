@@ -17,12 +17,12 @@ export default function VehicleCustody({ readOnly }) {
       <Card title="Today">
         <Table cols={['Vehicle', 'Type', 'Issued to', 'Issued', 'Returned', 'Km#', '']}>
           {F.map(({ f, v }) => (
-            <tr key={f.id}>
-              <Td className="font-mono">{f.id}</Td><Td>{f.t}</Td><Td>{v?.who ?? '—'}</Td>
+            <tr key={f.id} className={v?.back && v.back.cond !== 'OK' ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <Td className="font-mono"><b>{f.id}</b></Td><Td>{f.t}</Td><Td>{v?.who ?? '—'}</Td>
               <Td className="text-[13px]">{v ? `${hm(v.out.t)} · ${v.out.odo.toLocaleString('en-IN')} km · ${v.out.lvl}%` : '—'}</Td>
-              <Td className="text-[13px]">{v ? (v.back ? <>{hm(v.back.t)} · {v.back.lvl}% · <span className={v.back.cond !== 'OK' ? 'font-semibold text-accent' : ''}>{v.back.cond}</span></> : <Badge tone="y">With crew</Badge>) : '—'}</Td>
+              <Td className="text-[13px]">{v ? (v.back ? <>{hm(v.back.t)} · {v.back.lvl}% · {v.back.cond}</> : <Badge tone="y">With crew</Badge>) : '—'}</Td>
               <Td num>{v?.back ? v.back.odo - v.out.odo : '—'}</Td>
-              <Td>{!readOnly && f.st === 'Active' && (!v || v.back ? <Button small onClick={() => toast(vcIssue(f))}>Issue</Button> : <Button small variant="primary" onClick={() => toast(vcReturn(f))}>Return</Button>)}</Td>
+              <Td>{!readOnly && (!v ? f.st === 'Active' && <Button small variant="primary" onClick={() => toast(vcIssue(f))}>Issue</Button> : !v.back && <Button small onClick={() => toast(vcReturn(f))}>Return</Button>)}</Td>
             </tr>
           ))}
         </Table>

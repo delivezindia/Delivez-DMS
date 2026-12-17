@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
-import { inspItems, inspOf, inspSave } from './services/fleet.js'
+import { fInfo, inspItems, inspOf, inspSave } from './services/fleet.js'
 import { ClassTabs, say, sel, useFleet } from './components/parts.jsx'
 
 /* ---------- Daily inspection ---------- */
@@ -11,7 +11,7 @@ export default function DailyInspection({ readOnly }) {
   const [form, setForm] = useState(null) // { f, k, ok: [] }
   const pre = V.filter((f) => inspOf(f, 'pre'))
   const def = V.filter((f) => ['pre', 'post'].some((k) => inspOf(f, k)?.ok.includes(0)))
-  const cell = (x) => (x ? (x.ok.includes(0) ? <span className="font-semibold text-accent">Defect · {fT(x.t).slice(-5)}</span> : <span className="text-ok">Passed · {fT(x.t).slice(-5)}</span>) : '—')
+  const cell = (x) => (x ? <>{x.ok.includes(0) ? <span className="font-semibold text-accent">Defect</span> : <span className="text-ok">Passed</span>} · {fT(x.t).split(', ')[1]}</> : '—')
   return (
     <>
       <PageHead title="Daily inspection" sub="Pre-trip and post-trip condition checks. A failed item grounds the vehicle until it is fixed." />
@@ -37,11 +37,12 @@ export default function DailyInspection({ readOnly }) {
           {V.map((f) => {
             const p = inspOf(f, 'pre')
             const q = inspOf(f, 'post')
+            const bad = p?.ok.includes(0) || q?.ok.includes(0)
             return (
-              <tr key={f.id}>
-                <Td className="font-mono text-[13.5px]">{f.id}<br /><small className="font-sans text-muted">{f.t}</small></Td><Td>{f.who || '—'}</Td><Td className="text-[13.5px]">{cell(p)}</Td><Td className="text-[13.5px]">{cell(q)}</Td>
-                <Td><Badge tone={f.st === 'Active' ? 'g' : 'r'}>{f.st === 'Active' ? 'Fit' : 'Grounded'}</Badge></Td>
-                <Td>{!readOnly && f.st === 'Active' && <Button small onClick={() => setForm({ f, k: p ? 'post' : 'pre', ok: inspItems(f).map(() => 1) })}>{p ? 'Post-trip' : 'Pre-trip'}</Button>}</Td>
+              <tr key={f.id} className={bad ? '[&>td]:bg-[#fdeff0]' : ''}>
+                <Td className="font-mono text-[13.5px]">{f.id}<br /><small className="font-sans text-muted">{f.t}</small></Td><Td>{fInfo(f).drv}</Td><Td className="text-[13.5px]">{cell(p)}</Td><Td className="text-[13.5px]">{cell(q)}</Td>
+                <Td><Badge tone={f.st === 'Maintenance' ? 'r' : 'g'}>{f.st === 'Maintenance' ? 'Grounded' : 'Fit'}</Badge></Td>
+                <Td className="whitespace-nowrap">{!readOnly && (!p ? <Button small variant="primary" onClick={() => setForm({ f, k: 'pre', ok: inspItems(f).map(() => 1) })}>Pre-trip</Button> : !q && <Button small onClick={() => setForm({ f, k: 'post', ok: inspItems(f).map(() => 1) })}>Post-trip</Button>)}</Td>
               </tr>
             )
           })}

@@ -1,10 +1,9 @@
 import { STATIONS } from '@/config/scope.js'
-import { RIDERS } from '@/data/network.js'
+import { fD } from '@/utils/format.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Grid, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { CR_UI, PATS, SKN, rcEligible, rcPreview, rcPublish } from './services/crew.js'
+import { CR_UI, PATS, SKN, crew, rcEligible, rcPreview, rcPublish } from './services/crew.js'
 import { say, useCrew } from './components/parts.jsx'
-import { dLabel } from './components/shared.jsx'
 
 /* ---------- Roster creation ---------- */
 export default function RosterCreation({ readOnly }) {
@@ -39,14 +38,14 @@ export default function RosterCreation({ readOnly }) {
           {!readOnly && <Button variant="yellow" className="mt-2" disabled={!el} onClick={() => say(toast, rcPublish(f))}>Publish roster</Button>}
         </Card>
         <Card title="Coverage preview">
-          <Table cols={['Day', 'Morning#', 'Evening#', 'Night#', 'Status']}>
-            {P.map((x) => <tr key={x.d}><Td>{dLabel(x.d)}</Td><Td num>{x.n.M}</Td><Td num>{x.n.E}</Td><Td num>{x.n.N}</Td><Td><Badge tone={x.short ? 'r' : 'g'}>{x.short ? 'Short' : 'Covered'}</Badge></Td></tr>)}
+          <Table empty cols={['Day', 'Morning#', 'Evening#', 'Night#', 'Status']}>
+            {P.map((x) => <tr key={x.d}><Td>{fD(x.d)}</Td><Td num>{x.n.M}</Td><Td num>{x.n.E}</Td><Td num>{x.n.N}</Td><Td><Badge tone={x.short ? 'r' : 'g'}>{x.short ? 'Short' : 'Covered'}</Badge></Td></tr>)}
           </Table>
-          <p className="mt-2 text-[13.5px] text-muted">Pattern {f.pat.toLowerCase()} ({PATS[f.pat].join(' ')}), staggered across employees so weekly offs don’t clash.</p>
+          <p className="mt-2 text-[13.5px] text-muted">Pattern {PATS[f.pat].join(' · ')}, staggered across employees so weekly offs don’t clash.</p>
         </Card>
       </Grid>
     </>
   )
 }
 
-const crewCount = (f) => (f.role === 'Rider' ? RIDERS[f.stn].length : f.role === 'Supervisor' ? 1 : rcEligible({ ...f, sk: [] }).length)
+const crewCount = (f) => crew().filter((c) => c.stn === f.stn && c.r === f.role).length

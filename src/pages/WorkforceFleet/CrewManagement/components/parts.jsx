@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { bump } from '@/data/store.js'
-import { CR_UI, scopeCrew } from '../services/crew.js'
+import { CR_UI, h01, scopeCrew } from '../services/crew.js'
 
 // Network in scope, the crew of its stations and the signed-in user.
 export function useCrew() {
@@ -15,11 +15,13 @@ export const CrewLink = ({ c }) => <Link to="/crew-management/crew-profile" onCl
 
 export function Avatar({ c, size = 80 }) {
   const ini = c.n.split(' ').map((x) => x[0]).join('').slice(0, 2)
-  const hue = [...c.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360
+  const hu = Math.floor(h01(`${c.id}av`) * 360)
   return (
-    <svg width={size} height={size} viewBox="0 0 80 80" role="img" aria-label={c.n}>
-      <circle cx="40" cy="40" r="40" fill={`hsl(${hue} 55% 45%)`} />
-      <text x="40" y="49" textAnchor="middle" fontSize="28" fontWeight="700" fill="#fff">{ini}</text>
+    <svg width={size} height={size} viewBox="0 0 80 80" role="img" aria-label={`Photo of ${c.n}`}>
+      <rect width="80" height="80" rx="16" fill={`hsl(${hu} 45% 82%)`} />
+      <circle cx="40" cy="31" r="15" fill={`hsl(${hu} 30% 45%)`} />
+      <path d="M14 74c3-16 14-22 26-22s23 6 26 22z" fill={`hsl(${hu} 30% 45%)`} />
+      <text x="40" y="36" textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">{ini}</text>
     </svg>
   )
 }
@@ -37,3 +39,6 @@ export const Bar = ({ p, warn }) => (
 )
 export const sel = 'min-h-9 rounded-lg border-[1.5px] border-line bg-white px-2 text-[14px] text-ink'
 export const say = (toast, r) => (typeof r === 'string' ? toast(r) : r?.err ? toast(r.err, true) : r?.msg && toast(r.msg))
+
+// Chips joined by a space, as the artifact's .join(' ').
+export const spaced = (els) => els.flatMap((e, i) => (i ? [' ', e] : [e]))

@@ -16,15 +16,15 @@ export default function GpsDevices({ readOnly }) {
         <Table cols={['Vehicle', 'Device', 'SIM', 'Signal', 'Last ping', 'Firmware', 'Status', '']}>
           {D.map(({ f, g, fw }) => (
             <tr key={f.id} className={g.st !== 'Online' ? '[&>td]:bg-[#fdeff0]' : ''}>
-              <Td className="font-mono text-[13px]">{f.id}<br /><small className="font-sans text-muted">{f.t}</small></Td><Td className="font-mono text-[13px]">{g.imei}</Td><Td>{g.sim}</Td>
+              <Td className="font-mono text-[13px]">{f.id}</Td><Td className="font-mono"><small>{g.imei}</small></Td><Td>{g.sim}</Td>
               <Td className="tracking-tighter">{'▮'.repeat(g.sig)}{'▯'.repeat(5 - g.sig)}</Td>
-              <Td>{g.ping < 60 ? `${g.ping} min` : `${Math.round(g.ping / 60)} h`}</Td><Td>{fw}</Td>
+              <Td>{g.ping < 60 ? `${g.ping} min` : `${Math.round(g.ping / 60)} h`} ago</Td><Td>{fw}</Td>
               <Td><Badge tone={g.st === 'Online' ? 'g' : 'r'}>{g.st}</Badge></Td>
-              <Td className="whitespace-nowrap">{!readOnly && <>{g.st !== 'Online' && <Button small variant="red" onClick={() => toast(gpsFix(f))}>Replace device</Button>}{' '}{fw !== '2.4.0' && <Button small onClick={() => toast(gpsFw(f))}>Update</Button>}</>}</Td>
+              <Td className="whitespace-nowrap">{!readOnly && <>{g.st !== 'Online' && <Button small onClick={() => toast(gpsFix(f))}>Replace device</Button>}{' '}{fw !== '2.4.0' && <Button small onClick={() => toast(gpsFw(f))}>Update</Button>}</>}</Td>
             </tr>
           ))}
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">Offline or tampered devices show grey on the live map and raise an alert in live tracking.</p>
+        <p className="mt-2 text-[13.5px] text-muted">A vehicle with an offline or tampered device is flagged in live tracking and cannot start a line-haul trip without a replacement.</p>
       </Card>
     </>
   )

@@ -7,6 +7,7 @@ import { NETWORK, RIDERS } from '@/data/network.js'
 import { FLEET } from '@/data/fleet.js'
 import { PICKUPS } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
+import { rangeOK } from '@/hooks/useNetwork.js'
 import { ATT, COSTD, DSTOP, LIC, RULE, RSK, SHF, SKN, attOf, crew, day0, licExp, licOk, rLoad, setAtt, shiftOf, ymd } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 
 export { ATT, COSTD, DSTOP, LIC, RSK, SHF, SKN, attOf, crew, licExp, licOk, rLoad, setAtt, shiftOf, ymd, day0 }
@@ -161,6 +162,20 @@ export function dayTimes(c, d) {
   const ot = h < 0.3 ? Math.round(h * 200) : 0
   return { in: i, out: st + 8.5 * 36e5 + ot * 6e4, br: 30, ot: ot / 60 }
 }
+// Artifact dayTs: a day's check-in, check-out, break minutes and overtime hours (today from the timesheet).
+export function dayTs(c, d) {
+  const a = attOn(c, d)
+  if (!['Present', 'Late'].includes(a)) return null
+  if (d === day0()) {
+    const t = tsOf(c)
+    return t ? { in: t.in, out: t.out, br: t.br.reduce((s, [x, y]) => s + ((y || now()) - x), 0) / 6e4, ot: tsOT(t) } : null
+  }
+  const sh = SHH[shiftOf(c)] || 6
+  const h = h01(`${c.id + ymd(d)}t`)
+  const i = d + sh * 36e5 + (a === 'Late' ? 20 + h * 40 : -10 + h * 15) * 6e4
+  const ot = h < 0.3 ? Math.round(h * 200) / 60 : 0
+  return { in: i, out: d + (sh + 8.5) * 36e5 + ot * 36e5, br: 30 + Math.round(h * 25), ot }
+}
 export const weeklyOff = (c) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][Math.floor(h01(`${c.id}wo`) * 7)]
 export function rosGap(k, d) {
   const C = crew().filter((c) => c.stn === k)
@@ -173,36 +188,43 @@ export function setRos(c, d, v) {
   ROS[`${c.id}|${ymd(d)}`] = v
   bump()
 }
-// Add one cover for a station day: an acting supervisor when none is on, else the next reliever.
+// Add one cover for a station day: an acting supervisor from another station when none is on, else the next reliever.
 export function addReliever(k, d) {
-  const key = `${k}|${ymd(d)}`
-  const L = (REPS[key] ??= [])
+  const L = (REPS[`${k}|${ymd(d)}`] ??= [])
   const g = rosGap(k, d)
   if (!g.sup) {
-    const n = `Acting supervisor · ${crew().find((c) => c.stn === k && c.r === 'Rider')?.n ?? 'senior rider'}`
+    const n = `Acting supervisor · ${crew().find((c) => (c.stn !== k && c.r === 'Supervisor' && STATIONS[c.stn].city === STATIONS[k].city) || (c.r === 'Supervisor' && c.stn !== k)).n}`
     L.push(n)
     bump()
     return `${n} covers ${STATIONS[k].name}`
   }
-  const r = relOf(k).find((x) => !L.includes(x)) ?? `Rider from ${Object.keys(STATIONS).find((s) => s !== k && STATIONS[s].city === STATIONS[k].city) ?? 'pool'} (${L.length + 1})`
+  const r = relOf(k).find((x) => !L.includes(x)) ?? `Rider from ${STATIONS[Object.keys(STATIONS).find((s) => s !== k && STATIONS[s].city === STATIONS[k].city) ?? k].name}`
   L.push(r)
   bump()
-  return `${r} covers ${STATIONS[k].name} on ${new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+  return `${r} covers ${STATIONS[k].name} on ${new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
 }
 export function fillGaps(stations) {
   let n = 0
+  const w = wk0()
   stations.forEach((k) => {
     for (let i = 0; i < 7; i++) {
-      const d = wk0() + i * DAY
-      let guard = 0
-      while (guard++ < 10) {
-        const g = rosGap(k, d)
-        if (g.sup && g.rid >= g.needR) break
-        addReliever(k, d)
+      const d = w + i * DAY
+      const L = (REPS[`${k}|${ymd(d)}`] ??= [])
+      let g = rosGap(k, d)
+      if (!g.sup) {
+        L.push(`Acting supervisor · ${(crew().find((c) => c.r === 'Supervisor' && c.stn !== k && STATIONS[c.stn].city === STATIONS[k].city) || crew().find((c) => c.r === 'Supervisor' && c.stn !== k)).n}`)
         n++
+        g = rosGap(k, d)
+      }
+      while (g.rid < g.needR && n < 200) {
+        const R = relOf(k)
+        L.push(R[L.length % R.length] + (L.length >= R.length ? ` (${L.length + 1})` : ''))
+        n++
+        g = rosGap(k, d)
       }
     }
   })
+  bump()
   return n
 }
 export const PATS = { 'Fixed mornings': ['M', 'M', 'M', 'M', 'M', 'M', 'OFF'], 'Fixed evenings': ['E', 'E', 'E', 'E', 'E', 'E', 'OFF'], 'Rotating weekly': ['M', 'M', 'M', 'E', 'E', 'E', 'OFF'], 'Night shift': ['N', 'N', 'N', 'N', 'N', 'OFF', 'OFF'] }
@@ -210,15 +232,15 @@ export const rcEligible = (f) => crew().filter((c) => c.stn === f.stn && c.r ===
 export function rcPreview(f) {
   const C = rcEligible(f).slice(0, f.hc * 2)
   const sh = PATS[f.pat]
-  return Array.from({ length: 7 }, (_, i) => {
+  const need = [...new Set(sh)].filter((s) => s !== 'OFF')
+  return Array.from({ length: 7 * f.wk }, (_, i) => {
     const d = wk0() + 7 * DAY + i * DAY
     const n = { M: 0, E: 0, N: 0 }
     C.forEach((c, j) => {
       const s = sh[(i + j * 2) % 7]
       if (!lvOn(c, d) && n[s] !== undefined) n[s]++
     })
-    const used = Object.entries(n).filter(([s]) => sh.includes(s))
-    return { d, n, short: used.some(([, v]) => v < f.hc) }
+    return { d, n, short: need.some((s) => n[s] < f.hc) }
   })
 }
 export function rcPublish(f) {
@@ -234,7 +256,7 @@ export function rcPublish(f) {
     }
   })
   bump()
-  return `Roster published: ${C.length} employees, ${n} shifts from ${new Date(wk0() + 7 * DAY).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+  return `Roster published: ${C.length} employee${C.length === 1 ? '' : 's'}, ${n} shifts from ${new Date(wk0() + 7 * DAY).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
 }
 
 /* ---------- shift replacement ---------- */
@@ -242,12 +264,20 @@ export const RPLQ = []
 export const LIM = { day: 9, week: 48, ot: 2, brk: 5 }
 export const wkHrs = (c) => +(tsWork(tsOf(c)) + (30 + h01(`${c.id}wk`) * 22)).toFixed(1)
 export function gapsToday(stations) {
-  return scopeCrew(stations).filter((c) => ['M', 'E', 'N'].includes(rosOf(c, day0())) && ['Absent', 'On leave'].includes(attOf(c)) && !RPLQ.some((r) => r.gap === c.id && r.st !== 'Rejected'))
+  return scopeCrew(stations).filter((c) => ['M', 'E', 'N'].includes(rosOf(c, day0())) && ['Absent', 'On leave'].includes(attOf(c)) && !RPLQ.some((r) => r.gap === c.id && r.d === day0() && r.st !== 'Rejected'))
 }
+// Artifact candidates: same-station staff of the role on their weekly off, plus relievers for riders.
 export function replCands(g) {
-  const L = crew().filter((c) => c.stn === g.stn && c.r === g.r && c.id !== g.id && rosOf(c, day0()) === 'OFF' && !lvOn(c, day0())).map((c) => ({ n: c.n, wk: wkHrs(c), rest: 14 + Math.round(h01(`${c.id}rs`) * 10), b2b: RSK(c.n).b2b, rel: false }))
-  if (g.r === 'Rider') relOf(g.stn).forEach((n) => L.push({ n, wk: 16, rest: 24, b2b: true, rel: true }))
-  return L.map((x) => ({ ...x, why: x.wk + 8 > LIM.week ? `Would pass ${LIM.week} h this week` : x.rest < 11 ? 'Less than 11 h rest' : g.r === 'Rider' && RSK(g.n).b2b && !x.b2b ? 'Missing B2B dock skill' : '' }))
+  const L = [...crew().filter((x) => x.stn === g.stn && x.r === g.r && x !== g && rosOf(x, day0()) === 'OFF' && attOf(x) !== 'On leave'), ...(g.r === 'Rider' ? relOf(g.stn).map((n) => ({ id: `REL-${n}`, n, r: 'Rider', stn: g.stn, rel: 1 })) : [])]
+  return L.map((x) => {
+    const wk = x.rel ? 16 : Array.from({ length: 6 }, (_, i) => dayTs(x, day0() - (i + 1) * DAY)).reduce((a, t) => a + (t ? 8 + t.ot : 0), 0)
+    const rest = x.rel ? 24 : 24 - h01(`${x.id}rest`) * 12
+    const why = []
+    if (wk + 8 > LIM.week) why.push(`would exceed ${LIM.week} h this week`)
+    if (rest < 11) why.push('less than 11 h rest')
+    if (g.r === 'Rider' && !x.rel && RSK(g.n).b2b && !RSK(x.n).b2b) why.push('missing B2B dock skill')
+    return { n: x.n, wk, rel: !!x.rel, why: why.join('; ') }
+  })
 }
 export function rpRequest(g, n, by) {
   RPLQ.push({ id: `RP${101 + RPLQ.length}`, gap: g.id, n, d: day0(), by, t: now(), st: 'Pending' })
@@ -273,32 +303,29 @@ export function rpDecide(r, ok, user) {
 /* ---------- overtime ---------- */
 export const OTA = {} // crewId|date → { st, by, t, x }
 export function otEntries(stations) {
-  const out = []
-  scopeCrew(stations).forEach((c) => {
-    for (let i = 0; i < 7; i++) {
-      const d = day0() - i * DAY
-      const ot = i === 0 ? tsOT(tsOf(c)) : ['M', 'E', 'N'].includes(rosOf(c, d)) && h01(c.id + ymd(d) + 'ot') < 0.3 ? +(0.3 + h01(c.id + ymd(d)) * 2.6).toFixed(1) : 0
-      if (ot <= 0.05) continue
-      const k = `${c.id}|${ymd(d)}`
-      const over = ot > LIM.ot
-      const def = i > 2 ? { st: over ? 'Approved by city ops' : 'Approved', by: 'Station supervisor', x: i > 4 ? `HX-${ymd(d + 2 * DAY).replace(/-/g, '')}` : '' } : { st: over ? 'Needs city approval' : 'Pending' }
-      out.push({ c, d, ot, k, over, ...def, ...OTA[k] })
-    }
-  })
-  return out.sort((a, b) => b.d - a.d)
+  const st = (r) => OTA[r.k] || (r.d < day0() - 2 * DAY ? { st: r.ot > LIM.ot ? 'Approved by city ops' : 'Approved', x: r.d < day0() - 4 * DAY ? `HX-${ymd(r.d).replace(/-/g, '')}` : '' } : { st: r.ot > LIM.ot ? 'Needs city approval' : 'Pending' })
+  return scopeCrew(stations)
+    .flatMap((c) => Array.from({ length: 7 }, (_, i) => day0() - i * DAY).map((d) => {
+      const t = dayTs(c, d)
+      return t && t.ot > 0.05 ? { c, d, ot: t.ot, k: `${c.id}|${ymd(d)}`, over: t.ot > LIM.ot } : null
+    }).filter(Boolean))
+    .map((r) => ({ ...r, ...st(r) }))
+    .sort((a, b) => b.d - a.d)
 }
 export function otDecide(e, ok, user) {
   if (ok && e.over && !['super_admin', 'national_ops_head', 'city_ops_manager'].includes(user.role)) return { err: `More than ${LIM.ot} h needs city operations approval` }
-  OTA[e.k] = { st: ok ? (e.over ? 'Approved by city ops' : 'Approved') : 'Rejected', by: user.name, t: now(), x: '' }
+  OTA[e.k] = ok ? { st: e.over ? 'Approved by city ops' : 'Approved', by: user.name, t: now(), x: '' } : { st: 'Rejected', by: user.name, t: now() }
   bump()
-  return { msg: ok ? 'Overtime authorised' : 'Overtime rejected' }
+  return ok ? { msg: 'Overtime authorised' } : {}
 }
-export function otExport(entries) {
+export function otExport() {
   const id = `HX-${ymd(now()).replace(/-/g, '')}-${Object.keys(OTA).length + 1}`
   let n = 0
-  entries.filter((e) => /Approved/.test(e.st) && !e.x).forEach((e) => {
-    OTA[e.k] = { st: e.st, by: e.by, t: e.t ?? now(), x: id }
-    n++
+  Object.values(OTA).forEach((x) => {
+    if (/Approved/.test(x.st) && !x.x) {
+      x.x = id
+      n++
+    }
   })
   bump()
   return n ? { msg: `${n} approved entries sent to HRMS as ${id}` } : { err: 'Nothing new to export' }
@@ -312,7 +339,7 @@ export function breaches(c) {
   if (w > LIM.day) B.push(`Over ${LIM.day} h today`)
   if (wkHrs(c) > LIM.week) B.push(`Over ${LIM.week} h this week`)
   if (tsOT(t) > LIM.ot) B.push(`Overtime over ${LIM.ot} h`)
-  if (t && !t.br.length && w > LIM.brk) B.push(`No break after ${LIM.brk} h`)
+  if (t && !t.out && !t.br.length && w > LIM.brk) B.push(`No break after ${LIM.brk} h`)
   return B
 }
 export const isStopped = (c) => (DSTOP[c.id] || 0) >= day0()
@@ -326,31 +353,40 @@ export function dutyStop(c, on) {
 /* ---------- payroll ---------- */
 export const PAY = []
 const PAYC = {}
-export function cycles(role) {
-  const [ty] = PCYC[role]
-  const L = []
-  const today = new Date(day0())
-  for (let i = 0; i < 3; i++) {
-    let a
-    let b
-    if (ty === 'Weekly') {
-      a = wk0() - i * 7 * DAY
-      b = a + 6 * DAY
-    } else if (ty === 'Monthly') {
-      a = new Date(today.getFullYear(), today.getMonth() - i, 1).getTime()
-      b = new Date(today.getFullYear(), today.getMonth() - i + 1, 0).getTime()
-    } else {
-      const half = today.getDate() > 15
-      const m = today.getMonth() - Math.floor((i + (half ? 0 : 1)) / 2)
-      const first = (i % 2 === 0) === half
-      a = new Date(today.getFullYear(), m, first ? 16 : 1).getTime()
-      b = first ? new Date(today.getFullYear(), m + 1, 0).getTime() : new Date(today.getFullYear(), m, 15).getTime()
+// Artifact periods: the last four pay periods for a role, oldest first.
+export function periods(r) {
+  const d = new Date(now())
+  const P = []
+  if (r === 'Rider') {
+    const w = wk0()
+    for (let i = 3; i >= 0; i--) P.push([w - i * 7 * DAY, w - i * 7 * DAY + 6 * DAY])
+  } else if (r === 'Sorter') {
+    let y = d.getFullYear()
+    let m = d.getMonth()
+    let h = d.getDate() > 15 ? 1 : 0
+    for (let i = 0; i < 4; i++) {
+      const a = h ? new Date(y, m, 16) : new Date(y, m, 1)
+      const b = h ? new Date(y, m + 1, 0) : new Date(y, m, 15)
+      P.unshift([a.getTime(), b.getTime()])
+      if (h) h = 0
+      else {
+        h = 1
+        m--
+        if (m < 0) {
+          m = 11
+          y--
+        }
+      }
     }
-    const k = `${role}|${ymd(a)}`
-    L.push({ k, a, b, cur: i === 0, st: PAYC[k] || (b < day0() ? (i === 1 ? 'Ready to verify' : 'Acknowledged by HRMS') : 'Open') })
-  }
-  return L
+  } else
+    for (let i = 3; i >= 0; i--) {
+      const m = new Date(d.getFullYear(), d.getMonth() - i, 1)
+      P.push([m.getTime(), new Date(m.getFullYear(), m.getMonth() + 1, 0).getTime()])
+    }
+  return P
 }
+export const pcKey = (r, p) => `${r}|${ymd(p[0])}`
+export const pcSt = (r, p, last) => PAYC[pcKey(r, p)] || (p[1] < day0() ? (last ? 'Ready to verify' : 'Acknowledged by HRMS') : 'Open')
 export function payCycle(k, st) {
   PAYC[k] = st
   bump()
@@ -363,25 +399,16 @@ export function payGo(n) {
 }
 
 /* ---------- performance ---------- */
-export function riderStats(c, orders) {
-  const mine = orders.filter((o) => o.rider === c.n && o.stn === c.stn)
-  const del = mine.filter((o) => o.st === 'DEL')
-  const ndr = mine.filter((o) => ['NDR', 'RTO'].includes(o.st))
-  const fa = del.length ? Math.round((del.filter((o) => !o.att).length / del.length) * 100) : null
-  const sla = del.length ? Math.round((del.filter((o) => o.pod.t <= o.sla).length / del.length) * 100) : null
-  const rt = +(3.9 + h01(`${c.id}rt`) * 1).toFixed(1)
-  const cnt = 20 + Math.floor(h01(`${c.id}rc`) * 80)
-  const short = NETWORK.drs.some((d) => d.rider === c.n && d.st === 'Closed' && d.cash < d.cashExp)
-  const duty = Math.max(1, tsWork(tsOf(c)) || 8)
-  const score = Math.round(Math.min(100, (fa ?? 80) * 0.35 + (sla ?? 85) * 0.3 + (rt - 3) * 15 + (short ? 0 : 5)))
-  return { del: del.length, ofd: mine.filter((o) => o.st === 'OFD').length, ndr: ndr.length, fa, sla, rt, cnt, short, perHr: +(del.length / duty).toFixed(1), score }
+// Artifact rStats over the orders in scope (date range applied): delivered, first attempt, out, failed, short runs.
+// Rider orders as the artifact's rOrders: every business, created within the date range.
+export const rOrders = (rng) => NETWORK.orders.filter((o) => rangeOK(rng, o.created))
+export function rStats(r, stn, orders) {
+  const L = orders.filter((o) => o.stn === stn && (o.rider === r || o.pod?.rider === r))
+  const del = L.filter((o) => o.st === 'DEL' && o.pod?.rider === r)
+  const fa = del.filter((o) => !o.att)
+  const short = NETWORK.drs.filter((d) => d.rider === r && d.stn === stn && d.st === 'Closed' && d.cash < d.cashExp).length
+  return { L, del: del.length, D: del, fa: del.length ? Math.round((fa.length / del.length) * 100) : null, ofd: L.filter((o) => o.st === 'OFD').length, ndr: L.filter((o) => ['NDR', 'RTO'].includes(o.st)).length, short }
 }
-export function quality(c) {
-  const pc = 96 + Math.round(h01(`${c.id}pc`) * 4)
-  const cm = Math.floor(h01(`${c.id}cm`) * 3)
-  return { pc, cm, q: 100 - cm * 8 - (100 - pc) * 2 }
-}
-
 /* ---------- training ---------- */
 export const COURSES = [['cold', 'Cold chain handling'], ['med', 'Pharma good distribution practice'], ['fragile', 'White-glove installation'], ['hv', 'High-value secure custody'], ['conf', 'Confidential document handling'], ['drone', 'Drone ground handover'], ['ride', 'Defensive riding'], ['aid', 'First aid'], ['cod', 'COD and cash handling'], ['dg', 'Dangerous goods awareness']]
 export const MANDATORY = ['ride', 'aid', 'cod']
@@ -402,7 +429,7 @@ export function trSet(c, k, pass) {
 export const TRN = ['Safety induction', 'COD and cash handling', 'Customer etiquette']
 export const CERT = { ob: 'Open-box delivery', qc: 'Doorstep QC', b2b: 'B2B dock delivery' }
 const TRND = {}
-export const trnOk = (c, t) => TRND[c.id + t] || h01(c.id + t) > 0.1
+export const trnOk = (c, t) => !!TRND[c.id + t] || h01(c.id + t) > 0.12
 export function trnDone(c) {
   TRN.forEach((t) => (TRND[c.id + t] = 1))
   bump()
@@ -418,7 +445,7 @@ let INC = null
 export const incidents = () => {
   if (INC) return INC
   const C = crew().filter((c) => c.r === 'Rider')
-  INC = [['Road accident · minor', 'High', 'Outer Ring Road, Bellandur', 'Rider treated at hospital, vehicle repaired'], ['Near miss · pothole', 'Low', 'Andheri Kurla Road', 'Pothole reported to the municipal corporation'], ['Dog bite', 'Medium', 'Sector 62, Noida', 'Anti-rabies course started'], ['Verbal abuse by customer', 'Medium', 'Madhapur', 'Customer flagged; police complaint not needed']].map((x, i) => ({ id: `INC${410 + i}`, c: C[(i * 5) % C.length].id, ty: x[0], sev: x[1], loc: x[2], t: now() - (i * 2 + 1) * DAY, st: i ? 'Closed' : 'Under review', act: x[3] }))
+  INC = [['Road accident · minor', 'High', 'Outer Ring Road, Bellandur', 'Rider treated at hospital, vehicle repaired'], ['Near miss · pothole', 'Low', 'Andheri Kurla Road', 'Pothole reported to BBMP-equivalent'], ['Dog bite', 'Medium', 'Sector 62, Noida', 'Anti-rabies course started'], ['Verbal abuse by customer', 'Medium', 'Madhapur', 'Customer flagged; police complaint not needed']].map((x, i) => ({ id: `INC${410 + i}`, c: C[(i * 5) % C.length].id, ty: x[0], sev: x[1], loc: x[2], t: now() - (i * 2 + 1) * DAY, st: i ? 'Closed' : 'Under review', act: x[3] }))
   return INC
 }
 let SOS = null
@@ -504,18 +531,19 @@ export function docVerify(c) {
 /* ---------- crew app ---------- */
 const SYNC = {}
 export const ALERTS = []
-export function appOf(c) {
-  const h = h01(`${c.id}app`)
-  const last = SYNC[c.id] ?? now() - Math.round(1 + h * (h < 0.15 ? 180 : 25)) * 6e4
-  return { ver: h < 0.2 ? '3.7.9' : '3.8.2', last, pend: h < 0.15 ? 1 + Math.floor(h * 20) : 0, stale: now() - last > 30 * 6e4 }
+// Artifact crew app state per rider name: version, last sync, pending uploads.
+export function appOf(r) {
+  const h = h01(`${r}app`)
+  const last = SYNC[r] ?? now() - Math.round(1 + h01(r + Math.floor(now() / 9e5)) * (h < 0.15 ? 95 : 14)) * 6e4
+  return { ver: h < 0.2 ? '3.7.9' : '3.8.2', last, pend: SYNC[r] ? 0 : Math.floor(h * 4), stale: now() - last > 30 * 6e4 }
 }
-export function appSync(c) {
-  SYNC[c.id] = now()
+export function appSync(r) {
+  SYNC[r] = now()
   bump()
-  return `${empId(c)}: tasks, route and alerts pushed · uploads received`
+  return `${r}: tasks, route and alerts pushed · uploads received`
 }
 export function appAlert() {
-  ALERTS.unshift({ t: now(), m: rnd(['Heavy rain in the city: ride carefully and keep parcels covered', 'Collect COD only by cash or UPI today: card terminals are down', 'Return to station by 21:30 for run-sheet closure']), n: Object.values(RIDERS).flat().length })
+  ALERTS.push({ t: now(), m: rnd(['Heavy rain in the city: ride carefully and keep parcels covered', 'Collect COD only by cash or UPI today: card terminals are down', 'Return to station by 21:30 for run-sheet closure']), n: Object.values(RIDERS).flat().length })
   bump()
 }
 
@@ -525,10 +553,16 @@ export const tasksOf = (c) => ({
   pk: PICKUPS.filter((p) => p.r === c.n && ['Requested', 'Assigned'].includes(p.st)),
   tr: NETWORK.trips.filter((t) => t.drv === c.n && t.st !== 'Arrived'),
 })
-export const demand = (k, i, orders) => {
-  const base = orders.filter((o) => o.stn === k && ['DS', 'OFD', 'INB', 'LH'].includes(o.st)).length
-  const f = Math.round(base * (0.8 + h01(`${k}dm${i}`) * 0.6) + 6 + h01(`${k}d${i}`) * 10)
-  return { f, lo: Math.round(f * 0.85), hi: Math.round(f * 1.15), need: Math.ceil(f / (RULE.maxDrops * 0.85)) }
+// Artifact forecast (same model as Planning › Demand forecasting): next seven days from the last week's orders.
+const WF = [1, 0.96, 0.97, 1.02, 1.12, 1.22, 0.78]
+export function forecast(k) {
+  const L = NETWORK.orders.filter((o) => o.stn === k && now() - o.created < 7 * DAY)
+  const base = 18 + h01(`${k}dm`) * 34 + (L.length / 7) * 6
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = day0() + (i + 1) * DAY
+    const f = Math.round(base * WF[(new Date(d).getDay() + 6) % 7] * (1 + i * 0.01) * (0.95 + h01(k + i) * 0.1))
+    return { d, f, lo: Math.round(f * 0.88), hi: Math.round(f * 1.12) }
+  })
 }
 
 /* ---------- seed: leave requests ---------- */

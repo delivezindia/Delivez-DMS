@@ -4,7 +4,7 @@ import { hm, hrs, liveSt, shiftOf, tsOf, tsWork } from './services/crew.js'
 import { CrewLink, useCrew } from './components/parts.jsx'
 
 /* ---------- Attendance monitor ---------- */
-const MON_ORDER = ['Absent', 'Late', 'Not yet in', 'On break', 'Checked in', 'Checked out', 'On leave']
+const MON_ORDER = ['Absent', 'Late', 'On break', 'Not yet in', 'Checked in', 'On leave', 'Checked out']
 
 const MON_TONE = { 'Checked in': 'g', Late: 'y', 'On break': 'b', Absent: 'r' }
 

@@ -1,14 +1,21 @@
+import { useNavigate } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
 import { bump } from '@/data/store.js'
-import { Badge, Card, Empty, PageHead, Table, Td, inputCls } from '@/components/ui'
-import { CR_UI, ROLE_LABEL, attOf, attTone, empId, shiftOf } from './services/crew.js'
-import { CrewLink, useCrew } from './components/parts.jsx'
+import { Badge, Button, Card, PageHead, Table, Td, inputCls } from '@/components/ui'
+import { CR_UI, attOf, empId, shiftOf } from './services/crew.js'
+import { useCrew } from './components/parts.jsx'
 
 /* ---------- Crew directory ---------- */
 export default function CrewDirectory() {
   const { C } = useCrew()
-  const q = CR_UI.q.trim().toLowerCase()
+  const nav = useNavigate()
+  const q = CR_UI.q.toLowerCase()
   const L = C.filter((c) => !q || c.n.toLowerCase().includes(q) || empId(c).toLowerCase().includes(q))
+  const open = (c) => {
+    CR_UI.p = c.id
+    CR_UI.tab = 'Overview'
+    nav('/crew-management/crew-profile')
+  }
   return (
     <>
       <PageHead title={`${C.length} employees`} sub="Delivez Crew directory: every rider, sort associate and supervisor on the payroll, with today’s status." />
@@ -16,17 +23,19 @@ export default function CrewDirectory() {
         <label className="flex max-w-md flex-col gap-1 text-[13.5px] text-muted">Search<input className={inputCls} placeholder="Name or employee ID" value={CR_UI.q} onChange={(e) => { CR_UI.q = e.target.value; bump() }} /></label>
       </Card>
       <Card title="Employees">
-        {L.length ? (
-          <Table cols={['Employee', 'Designation', 'Hub', 'Today', 'Shift']}>
-            {L.map((c) => (
+        <Table empty cols={['Employee', 'Designation', 'Hub', 'Today', 'Shift', '']}>
+          {L.map((c) => {
+            const a = attOf(c)
+            return (
               <tr key={c.id}>
-                <Td><CrewLink c={c} /><br /><small className="font-mono text-muted">{empId(c)}</small></Td>
-                <Td>{ROLE_LABEL[c.r]}</Td><Td>{STATIONS[c.stn].name}</Td>
-                <Td><Badge tone={attTone(attOf(c))}>{attOf(c)}</Badge></Td><Td>{shiftOf(c)}</Td>
+                <Td><b>{c.n}</b><br /><small className="font-mono text-muted">{empId(c)}</small></Td>
+                <Td>{c.r}</Td><Td>{STATIONS[c.stn].name}</Td>
+                <Td><Badge tone={a === 'Present' ? 'g' : a === 'Late' ? 'y' : 'r'}>{a}</Badge></Td><Td><small>{shiftOf(c)}</small></Td>
+                <Td><Button small onClick={() => open(c)}>Profile</Button></Td>
               </tr>
-            ))}
-          </Table>
-        ) : <Empty>No employee matches “{CR_UI.q}”</Empty>}
+            )
+          })}
+        </Table>
       </Card>
     </>
   )

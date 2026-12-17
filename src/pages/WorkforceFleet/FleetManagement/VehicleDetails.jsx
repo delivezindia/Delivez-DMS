@@ -1,72 +1,124 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { DATE_RANGES, STATIONS } from '@/config/scope.js'
+import { HUBS, NETWORK } from '@/data/network.js'
+import { dest } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Segment } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
+import { onRun, stnName } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { VVOL, expEst } from '@/pages/OrderToDelivery/TransportManagement/services/transport.js'
 import { Badge, Card, Empty, Kpis, PageHead, Table, Td } from '@/components/ui'
-import { fD, fT, inr } from '@/utils/format.js'
-import { BD, DIMS, FLEET_UI, JOBS, SVCKM, WKS, accidents, baseName, clsName, clsOf, daysTo, day0, fInfo, gpsOf, inspItems, inspOf, isEV, jobCost, spec, tco, util } from './services/fleet.js'
-import { Bar, KV, docTone, useFleet } from './components/parts.jsx'
+import { fD, fT, fmtN, inr } from '@/utils/format.js'
+import { BD, DIMS, FLEET_UI, INSP, JOBS, KMC, KMPL, SVCKM, accidents, clmSt, clsName, clsOf, daysTo, day0, fInfo, fuelLog, gpsOf, h01, inspOf, isEV, jobCost, pol, rOK, spec, svcDate, svcHist, tco, tyreN, util, vhId, ymd } from './services/fleet.js'
+import { Bar, KV, useFleet } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
 
-/* ---------- Vehicle details ---------- */
+/* ---------- Vehicle details (artifact fl-vd / vdTab) ---------- */
 const VDT = ['Overview', 'Specifications', 'Allocation', 'Telemetry', 'Inspection', 'Maintenance', 'Expenses', 'Documents', 'Incidents', 'Utilization', 'Ownership costs']
+const mono = (t) => <span className="font-mono">{t}</span>
+const st = (e) => (daysTo(e) < 0 ? <Badge tone="r">Expired</Badge> : daysTo(e) < 30 ? <Badge tone="y">Due soon</Badge> : <Badge tone="g">Valid</Badge>)
+
+function Tab({ f, t, rng }) {
+  const s = spec(f)
+  const i = fInfo(f)
+  const g = gpsOf(f)
+  const ev = isEV(f)
+  const cls = clsOf(f)
+  switch (t) {
+    case 'Overview':
+      return <KV rows={[['Vehicle ID', mono(vhId(f))], ['Registration', mono(f.id)], ['Type', `${clsName(cls)} · ${f.t}`], ['Ownership', f.own], ['Make and model', `${s.make} (${s.yr})`], ['Status', <Badge key="s" tone={i.av[1]}>{i.av[0]}</Badge>]]} />
+    case 'Specifications':
+      return <KV rows={[['Payload', `${fmtN(f.cap)} ${f.cap > 50 ? 'kg' : 'drops'} · GVW ${s.gvw}`], ['Dimensions', DIMS[cls]], ['Volume', `${VVOL[f.t] || (cls === '2W' ? 0.08 : '—')} m³`], ['Fuel type', s.fuel], ['Chassis', mono(s.chassis)], ['Tyres', tyreN(f)]]} />
+    case 'Allocation':
+      return <KV rows={[['Driver', i.drv], ['Hub', STATIONS[f.base] ? stnName(f.base) : HUBS[f.base]?.name ?? f.base], ['Current trip', i.cur ? <span key="c"><span className="font-mono">{i.cur.id}</span> · {dest(i.cur.to)}</span> : f.who && onRun(f.who, f.base) ? 'On delivery run' : 'None'], ['Availability', <Badge key="a" tone={i.av[1]}>{i.av[0]}</Badge>]]} />
+    case 'Telemetry':
+      return (
+        <KV rows={[
+          ['GPS', `${i.gps} · ${g.st} · last ping ${g.ping} min ago`],
+          ['Speed', i.av[0] === 'In use' ? `${Math.round((cls === '2W' ? 14 : 38) + h01(f.id + Math.floor(Date.now() / 6e4)) * 22)} km/h` : '0 km/h (parked)'],
+          ['Mileage', `${fmtN(f.odo)} km odometer${KMPL[f.t] ? ` · ${KMPL[f.t]} km/l benchmark` : ''}`],
+          [ev ? 'Battery' : 'Fuel', <Bar key="l" p={i.lvl} />],
+          ['Device', `${g.imei} · ${g.sim} · firmware ${g.fw}`],
+        ]} />
+      )
+    case 'Inspection': {
+      const pre = inspOf(f, 'pre')
+      const post = inspOf(f, 'post')
+      const m = (x, j) => (x ? (x.ok[j] ? <span className="text-ok">OK</span> : <span className="font-semibold text-accent">Issue</span>) : '—')
+      return (
+        <>
+          <Table cols={['Checklist item', 'Pre-trip', 'Post-trip']}>{INSP.map((x, j) => <tr key={x}><Td>{x}</Td><Td>{m(pre, j)}</Td><Td>{m(post, j)}</Td></tr>)}</Table>
+          <p className="mt-2 text-[13.5px] text-muted">Pre-trip: {pre ? `${fT(pre.t)} by ${pre.by}` : 'not done today'} · post-trip: {post ? fT(post.t) : 'not done'}. <Link to="/fleet-management/daily-inspection" className="font-semibold text-info">Daily inspection</Link></p>
+        </>
+      )
+    }
+    case 'Maintenance': {
+      const H = svcHist(f)
+      const J = JOBS.filter((j) => j.v === f.id)
+      return (
+        <>
+          <KV rows={[['Next service', `${fmtN(f.next)} km (${fmtN(f.next - f.odo)} km to go) · around ${fD(svcDate(f))}`], ['Interval', `${fmtN(SVCKM[cls])} km`]]} />
+          <Table empty cols={['Date', 'Odometer#', 'Work', 'Workshop', 'Cost#']}>
+            {J.map((j) => <tr key={j.id}><Td>{fD(j.t)}</Td><Td num>{fmtN(j.odo)}</Td><Td>{j.fault} <Badge tone={j.st === 'Closed' ? 'g' : 'y'}>{j.st}</Badge></Td><Td>{j.wk}</Td><Td num>{inr(jobCost(j))}</Td></tr>)}
+            {H.map((x) => <tr key={x.km}><Td>{fD(x.t)}</Td><Td num>{fmtN(x.km)}</Td><Td>Periodic service · {x.items}</Td><Td>{x.wk}</Td><Td num>{inr(x.cost)}</Td></tr>)}
+          </Table>
+        </>
+      )
+    }
+    case 'Expenses': {
+      const F2 = fuelLog().filter((x) => x.veh === f.id)
+      const ex = i.tr.filter((x) => rOK(x.etd ?? x.dep ?? Date.now())).map(expEst)
+      const rep = svcHist(f).slice(0, 2).reduce((a, x) => a + x.cost, 0) + BD().filter((b) => b.veh === f.id).length * 4500 + accidents().filter((a) => a.veh === f.id).reduce((a, x) => a + (x.est || 0), 0)
+      const fu = F2.reduce((a, x) => a + (x.amt || 0), 0) || ex.reduce((a, x) => a + x.fuel, 0) || Math.round(util(f).km * 7 * KMC(f) * 0.6)
+      return <KV rows={[[ev ? 'Charging' : 'Fuel', inr(Math.round(fu))], ['Tolls', inr(Math.round(ex.reduce((a, x) => a + x.toll, 0)))], ['Parking', inr(Math.round(ex.reduce((a, x) => a + x.park, 0)) || (cls === '2W' ? 0 : 600))], ['Repairs', inr(rep)], ['Period', DATE_RANGES.find((r) => r[0] === rng)?.[1] ?? '']]} />
+    }
+    case 'Documents': {
+      const p = pol(f)
+      const permit = ['T14', 'T32', 'REEF', 'MINI', 'SPEC'].includes(cls)
+      const rows = [
+        ['Insurance', `${p.ins} · ${p.ty}`, f.ins],
+        ['Registration (RC)', s.rc.replace('RC valid till ', ''), null],
+        ['Fitness certificate', 'RTO fitness', f.fit],
+        ['Pollution (PUC)', ev ? 'Not required for EV' : 'PUC certificate', ev ? null : ymd(day0() + Math.round(-5 + h01(`${f.id}puc`) * 180) * DAY)],
+        ...(permit ? [['Goods permit', cls === 'T32' ? 'National permit' : 'State goods permit', ymd(day0() + Math.round(30 + h01(`${f.id}pm`) * 700) * DAY)]] : []),
+      ]
+      return <Table cols={['Document', 'Number or detail', 'Valid until', 'Status']}>{rows.map(([d, n, e]) => <tr key={d}><Td>{d}</Td><Td><small>{n}</small></Td><Td>{e ? fD(e) : '—'}</Td><Td>{e ? st(e) : <Badge tone="g">Valid</Badge>}</Td></tr>)}</Table>
+    }
+    case 'Incidents': {
+      const B = BD().filter((b) => b.veh === f.id)
+      const AC = accidents().filter((a) => a.veh === f.id)
+      return B.length || AC.length ? (
+        <Table cols={['Ref', 'Type', 'Where', 'When', 'Status']}>
+          {B.map((b) => <tr key={b.id}><Td className="font-mono">{b.id}</Td><Td>Breakdown · {b.iss}</Td><Td><small>{b.loc}</small></Td><Td>{fT(b.t)}</Td><Td>{b.st}</Td></tr>)}
+          {AC.map((a) => <tr key={a.id}><Td className="font-mono">{a.id}</Td><Td>Accident · {a.desc}</Td><Td><small>{a.loc}</small></Td><Td>{fT(a.t)}</Td><Td>{clmSt(a)}</Td></tr>)}
+        </Table>
+      ) : <Empty>No breakdowns, accidents or damage recorded</Empty>
+    }
+    case 'Utilization': {
+      const u = util(f)
+      const tr = i.tr.filter((x) => rOK(x.etd ?? x.dep ?? Date.now()))
+      return <Kpis items={[{ v: `${u.u}%`, l: 'Utilisation' }, { v: `${fmtN(u.km)} km`, l: 'Loaded km per day' }, { v: `${u.idle} h`, l: 'Idle hours per day' }, cls === '2W' ? { v: NETWORK.orders.filter((o) => o.pod && (o.pod.rider ?? o.rider) === f.who && rOK(o.pod.t)).length, l: 'Productive drops' } : { v: tr.length, l: 'Productive trips' }]} />
+    }
+    default: {
+      const c = tco(f)
+      return <KV rows={[['Acquisition', inr(s.cost)], ['Book value', inr(Math.round(c.book))], ['Depreciation', `${inr(Math.round(c.dep))} a year`], ['Energy', `${inr(Math.round(c.eng))} a year`], ['Repairs and tyres', `${inr(Math.round(c.rep + c.tyr))} a year`], ['Insurance', `${inr(Math.round(c.ins))} a year`], ['Total cost per km', `₹${c.perKm.toFixed(2)}`]]} />
+    }
+  }
+}
 
 export default function VehicleDetails() {
-  const { V } = useFleet(false)
-  const [tab, setTab] = useState('Overview')
-  if (!V.length) return <><PageHead title="Vehicle details" /><Empty>No vehicles in this scope</Empty></>
+  const { V, scope } = useFleet(false)
+  if (!V.length) return <Empty>No vehicles in scope</Empty>
   const f = V.find((x) => x.id === FLEET_UI.vd) ?? V[0]
-  const i = fInfo(f)
-  const s = spec(f)
-  const g = gpsOf(f)
-  const u = util(f)
-  const c = tco(f)
-  const body = {
-    Overview: <KV rows={[['Vehicle ID', <span key="i" className="font-mono">VH-{10000 + Math.floor((f.id.charCodeAt(3) * 37) % 89999)}</span>], ['Registration', f.id], ['Type', `${clsName(clsOf(f))} · ${f.t}`], ['Ownership', f.own], ['Make and model', `${s.make} (${s.yr})`], ['Status', <Badge key="s" tone={i.av[1]}>{i.av[0]}</Badge>]]} />,
-    Specifications: <KV rows={[['Payload · GVW', `${f.cap} ${clsOf(f) === '2W' ? 'drops' : 'kg'} · ${s.gvw}`], ['Dimensions', DIMS[clsOf(f)]], ['Fuel type', s.fuel], ['Chassis', s.chassis], ['Tyres', `${clsOf(f) === '2W' ? 2 : clsOf(f) === 'T32' ? 10 : 4}`]]} />,
-    Allocation: <KV rows={[['Driver', i.drv], ['Hub', baseName(f.base)], ['Current trip', i.cur ? `${i.cur.id} · ${i.cur.st}` : i.run ? 'On delivery run' : 'None'], ['Availability', i.av[0]]]} />,
-    Telemetry: <KV rows={[['GPS', `${i.gps} · ${g.st} · ping ${g.ping} min ago`], ['Speed', i.av[0] === 'In use' ? `${20 + (f.id.length % 30)} km/h` : '0 km/h'], ['Mileage', `${f.odo.toLocaleString('en-IN')} km`], [isEV(f) ? 'Battery' : 'Fuel', <Bar key="l" p={i.lvl} warn={i.lvl < 25} />], ['Device', `${g.imei} · ${g.sim}`]]} />,
-    Inspection: (
-      <>
-        <Table cols={['Item', 'Pre-trip', 'Post-trip']}>
-          {inspItems(f).map((it, n) => { const pre = inspOf(f, 'pre'); const post = inspOf(f, 'post'); const m = (x) => (x ? (x.ok[n] ? <span className="text-ok">OK</span> : <span className="font-semibold text-accent">Defect</span>) : '—'); return <tr key={it}><Td>{it}</Td><Td>{m(pre)}</Td><Td>{m(post)}</Td></tr> })}
-        </Table>
-        <p className="mt-2 text-[13.5px]"><Link to="/fleet-management/daily-inspection" className="font-semibold text-info">Record today’s inspection</Link></p>
-      </>
-    ),
-    Maintenance: (
-      <>
-        <KV rows={[['Next service', `${f.next.toLocaleString('en-IN')} km (${(f.next - f.odo).toLocaleString('en-IN')} km left)`], ['Interval', `Every ${SVCKM[clsOf(f)].toLocaleString('en-IN')} km or 90 days`]]} />
-        <Table cols={['Date', 'Odometer#', 'Work', 'Workshop', 'Cost#']}>
-          {JOBS.filter((j) => j.v === f.id).map((j) => <tr key={j.id}><Td>{fT(j.t)}</Td><Td num>{j.odo.toLocaleString('en-IN')}</Td><Td>{j.fault} <Badge tone={j.st === 'Closed' ? 'g' : 'y'}>{j.st}</Badge></Td><Td>{j.wk}</Td><Td num>{inr(jobCost(j))}</Td></tr>)}
-          {[1, 2].map((n) => <tr key={n}><Td>{fD(day0() - n * 95 * DAY)}</Td><Td num>{Math.max(0, f.odo - n * SVCKM[clsOf(f)]).toLocaleString('en-IN')}</Td><Td>Periodic service</Td><Td>{WKS[n % 2]}</Td><Td num>{inr(clsOf(f) === '2W' ? 1200 : 6500)}</Td></tr>)}
-        </Table>
-      </>
-    ),
-    Expenses: <KV rows={[[isEV(f) ? 'Charging' : 'Fuel', inr(c.eng / 12)], ['Tolls', inr(clsOf(f) === 'T32' ? c.kmy * 0.25 : 0)], ['Parking', inr(clsOf(f) === '2W' ? 0 : 1200)], ['Repairs', inr(c.rep / 12)], ['Period', 'Monthly average']]} />,
-    Documents: (
-      <Table cols={['Document', 'Valid till', 'Status']}>
-        {[['Insurance', f.ins], ['Registration certificate', null], ['Fitness', f.fit], ...(isEV(f) ? [] : [['PUC', f.fit]]), ...(['T14', 'T32', 'REEF', 'MINI', 'SPEC'].includes(clsOf(f)) ? [['Goods permit', f.fit]] : [])].map(([l, d]) => (
-          <tr key={l}><Td>{l}</Td><Td>{d ? fD(d) : s.rc.replace('RC valid till ', '')}</Td><Td>{d ? <Badge tone={docTone(d)}>{daysTo(d) < 0 ? 'Expired' : daysTo(d) < 30 ? 'Due soon' : 'Valid'}</Badge> : <Badge tone="g">Valid</Badge>}</Td></tr>
-        ))}
-      </Table>
-    ),
-    Incidents: (() => {
-      const L = [...BD().filter((b) => b.veh === f.id).map((b) => [b.t, `Breakdown · ${b.iss}`, b.st]), ...accidents().filter((a) => a.veh === f.id).map((a) => [a.t, `Accident · ${a.desc}`, a.st])]
-      return L.length ? <Table cols={['When', 'What', 'Status']}>{L.map((x) => <tr key={x[0] + x[1]}><Td>{fT(x[0])}</Td><Td>{x[1]}</Td><Td>{x[2]}</Td></tr>)}</Table> : <p className="text-muted">No breakdowns, accidents or damage recorded</p>
-    })(),
-    Utilization: <Kpis items={[{ v: `${u.u}%`, l: 'Utilisation' }, { v: u.km, l: 'Loaded km per day' }, { v: `${u.idle} h`, l: 'Idle hours per day' }, { v: i.tr.length || (i.run ? 1 : 0), l: 'Productive trips or runs' }]} />,
-    'Ownership costs': <KV rows={[['Depreciation a year', inr(c.dep)], ['Fuel / energy a year', inr(c.eng)], ['Repairs a year', inr(c.rep)], ['Tyres a year', inr(c.tyr)], ['Insurance a year', inr(c.ins)], ['Total a year', <b key="t">{inr(c.tot)}</b>], ['Per km', `₹${c.perKm.toFixed(2)}`], ['Book value', inr(c.book)]]} />,
-  }
+  const t = FLEET_UI.vdT || 'Overview'
   return (
     <>
       <PageHead
         title={<span className="font-mono">{f.id}</span>}
-        sub={`${f.t} · ${s.make} · ${baseName(f.base)}`}
-        actions={<label className="flex flex-col gap-1 text-[13.5px] text-muted">Vehicle<select className="min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px] text-ink" value={f.id} onChange={(e) => { FLEET_UI.vd = e.target.value; bump() }}>{V.map((x) => <option key={x.id} value={x.id}>{x.id} · {x.t}</option>)}</select></label>}
+        sub={`${f.t} · ${spec(f).make} · ${STATIONS[f.base]?.name ?? f.base}`}
+        actions={<select aria-label="Vehicle" className="min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px] text-ink" value={f.id} onChange={(e) => { FLEET_UI.vd = e.target.value; bump() }}>{V.map((x) => <option key={x.id} value={x.id}>{x.id} · {x.t}</option>)}</select>}
       />
-      <Segment value={tab} onChange={setTab} items={VDT.map((t) => [t, t])} />
-      <Card title={tab}>{body[tab]}</Card>
+      <Segment value={t} onChange={(k) => { FLEET_UI.vdT = k; bump() }} items={VDT.map((x) => [x, x])} />
+      <Card title={t}><Tab f={f} t={t} rng={scope.rng} /></Card>
     </>
   )
 }
