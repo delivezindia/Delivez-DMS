@@ -23,7 +23,7 @@ export default function EmployeeRecords({ readOnly }) {
           {D.map(({ c, d }) => {
             const n = d.filter((x) => !['Verified', 'Not required'].includes(x.st)).length
             return (
-              <tr key={c.id} className={d.some(bad) ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <tr key={c.id} className={d.some(bad) ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td><b>{c.n}</b><br /><small className="font-mono text-muted">{empId(c)} · {c.r} · joined {fD(day0() - Math.round(60 + h01(`${c.id}j`) * 900) * DAY)}</small></Td>
                 {d.map((x, i) => <Td key={EDOCS[i][0]}><Badge tone={x.st === 'Verified' ? 'g' : x.st === 'Not required' ? 'n' : x.st === 'Pending' ? 'y' : 'r'}>{x.st}</Badge>{x.exp ? <><br /><small>till {fD(x.exp)}</small></> : null}</Td>)}
                 <Td>{n > 0 && !readOnly && <Button small onClick={() => toast(docVerify(c))}>Re-verify ({n})</Button>}</Td>

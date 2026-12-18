@@ -17,7 +17,7 @@ export default function BatteryManagement({ readOnly }) {
             const h = soh(f)
             const cy = cyclesOf(f)
             return (
-              <tr key={f.id} className={h < 80 ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <tr key={f.id} className={h < 80 ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td className="font-mono text-[13.5px]">{f.id}<br /><small className="font-sans text-muted">{f.t}</small></Td><Td className="font-mono">{batId(f)}</Td><Td><Bar p={h} /></Td><Td num>{cy}</Td>
                 <Td>{cy < 800 ? 'In warranty' : <span className="font-semibold text-[#b06000]">Out of warranty</span>}</Td>
                 <Td><Badge tone={h < 80 ? 'r' : h < 85 ? 'y' : 'g'}>{h < 80 ? 'Replace' : h < 85 ? 'Watch' : 'Healthy'}</Badge></Td>

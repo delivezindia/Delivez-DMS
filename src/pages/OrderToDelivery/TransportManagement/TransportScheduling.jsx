@@ -35,7 +35,7 @@ export default function TransportScheduling({ readOnly }) {
       <Card title={`${L.length} schedules`}>
         <HT cols={['Route', 'Days', 'Departs', 'Vehicle', 'Transit', 'Next departure', 'Active', '']}>
           {L.map((s) => (
-            <tr key={s.id} className={s.on ? '' : 'opacity-60'}>
+            <tr key={s.id} className={s.on ? '' : '[&>td]:bg-[#fde8ea]'}>
               <Td><b>{HUBS[s.from].name} → {HUBS[s.to].name}</b><br /><small className="font-mono text-muted">{s.id}</small></Td>
               <Td>{s.days.length === 7 ? 'Daily' : s.days.map((d) => DOW[d]).join(', ')}</Td>
               <Td>{s.dep}</Td><Td>{s.vt}</Td><Td>{lh(s.from, s.to)} h</Td>

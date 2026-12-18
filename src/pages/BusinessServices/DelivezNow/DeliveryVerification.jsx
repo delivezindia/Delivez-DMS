@@ -32,7 +32,7 @@ export default function DeliveryVerification({ readOnly }) {
                           <Button small variant="primary" onClick={() => say(toast, nw.verify(o, 'hand'))}>Handed over</Button>
                           {cat(o) === 'Grocery' && <Button small onClick={() => say(toast, nw.verify(o, 'drop'))}>Safe drop with photo</Button>}
                         </>}
-                        <Button small variant="red" onClick={() => say(toast, nw.fail(o))}>Failed</Button>
+                        <Button small onClick={() => say(toast, nw.fail(o))}>Failed</Button>
                       </div>
                     )}</Td>
                   </tr>

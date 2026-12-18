@@ -27,7 +27,7 @@ export default function DispatchMonitor({ readOnly }) {
             {R.map(({ d, s: [st, x] }) => {
               const resp = x?.at ? Math.max(1, Math.round((x.at - x.t) / 6e4)) : st === 'Accepted' || st === 'Acknowledged' ? 1 + Math.floor(h01(d.id + 'rt') * 6) : null
               return (
-                <tr key={d.id} className={['Rejected', 'Timed out'].includes(st) ? '[&>td]:bg-[#fdeff0]' : ''}>
+                <tr key={d.id}>
                   <Td className="font-mono">{d.id}</Td>
                   <Td>{d.rider}<br /><small className="text-muted">{STATIONS[d.stn].name}</small></Td>
                   <Td num>{d.ids.length}</Td>

@@ -22,7 +22,7 @@ export default function AttendanceIdentity({ readOnly }) {
             const v = idvOf(c)
             const a = attOf(c)
             return (
-              <tr key={c.id}>
+              <tr key={c.id} className={v && !v.ok ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td><b>{c.n}</b><br /><small className="font-mono text-muted">{empId(c)} · {c.r}</small></Td>
                 <Td>{STATIONS[c.stn].name}<br /><small className="text-muted">{shiftOf(c).split(' ')[0]}</small></Td>
                 <Td>{v?.m ?? '—'}</Td>

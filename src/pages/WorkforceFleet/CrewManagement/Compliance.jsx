@@ -24,11 +24,11 @@ export default function Compliance({ readOnly }) {
           {rows.map((r) => {
             const cs = r.c.r === 'Rider' ? Object.entries(CERT).filter(([k]) => r.sk[k]) : []
             return (
-              <tr key={r.c.id} className={r.bad ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <tr key={r.c.id} className={r.bad ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td><b>{r.c.n}</b><br /><small className="font-mono text-muted">{empId(r.c)} · {r.c.r} · {STATIONS[r.c.stn].name}</small></Td>
                 <Td>{r.lic != null ? <span className={r.dl < 0 ? 'text-accent' : r.dl < 30 ? 'text-[#b35c00]' : ''}>{fD(r.lic)}{r.dl < 0 ? ' · expired' : r.dl < 30 ? ` · ${r.dl} d` : ''}</span> : <small>Not required</small>}</Td>
                 <Td>{spaced(r.tr.map(([t, ok]) => <Chip key={t} tone={ok ? 'ok' : 'er'}>{t}</Chip>))}</Td>
-                <Td>{r.c.r === 'Rider' ? (cs.length ? spaced(cs.map(([k, l]) => <Chip key={k} tone="ok">{l}</Chip>)) : <small>None</small>) : <small>—</small>}</Td>
+                <Td>{r.c.r === 'Rider' ? (cs.length ? spaced(cs.map(([k, l]) => <Chip key={k} tone="ok">{l}</Chip>)) : '') /* artifact leaves the cell blank */ : <small>—</small>}</Td>
                 <Td className="whitespace-nowrap">{!readOnly && <>
                   {r.dl != null && r.dl < 30 && <Button small onClick={() => { licRenew(r.c); toast('Licence updated · valid 5 years') }}>Licence renewed</Button>}
                   {r.miss.length > 0 && <Button small onClick={() => { trnDone(r.c); toast('Training recorded') }}>Training done</Button>}

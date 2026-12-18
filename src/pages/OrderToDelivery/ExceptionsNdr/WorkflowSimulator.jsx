@@ -4,10 +4,14 @@ import { bump } from '@/data/store.js'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Button, Card, Empty, Grid, PageHead, Table, Td, inputCls } from '@/components/ui'
 import { fT } from '@/utils/format.js'
-import { EXC, EXT, EX_UI, excDue } from './services/exceptions.js'
+import { useAuth } from '@/context/AuthContext.jsx'
+import { EXC, EXT, EX_UI, excDue, excSync } from './services/exceptions.js'
 
 export default function WorkflowSimulator() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  // Build the case list here too, so a direct open or refresh shows the open cases.
+  excSync(user?.name)
   const ty = EXT[EX_UI.sim] ? EX_UI.sim : 'Customer unavailable'
   const e = EXT[ty]
   const open = EXC.filter((c) => c.type === ty && c.st !== 'Closed')

@@ -15,7 +15,7 @@ export default function WorkingHours({ readOnly }) {
       <Card title={`Duty limits · ${B.length} breaches`}>
         <Table empty cols={['Employee', 'Today', 'This week', 'Breach', '']}>
           {B.map(({ c, b }) => (
-            <tr key={c.id} className="[&>td]:bg-[#fdeff0]">
+            <tr key={c.id} className="[&>td]:bg-[#fde8ea]">
               <Td><b>{c.n}</b><br /><small className="text-muted">{STATIONS[c.stn].name}</small></Td><Td>{hrs(tsWork(tsOf(c)))}</Td><Td>{wkHrs(c)} h</Td><Td>{spaced(b.map((x) => <Chip key={x} tone="er">{x}</Chip>))}</Td>
               <Td>{isStopped(c) ? <Badge>No new tasks</Badge> : !readOnly && <Button small onClick={() => toast(dutyStop(c, true))}>Stop new assignments</Button>}</Td>
             </tr>

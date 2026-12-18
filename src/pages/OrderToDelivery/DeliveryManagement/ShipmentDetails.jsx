@@ -374,7 +374,7 @@ export default function ShipmentDetails({ readOnly }) {
       <PageHead
         title={o.awb || o.id}
         sub={`${name} · ${CITIES[o.city]} ${o.pin} · ${bizName(o)}`}
-        actions={actionsFor(o)
+        actions={actionsFor(o, readOnly)
           .filter(([k]) => k !== 'view')
           .map(([k, l]) => (
             <Button key={k} small onClick={() => run(k, o)}>

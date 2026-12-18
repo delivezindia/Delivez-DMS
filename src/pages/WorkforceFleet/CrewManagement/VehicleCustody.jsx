@@ -17,7 +17,7 @@ export default function VehicleCustody({ readOnly }) {
       <Card title="Today">
         <Table cols={['Vehicle', 'Type', 'Issued to', 'Issued', 'Returned', 'Km#', '']}>
           {F.map(({ f, v }) => (
-            <tr key={f.id} className={v?.back && v.back.cond !== 'OK' ? '[&>td]:bg-[#fdeff0]' : ''}>
+            <tr key={f.id} className={v?.back && v.back.cond !== 'OK' ? '[&>td]:bg-[#fde8ea]' : ''}>
               <Td className="font-mono"><b>{f.id}</b></Td><Td>{f.t}</Td><Td>{v?.who ?? '—'}</Td>
               <Td className="text-[13px]">{v ? `${hm(v.out.t)} · ${v.out.odo.toLocaleString('en-IN')} km · ${v.out.lvl}%` : '—'}</Td>
               <Td className="text-[13px]">{v ? (v.back ? <>{hm(v.back.t)} · {v.back.lvl}% · {v.back.cond}</> : <Badge tone="y">With crew</Badge>) : '—'}</Td>

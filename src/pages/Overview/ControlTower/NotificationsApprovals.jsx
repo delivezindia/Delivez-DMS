@@ -11,7 +11,7 @@ import { sysN } from '@/data/integrations.js'
 import { crew, hubLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { BD, allV, mntDue } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
 import { dlq } from '@/pages/System/Integrations/services/integrations.js'
-import { codFig } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
+import { seedVariance } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
 import { UNK } from '@/pages/InsightsGovernance/SecurityRisk/services/security.js'
 import { Badge, Button, Card, Empty, Kpis, LinkBtn, PageHead, Table, Td } from '@/components/ui'
 import { fT } from '@/utils/format.js'
@@ -88,7 +88,7 @@ const tabCls = (on) => `-mb-[1.5px] shrink-0 border-b-[3px] px-3.5 py-2.5 font-s
 export default function NotificationsApprovals({ readOnly }) {
   const net = useNetwork()
   // The COD figures seed the sample deposit variance (two closed run sheets short) before the approvals are read.
-  codFig(scopeStns(net))
+  seedVariance()
   const inbox = useInbox()
   const { user } = useAuth()
   const [c, setC] = useState('')

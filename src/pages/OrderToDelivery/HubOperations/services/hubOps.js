@@ -53,7 +53,7 @@ export function scopeLists(orders, scope, cityOK) {
 /* ---------- dashboard ---------- */
 export const ymd2 = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const crewPresence = (k) => Math.round(84 + h01(k + ymd2(NOW())) * 12)
-export function hubStats(k) {
+export function hubStats(k, MF = MFS) {
   DISC_SEED.on = true
   const kd = hubKind(k)
   const os = NETWORK.orders
@@ -63,14 +63,14 @@ export function hubStats(k) {
   if (kd === 'fc')
     return {
       in: n((o) => o.fc === k && o.st === 'NEW'), sort: n((o) => o.fc === k && o.st === 'RTD'),
-      stg: MFS.filter((m) => m.fc === k && m.st === 'Closed' && !m.trip).reduce((a, m) => a + m.ids.length, 0),
+      stg: MF.filter((m) => m.fc === k && m.st === 'Closed' && !m.trip).reduce((a, m) => a + m.ids.length, 0),
       out: T.filter((t) => t.fc === k && (t.st === 'Planned' || (t.dep && t.dep > day0()))).reduce((a, t) => a + tripOrders(t).length, 0),
       ret: NETWORK.returns.filter((r) => r.fc === k && r.st !== 'Received at FC').length + n((o) => o.fc === k && o.st === 'RTO'), dis, cap: 120,
     }
   if (kd === 'gw')
     return {
       in: n((o) => o.st === 'LH' && o.city === k), sort: n((o) => o.st === 'INB' && o.city === k),
-      stg: MFS.filter((m) => FCS[m.fc]?.city === k && m.st === 'Closed' && !m.trip).reduce((a, m) => a + m.ids.length, 0),
+      stg: MF.filter((m) => FCS[m.fc]?.city === k && m.st === 'Closed' && !m.trip).reduce((a, m) => a + m.ids.length, 0),
       out: T.filter((t) => t.from === k && t.st !== 'Arrived').reduce((a, t) => a + tripOrders(t).length, 0),
       ret: n((o) => o.st === 'RTO' && o.city === k), dis: DISC.filter((d) => d.st === 'Open' && hubCity(d.hub) === k && HUBS[d.hub]).length, cap: 150,
     }
@@ -99,9 +99,10 @@ export function hubBars(k, s, drs = NETWORK.drs) {
 }
 
 /* ---------- scanning ---------- */
-export const inMfs = (k) => {
+// Inbound manifests come from the scoped list (artifact MF()), so scope filters apply.
+export const inMfs = (k, MF = MFS) => {
   const kd = hubKind(k)
-  return MFS.filter((m) => {
+  return MF.filter((m) => {
     const t = m.trip && gt(m.trip)
     return t && (t.st === 'Arrived' || t.st === 'Departed') && (kd === 'ds' ? m.to === k : kd === 'gw' ? hubCity(m.to) === k && t.kind === 'Line-haul' : false)
   }).slice(-15).reverse()

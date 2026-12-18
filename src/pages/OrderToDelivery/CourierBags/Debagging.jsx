@@ -50,7 +50,7 @@ export default function Debagging({ readOnly }) {
           </p>
           <HT cols={['Shipment', 'Destination', 'Scan']}>
             {exp.map((o) => <tr key={o.id}><Td><ShipLink o={o} /></Td><Td>{STATIONS[o.stn].name}</Td><Td>{BAG_UI.dbs.has(o.id) ? <Badge tone="g">Found</Badge> : <Badge>Not yet</Badge>}</Td></tr>)}
-            {BAG_UI.dbx.map((x) => <tr key={x} className="[&>td]:bg-[#fdf0f1]"><Td className="font-mono">{x}</Td><Td colSpan={2} className="font-semibold text-accent">Not on this bag&apos;s manifest · misroute</Td></tr>)}
+            {BAG_UI.dbx.map((x) => <tr key={x} className="[&>td]:bg-[#fde8ea]"><Td className="font-mono">{x}</Td><Td colSpan={2} className="font-semibold text-accent">Not on this bag&apos;s manifest · misroute</Td></tr>)}
           </HT>
         </Card>
         {!readOnly && <Button variant="yellow" onClick={done}>Complete de-bag</Button>}
@@ -67,7 +67,7 @@ export default function Debagging({ readOnly }) {
             const t = gt(x.trip)
             const bad = t?.sealOk === false
             return (
-              <tr key={x.id} className={bad ? '[&>td]:bg-[#fdf0f1]' : ''}>
+              <tr key={x.id} className={bad ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td className="font-mono">{bagOf(x)}</Td><Td className="font-mono">{x.trip}</Td><Td>{bdest(x.to)}</Td>
                 <Td>{bad ? <span className="font-semibold text-accent">Trip seal exception</span> : x.seal}</Td>
                 <Td num>{x.ids.length}</Td>

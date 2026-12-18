@@ -48,7 +48,7 @@ export default function ChainOfCustody() {
       <Card title={`${o.cust} · ${ST[o.st][0]}`}>
         <Table cols={['#', 'Custodian', 'Event', 'Proof', 'When', 'Gap']} empty>
           {ch.map(({ e, holder, gap }, i) => (
-            <tr key={i} className={gap > 12 ? '[&>td]:bg-[#fdeff0]' : ''}>
+            <tr key={i} className={gap > 12 ? '[&>td]:bg-[#fde8ea]' : ''}>
               <Td>{i + 1}</Td><Td><b>{holder}</b></Td><Td>{ST[e.s]?.[0] ?? e.s}</Td><Td><small className="text-[13.5px]">{e.note}</small></Td>
               <Td className="whitespace-nowrap">{fT(e.t)}</Td>
               <Td className={gap > 12 ? 'font-semibold text-accent' : ''}>{i ? `${gap.toFixed(1)} h` : ''}</Td>

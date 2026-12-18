@@ -23,12 +23,12 @@ export default function InsuranceClaims({ readOnly }) {
           </Table>
       </Card>
       <Card title="Policies">
-        <Table cols={['Vehicle', 'Insurer', 'Policy', 'Cover', 'IDV#', 'Premium#', 'Expires', '']}>
+        <Table cols={['Vehicle', 'Insurer', 'Policy', 'Cover', 'IDV#', 'Premium#', 'Expires', '']} empty>
           {P.map((f) => {
             const p = pol(f)
             const d = daysTo(f.ins)
             return (
-              <tr key={f.id} className={d < 0 ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <tr key={f.id} className={d < 0 ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td className="font-mono text-[13px]">{f.id}<br /><small className="font-sans text-muted">{f.t}</small></Td><Td>{p.ins}</Td><Td className="font-mono"><small>{p.no}</small></Td><Td>{p.ty}</Td><Td num>{inr(p.idv)}</Td><Td num>{inr(p.prem)}</Td>
                 <Td className={d < 0 ? 'font-semibold text-accent' : d < 30 ? 'font-semibold text-[#b06000]' : ''}>{fD(f.ins)}{d < 0 ? ' · expired' : d < 30 ? ` · ${d} d` : ''}</Td>
                 <Td>{d < 30 && !readOnly && <Button small onClick={() => toast(insRenew(f))}>Renew</Button>}</Td>

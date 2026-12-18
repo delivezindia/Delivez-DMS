@@ -52,11 +52,11 @@ function Sel({ label, value, onChange, options }) {
 }
 
 // Row menu rendered in a portal with fixed position, so the scrolling table never clips it.
-function RowMenu({ o, onRun }) {
+function RowMenu({ o, onRun, readOnly }) {
   const [pos, setPos] = useState(null) // { top, right } or { bottom, right }
   const btn = useRef(null)
   const menu = useRef(null)
-  const items = actionsFor(o)
+  const items = actionsFor(o, readOnly)
   useEffect(() => {
     if (!pos) return
     const down = (e) => !btn.current?.contains(e.target) && !menu.current?.contains(e.target) && setPos(null)
@@ -190,7 +190,7 @@ function DeliveryList({ readOnly }) {
       done()
     },
   }
-  // A read-only role sees the same bar; changes are refused.
+  // A read-only role sees only Print labels, Export and Clear on this bar.
   const guard = (fn) => () => (readOnly ? toast('Not allowed for this role', true) : fn())
 
   return (
@@ -249,10 +249,10 @@ function DeliveryList({ readOnly }) {
       {selected.length > 0 && (
         <div className="sticky top-16 z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-ink px-3 py-2 text-white">
           <b>{selected.length} selected</b>
-          <Button small className="!border-[#444] !bg-brand !text-ink" onClick={guard(bulk.assign)}>Auto-assign riders</Button>
+          {!readOnly && <Button small className="!border-[#444] !bg-brand !text-ink" onClick={guard(bulk.assign)}>Auto-assign riders</Button>}
           <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={bulk.labels}>Print labels</Button>
-          <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={guard(bulk.resched)}>Reschedule +1 day</Button>
-          <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={guard(bulk.note)}>Add note</Button>
+          {!readOnly && <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={guard(bulk.resched)}>Reschedule +1 day</Button>}
+          {!readOnly && <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={guard(bulk.note)}>Add note</Button>}
           <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={() => exportCsv(selected)}>Export selected</Button>
           <button onClick={() => setSel(new Set())} className="font-semibold text-white">Clear</button>
         </div>
@@ -283,7 +283,7 @@ function DeliveryList({ readOnly }) {
                 <tr key={o.id} className={o.sla < now && !['DEL', 'RTO', 'CXL', 'SPL', 'CON'].includes(o.st) ? '[&>td]:bg-[#fde8ea]' : ''} title={blockOf(o) || undefined}>
                   <Td><Check checked={sel.has(o.id)} onChange={(on) => setSel((p) => { const n = new Set(p); if (on) n.add(o.id); else n.delete(o.id); return n })} label={`Select ${o.id}`} /></Td>
                   {cols.flatMap(([k, , c]) => c.map(([l, cell]) => <Td key={k + l}>{cell(o)}</Td>))}
-                  <Td><RowMenu o={o} onRun={run} /></Td>
+                  <Td><RowMenu o={o} onRun={run} readOnly={readOnly} /></Td>
                 </tr>
               ))}
             </tbody>

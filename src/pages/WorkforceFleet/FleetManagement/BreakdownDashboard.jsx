@@ -22,7 +22,7 @@ export default function BreakdownDashboard({ readOnly }) {
               const v = fv(b.veh)
               const t = NETWORK.trips.find((x) => x.veh === b.veh && x.st !== 'Arrived')
               return (
-                <tr key={b.id} className={b.st !== 'Resolved' ? '[&>td]:bg-[#fdeff0]' : ''}>
+                <tr key={b.id} className={b.st !== 'Resolved' ? '[&>td]:bg-[#fde8ea]' : ''}>
                   <Td className="font-mono">{b.id}</Td><Td className="font-mono text-[13px]">{b.veh}<br /><small className="font-sans text-muted">{v?.t ?? ''}{t ? ` · ${t.id}` : ''}</small></Td>
                   <Td>{b.loc}</Td><Td>{b.iss}</Td><Td>{lcAgo(b.t)} ago</Td><Td>{b.rsa || '—'}</Td><Td className="font-mono text-[13px]">{b.rep || '—'}</Td>
                   <Td><Badge tone={b.st === 'Resolved' ? 'g' : b.st === 'Reported' ? 'r' : 'y'}>{b.st}</Badge></Td>

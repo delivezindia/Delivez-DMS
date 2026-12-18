@@ -19,7 +19,7 @@ export default function FailedDelivery({ readOnly }) {
             {L.map((o) => (
               <tr key={o.id}>
                 <Td className="font-mono">{o.id}<br /><small className="font-sans text-muted">{o.cust}</small></Td><Td>{cat(o)}</Td><Td>{o.fail.why}</Td><Td num>{o.fail.calls}</Td>
-                <Td className="text-[13.5px]">{o.fail.done ? <b className="text-ok">{o.fail.done}</b> : NOWF[cat(o)]}</Td>
+                <Td><small>{o.fail.done || NOWF[cat(o)]}</small></Td>
                 <Td className="whitespace-nowrap">{!o.fail.done && !readOnly && <><Button small onClick={() => say(toast, nw.call(o))}>Call again</Button> <Button small variant="primary" onClick={() => say(toast, nw.rule(o))}>Apply rule</Button></>}</Td>
               </tr>
             ))}

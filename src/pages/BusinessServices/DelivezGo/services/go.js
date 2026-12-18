@@ -2,6 +2,7 @@
 // allocation, pickup, loading, transit and drop; waiting, distance and loading charges need approval
 // before the trip is closed.
 import { FLEET } from '@/data/fleet.js'
+import { permOf } from '@/config/permissions.js'
 import { RIDERS } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { attOf, crew, licOk, rLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
@@ -23,7 +24,6 @@ export const baseFare = (b) => Math.round(goVc(b.vc)[4] * 90 + b.km * rate(b.vc)
 export const DEMO_OTP = '1234'
 export const GO_UI = { b: '', f: null }
 export const newForm = () => ({ mode: 'Instant', vc: 'C3W', pu: '', drops: '', kg: 200, ty: 'Single-stop', cust: '' })
-const APPROVERS = ['super_admin', 'national_ops_head', 'city_ops_manager', 'hub_manager', 'crew_supervisor']
 
 const TRUCK_DRIVERS = () => DRVS().map((d) => d.n)
 const P = ['Peenya Industrial Area', 'Hebbal', 'Electronic City Phase 1', 'Yeshwanthpur APMC', 'Bommasandra', 'KR Market']
@@ -44,7 +44,8 @@ export const GOB = Array.from({ length: 9 }, (_, i) => {
     drv: st ? (vc[4] >= 3 ? pk(TRUCK_DRIVERS(), `${i}d`) : pk(RN, `${i}d`)) : '',
     veh: st ? `KA ${10 + Math.floor(h * 60)} ${vc[0] === 'ECL' ? 'EV' : 'GT'} ${1000 + Math.floor(h * 8999)}` : '',
     tm: { arr: st >= 2 ? t0 + 12 * 6e4 : 0, ls: st >= 3 ? t0 + (20 + h * 30) * 6e4 : 0, le: st >= 4 ? t0 + (55 + h * 30) * 6e4 : 0, da: st >= 5 ? t0 + (90 + h * 20) * 6e4 : 0, ue: st >= 6 ? t0 + (110 + h * 40) * 6e4 : 0 },
-    ver: { p: st >= 4, c: st >= 4, d: st >= 6 }, chg: [], kmF: st >= 7 ? Math.round(6 + h * 28 + h * 5) : 0, pod: st >= 6 ? `OTP verified · ${pk(['Ramesh', 'Store manager', 'Security desk'], i)}` : '',
+    // The artifact's name pick hashes a number, so every closed booking shows the same receiver.
+    ver: { p: st >= 4, c: st >= 4, d: st >= 6 }, chg: [], kmF: st >= 7 ? Math.round(6 + h * 28 + h * 5) : 0, pod: st >= 6 ? 'OTP verified · Store manager' : '',
   }
 })
 export function goSel() {
@@ -124,9 +125,9 @@ export const go = {
     b.chg.push({ k: 'Waiting', d: `${w.lw + w.uw} min beyond free time`, amt: w.amt, st: 'Pending' })
     return done({ msg: 'Waiting charge raised for approval' })
   },
-  // Approvers only; anyone else is ignored without a message (artifact goChg).
+  // Any role that can edit Delivez Go may decide; view-only roles are ignored without a message (artifact goChg).
   decide(b, i, v, user) {
-    if (!APPROVERS.includes(user.role)) return {}
+    if (permOf(user.role, 'delivez-go') !== 'edit') return {}
     Object.assign(b.chg[i], { st: v, by: user.name })
     return done()
   },

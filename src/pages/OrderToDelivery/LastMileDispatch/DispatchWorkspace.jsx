@@ -93,7 +93,7 @@ export default function DispatchWorkspace({ readOnly }) {
                 const [u, tone] = urg(o)
                 const sk = needSk(o).map((x) => SKN[x])
                 return (
-                  <tr key={o.id} className={DSP.sel.includes(o.id) ? '[&>td]:bg-brand/10' : ''}>
+                  <tr key={o.id} className={DSP.sel.includes(o.id) ? '[&>td]:bg-[#fff2bd]' : ''}>
                     <Td>{!o.dapp && !readOnly && <input type="checkbox" className="size-4" aria-label={`Select ${o.awb}`} checked={DSP.sel.includes(o.id)} onChange={(e) => toggle(o.id, e.target.checked)} />}</Td>
                     <Td><AwbLink o={o} /><br /><small className="text-muted">{o.pin}{o.slot ? ` · ${o.slot}` : ''} · waiting {ago(o.ev.at(-1).t)}</small></Td>
                     <Td><Badge tone={tone}>{u}</Badge>{o.dapp && <><br /><small>Awaiting approval</small></>}</Td>

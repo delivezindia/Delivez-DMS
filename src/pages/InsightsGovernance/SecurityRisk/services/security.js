@@ -153,7 +153,7 @@ export function frEvents(orders, stations) {
     if (bad.length) L.push({ k: `del:${o.id}`, ty: 'Delivery', sev: 'High', o, ref: o.awb, who: o.rider || o.pod.rider || '—', why: bad.map((c) => `${c[0]}: ${c[2]}`).join(' · ') })
   })
   NETWORK.drs.filter((d) => stations.includes(d.stn) && d.st === 'Closed' && d.cash < d.cashExp).forEach((d) => L.push({ k: `cash:${d.id}`, ty: 'Payment', sev: 'High', ref: d.id, who: d.rider, why: `Cash handed in ${inr(d.cashExp - d.cash)} short of delivered COD` }))
-  depPending(stations).filter((d) => now() - (d.ct || d.t) > DAY).forEach((d) => L.push({ k: `dep:${d.id}`, ty: 'Payment', sev: 'Medium', ref: d.id, who: stnLabel(d.stn), why: `${inr(d.cash)} collected but not deposited within 24 h` }))
+  depPending(NETWORK.drs.filter((d) => stations.includes(d.stn))).filter((d) => now() - (d.ct || d.t) > DAY).forEach((d) => L.push({ k: `dep:${d.id}`, ty: 'Payment', sev: 'Medium', ref: d.id, who: stnLabel(d.stn), why: `${inr(d.cash)} collected but not deposited within 24 h` }))
   gpsEv(stations).forEach((e) => L.push({ k: `gps:${e.r}:${e.ty}`, ty: 'Location', sev: e.sev, ref: devOf(e.r).id, who: e.r, why: `${e.ty}: ${e.d}` }))
   return L
 }
@@ -168,7 +168,7 @@ export function frInv(e, by) {
 export function codSignals(orders, stations) {
   const R = []
   NETWORK.drs.filter((d) => stations.includes(d.stn) && d.st === 'Closed' && d.cash < d.cashExp).forEach((d) => R.push({ k: `cash:${d.id}`, sig: 'Short hand-in', who: d.rider, rider: d.rider, d: `${d.id} short by ${inr(d.cashExp - d.cash)}`, sev: 'High', drs: d }))
-  depPending(stations).filter((d) => now() - (d.ct || d.t) > DAY).forEach((d) => R.push({ k: `dep:${d.id}`, sig: 'Deposit delayed', who: stnLabel(d.stn), d: `${d.id}: ${inr(d.cash)} held for over 24 h`, sev: 'Medium' }))
+  depPending(NETWORK.drs.filter((d) => stations.includes(d.stn))).filter((d) => now() - (d.ct || d.t) > DAY).forEach((d) => R.push({ k: `dep:${d.id}`, sig: 'Deposit delayed', who: stnLabel(d.stn), d: `${d.id}: ${inr(d.cash)} held for over 24 h`, sev: 'Medium' }))
   const C = orders.filter((o) => o.st === 'DEL' && o.pay === 'COD' && o.pod && o.rider)
   const avg = C.length ? C.filter((o) => o.pod.pm === 'Cash').length / C.length : 0
   Object.entries(groupBy(C, (o) => o.rider)).forEach(([r, L]) => {

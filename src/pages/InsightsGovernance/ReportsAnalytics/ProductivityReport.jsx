@@ -1,23 +1,21 @@
-import { Card, Empty, PageHead, Table, Td } from '@/components/ui'
+import { PageHead, Td } from '@/components/ui'
 import { prodRows, toCsv } from './services/reports.js'
 import { CsvBtn, useRange } from './components/shared.jsx'
+import RTable from './components/RTable.jsx'
+
+const COLS = ['Station', 'Crew present#', 'Inbound scans#', 'Deliveries#', 'Deliveries / rider#', 'Inbound to dispatch (h)#']
 
 /* ---------- Productivity ---------- */
 export default function ProductivityReport() {
-  const { orders, stations, days, rl } = useRange()
-  const R = prodRows(orders, stations, days)
-  const csv = () => toCsv(['Station', 'Crew present today', 'Team', 'Inbound shipments', 'Deliveries', 'Deliveries per rider-day', 'Inbound to dispatch (h)'], R.map((r) => [r.name, r.present, r.team, r.inb, r.del, r.perRd, r.gap ?? '']))
+  const { orders, stations } = useRange()
+  const R = prodRows(orders, stations)
+  const csv = () => toCsv(COLS.map((c) => c.replace('#', '')), R.map((r) => [r.name, r.present, r.inb, r.del, r.perR, r.gap]))
   return (
     <>
-      <PageHead title="Productivity report" sub={`Output per person at stations and on the road · ${rl} (${days} day${days > 1 ? 's' : ''}). Crew present is today's attendance.`} actions={<CsvBtn make={csv} />} />
-      <Card title="Stations">
-        {R.length ? (
-          <Table cols={['Station', 'Crew present today', 'Inbound shipments#', 'Deliveries#', 'Deliveries per rider-day#', 'Inbound to dispatch (h)#']}>
-            {R.map((r) => <tr key={r.k}><Td><b>{r.name}</b></Td><Td>{r.present} of {r.team}</Td><Td num>{r.inb}</Td><Td num>{r.del}</Td><Td num>{r.perRd}</Td><Td num>{r.gap ?? '—'}</Td></tr>)}
-          </Table>
-        ) : <Empty>Nothing to show in this scope</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">Inbound to dispatch is the time from arriving at the station to the latest out-for-delivery scan.</p>
-      </Card>
+      <PageHead title="Productivity report" sub="Output per person and per hour at stations and on the road." actions={<CsvBtn make={csv} />} />
+      <RTable cols={COLS}>
+        {R.map((r) => <tr key={r.k}><Td><b>{r.name}</b></Td><Td num>{r.present}</Td><Td num>{r.inb}</Td><Td num>{r.del}</Td><Td num>{r.perR}</Td><Td num>{r.gap}</Td></tr>)}
+      </RTable>
     </>
   )
 }

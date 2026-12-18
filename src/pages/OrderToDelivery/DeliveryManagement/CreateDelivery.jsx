@@ -408,7 +408,7 @@ export default function CreateDelivery({ readOnly }) {
             </tr>
           </Table>
           <div className="mt-3 flex gap-2">
-            <Button variant="yellow" disabled={allErr.length > 0} onClick={submit}>{w.imp ? 'Complete and create AWB' : w.biz === 'spc' ? 'Create job' : w.biz === 'ful' ? 'Create stock transfer' : 'Create delivery'}</Button>
+            {!readOnly && <Button variant="yellow" disabled={allErr.length > 0} onClick={submit}>{w.imp ? 'Complete and create AWB' : w.biz === 'spc' ? 'Create job' : w.biz === 'ful' ? 'Create stock transfer' : 'Create delivery'}</Button>}
           </div>
         </>
       )

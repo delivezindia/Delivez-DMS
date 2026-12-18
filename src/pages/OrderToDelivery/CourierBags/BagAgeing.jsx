@@ -16,7 +16,7 @@ export default function BagAgeing({ readOnly }) {
       <Card title="Ageing bags">
         <HT cols={['Bag', 'Where', 'Problem', 'Stuck for', '']}>
           {A.map(([m, a]) => (
-            <tr key={m.id} className={a.h > 24 ? '[&>td]:bg-[#fdf0f1]' : ''}>
+            <tr key={m.id} className={a.h > 24 ? '[&>td]:bg-[#fde8ea]' : ''}>
               <Td className="font-mono">{bagOf(m)}</Td>
               <Td>{m.st === 'Received' || m.st === 'In transit' ? bdest(m.to) : FCS[m.fc].name}</Td>
               <Td>{a.why}</Td>

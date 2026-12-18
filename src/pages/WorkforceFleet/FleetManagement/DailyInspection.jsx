@@ -33,13 +33,13 @@ export default function DailyInspection({ readOnly }) {
         </Card>
       )}
       <Card title="Today">
-        <Table cols={['Vehicle', 'Driver', 'Pre-trip', 'Post-trip', 'Status', '']}>
+        <Table cols={['Vehicle', 'Driver', 'Pre-trip', 'Post-trip', 'Status', '']} empty>
           {V.map((f) => {
             const p = inspOf(f, 'pre')
             const q = inspOf(f, 'post')
             const bad = p?.ok.includes(0) || q?.ok.includes(0)
             return (
-              <tr key={f.id} className={bad ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <tr key={f.id} className={bad ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td className="font-mono text-[13.5px]">{f.id}<br /><small className="font-sans text-muted">{f.t}</small></Td><Td>{fInfo(f).drv}</Td><Td className="text-[13.5px]">{cell(p)}</Td><Td className="text-[13.5px]">{cell(q)}</Td>
                 <Td><Badge tone={f.st === 'Maintenance' ? 'r' : 'g'}>{f.st === 'Maintenance' ? 'Grounded' : 'Fit'}</Badge></Td>
                 <Td className="whitespace-nowrap">{!readOnly && (!p ? <Button small variant="primary" onClick={() => setForm({ f, k: 'pre', ok: inspItems(f).map(() => 1) })}>Pre-trip</Button> : !q && <Button small onClick={() => setForm({ f, k: 'post', ok: inspItems(f).map(() => 1) })}>Post-trip</Button>)}</Td>

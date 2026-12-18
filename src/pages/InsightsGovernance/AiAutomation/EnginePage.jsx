@@ -20,7 +20,7 @@ function EtaCard({ x }) {
   const L = x.orders.filter((o) => ['OFD', 'LH'].includes(o.st)).map((o) => [o, etaOf(o)]).filter(([, e]) => e).slice(0, 25)
   return (
     <Card title="Predictions">
-      {L.length ? <Table cols={['Shipment', 'Status', 'Promised', 'Predicted window', 'Reasons']}>{L.map(([o, e]) => <tr key={o.id} className={e.p > o.sla ? '[&>td]:bg-[#fdeff0]' : ''}><Td><AwbLink o={o} /></Td><Td><StatusBadge st={o.st} /></Td><Td className="whitespace-nowrap">{fT(o.sla)}</Td><Td className="whitespace-nowrap">{fT(e.lo)} – {hm(e.hi)}</Td><Td className="text-[13px]">{e.why.join(' · ')}</Td></tr>)}</Table> : <Empty>Nothing out for delivery or on line-haul</Empty>}
+      {L.length ? <Table cols={['Shipment', 'Status', 'Promised', 'Predicted window', 'Reasons']}>{L.map(([o, e]) => <tr key={o.id} className={e.p > o.sla ? '[&>td]:bg-[#fde8ea]' : ''}><Td><AwbLink o={o} /></Td><Td><StatusBadge st={o.st} /></Td><Td className="whitespace-nowrap">{fT(o.sla)}</Td><Td className="whitespace-nowrap">{fT(e.lo)} – {hm(e.hi)}</Td><Td className="text-[13px]">{e.why.join(' · ')}</Td></tr>)}</Table> : <Empty>Nothing out for delivery or on line-haul</Empty>}
     </Card>
   )
 }

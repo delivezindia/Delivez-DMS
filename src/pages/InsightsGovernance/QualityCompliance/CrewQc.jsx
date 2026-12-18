@@ -21,7 +21,7 @@ export default function CrewQc({ readOnly }) {
       <Kpis items={[{ v: `${R.length ? Math.round(R.reduce((a, [, q]) => a + pctOk(q), 0) / R.length) : 0}%`, l: 'Average score' }, { v: R.filter(([, q]) => q.ok.filter((x) => !x).length >= 2 || !q.ok[6]).length, l: 'Need coaching', tone: 'r' }]} />
       <Card title="Spot checks">
         <Table cols={['Rider', ...QCREW.map((x) => x[0]), 'Score', '']}>
-          {R.map(([c, q]) => <tr key={c.id} className={pctOk(q) < 80 || !q.ok[6] ? '[&>td]:bg-[#fdeff0]' : ''}><Td><b>{c.n}</b><br /><small className="text-muted">{STATIONS[c.stn].name} · {fD(q.t)}</small></Td>{q.ok.map((x, i) => <Td key={i}><Ok v={x} /></Td>)}<Td>{pctOk(q)}%</Td><Td>{!readOnly && <Button small onClick={() => setM(c)}>Check now</Button>}</Td></tr>)}
+          {R.map(([c, q]) => <tr key={c.id} className={pctOk(q) < 80 || !q.ok[6] ? '[&>td]:bg-[#fde8ea]' : ''}><Td><b>{c.n}</b><br /><small className="text-muted">{STATIONS[c.stn].name} · {fD(q.t)}</small></Td>{q.ok.map((x, i) => <Td key={i}><Ok v={x} /></Td>)}<Td>{pctOk(q)}%</Td><Td>{!readOnly && <Button small onClick={() => setM(c)}>Check now</Button>}</Td></tr>)}
         </Table>
         <p className="mt-2 text-[13.5px] text-muted">{QCREW.map((x) => `${x[0]}: ${x[1]}`).join(' · ')}</p>
       </Card>

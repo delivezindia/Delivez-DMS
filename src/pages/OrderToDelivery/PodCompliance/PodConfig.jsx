@@ -36,7 +36,7 @@ export default function PodConfig({ readOnly }) {
             {items.map(([k, l, d]) => (
               <label key={k} className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3 ${c[k] ? 'border-ink bg-brand/10' : 'border-line bg-panel'}`}>
                 <span><b className="block">{l}</b><small className="text-muted">{d}</small></span>
-                <input type="checkbox" role="switch" aria-label={l} className="size-5 accent-[#111]" checked={!!c[k]} onChange={(e) => flip(k, e.target.checked)} />
+                <input type="checkbox" role="switch" aria-label={l} className="size-5 accent-[#111]" checked={!!c[k]} disabled={readOnly} onChange={(e) => flip(k, e.target.checked)} />
               </label>
             ))}
           </div>

@@ -23,7 +23,7 @@ export default function CrewAppSync({ readOnly }) {
       <Card title="Devices">
         <Table empty cols={['Rider', 'App', 'Last sync', 'Tasks#', 'Route', 'POD today#', 'Pending uploads#', '']}>
           {rows.map((x) => (
-            <tr key={`${x.k}|${x.r}`} className={x.stale ? '[&>td]:bg-[#fdeff0]' : ''}>
+            <tr key={`${x.k}|${x.r}`} className={x.stale ? '[&>td]:bg-[#fde8ea]' : ''}>
               <Td><b>{x.r}</b><br /><small className="text-muted">{STATIONS[x.k].name}</small></Td>
               <Td>{x.ver}{x.ver !== '3.8.2' && <> <Chip tone="er">Update</Chip></>}</Td><Td>{lcAgo(x.last)} ago</Td>
               <Td num>{x.ofd}</Td>

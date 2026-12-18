@@ -27,13 +27,13 @@ export default function FuelManagement({ readOnly }) {
             const l = L.reduce((a, x) => a + x.l, 0)
             const e = km / l
             const b = bench(v)
-            return <tr key={v} className={e < b * 0.8 ? '[&>td]:bg-[#fdeff0]' : ''}><Td className="font-mono text-[13.5px]">{v}<br /><small className="font-sans text-muted">{f?.t}</small></Td><Td num>{L.length}</Td><Td num>{fmtN(km)}</Td><Td num>{l.toFixed(0)}</Td><Td>{e.toFixed(1)}</Td><Td>{b}</Td><Td><Badge tone={e < b * 0.8 ? 'r' : 'g'}>{e < b * 0.8 ? 'Below benchmark · check' : 'Normal'}</Badge></Td></tr>
+            return <tr key={v} className={e < b * 0.8 ? '[&>td]:bg-[#fde8ea]' : ''}><Td className="font-mono text-[13.5px]">{v}<br /><small className="font-sans text-muted">{f?.t}</small></Td><Td num>{L.length}</Td><Td num>{fmtN(km)}</Td><Td num>{l.toFixed(0)}</Td><Td>{e.toFixed(1)}</Td><Td>{b}</Td><Td><Badge tone={e < b * 0.8 ? 'r' : 'g'}>{e < b * 0.8 ? 'Below benchmark · check' : 'Normal'}</Badge></Td></tr>
           })}
         </Table>
       </Card>
       <Card title="Transactions">
         <Table empty cols={['Ref', 'Date', 'Vehicle', 'Pump', 'Card', 'Odometer km since last#', 'Litres#', 'Amount#', 'Km/l']}>
-          {T.slice(0, 30).map((x) => <tr key={x.id} className={bad(x) ? '[&>td]:bg-[#fdeff0]' : ''}><Td className="font-mono">{x.id}</Td><Td>{fT(x.t)}</Td><Td className="font-mono text-[13px]">{x.veh}</Td><Td>{x.pump}</Td><Td className="font-mono">{x.card}</Td><Td num>{x.km}</Td><Td num>{x.l}</Td><Td num>{inr(x.amt)}</Td><Td>{(x.km / x.l).toFixed(1)}</Td></tr>)}
+          {T.slice(0, 30).map((x) => <tr key={x.id} className={bad(x) ? '[&>td]:bg-[#fde8ea]' : ''}><Td className="font-mono">{x.id}</Td><Td>{fT(x.t)}</Td><Td className="font-mono text-[13px]">{x.veh}</Td><Td>{x.pump}</Td><Td className="font-mono">{x.card}</Td><Td num>{x.km}</Td><Td num>{x.l}</Td><Td num>{inr(x.amt)}</Td><Td>{(x.km / x.l).toFixed(1)}</Td></tr>)}
         </Table>
       </Card>
     </>

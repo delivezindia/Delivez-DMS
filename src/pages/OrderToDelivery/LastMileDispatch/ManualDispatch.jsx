@@ -14,7 +14,7 @@ import { AttemptModal, StationSel, qcList, useDsp } from './components/parts.jsx
 const REV_BTN = { 'Pickup scheduled': 'Assign rider', 'Out for pickup': 'Pickup + QC', 'Picked up': 'Ship to FC' }
 
 export default function ManualDispatch({ readOnly }) {
-  const { orders, stations, k } = useDsp('ms')
+  const { orders, stations, drs, k } = useDsp('ms')
   const toast = useToast()
   const [code, setCode] = useState('')
   const [close, setClose] = useState(null)
@@ -29,7 +29,7 @@ export default function ManualDispatch({ readOnly }) {
   const ready = orders.filter((o) => o.stn === k && o.st === 'DS')
   DSP.msel = DSP.msel.filter((id) => ready.some((o) => o.id === id))
   if (!RIDERS[k].includes(DSP.mr)) DSP.mr = RIDERS[k][0]
-  const runs = NETWORK.drs.filter((d) => d.stn === k).slice().reverse()
+  const runs = drs.filter((d) => d.stn === k).slice().reverse()
   const held = orders.filter((o) => o.stn === k && o.st === 'HOLD')
   const revs = NETWORK.returns.filter((r) => r.stn === k && ['Pickup scheduled', 'Out for pickup', 'Picked up'].includes(r.st))
   const log = SLOG.filter((x) => x[2] === k).slice(-8).reverse()

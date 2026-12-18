@@ -16,7 +16,7 @@ export default function BulkDispatch({ readOnly }) {
             {G.map((g) => (
               <tr key={g.area}>
                 <Td>{g.area}</Td><Td className="font-mono text-[13px]">{g.L.map((x) => x.id).join(', ')}</Td><Td num>{g.pk}</Td><Td num>{g.kg} kg</Td>
-                <Td>{g.v ? `${g.v[0]} (${Math.round((g.kg / g.v[2]) * 100)}% full)` : <span className="font-semibold text-accent">Split load</span>}</Td>
+                <Td>{g.v ? `${g.v[0]} (${Math.round((g.kg / g.v[2]) * 100)}% full)` : 'Split load'}</Td>
                 <Td>{!readOnly && <Button small variant="primary" onClick={() => say(toast, lm.consolidate(g))}>Consolidate</Button>}</Td>
               </tr>
             ))}

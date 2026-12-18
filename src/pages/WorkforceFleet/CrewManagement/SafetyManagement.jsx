@@ -32,7 +32,7 @@ export default function SafetyManagement({ readOnly }) {
       <Card title="SOS alerts">
         <Table empty cols={['Alert', 'Employee', 'Location', 'Raised', 'Reason', 'Status', '']}>
           {SO.slice().reverse().map((s) => (
-            <tr key={s.id} className={s.st === 'Active' ? '[&>td]:bg-[#fdeff0]' : ''}>
+            <tr key={s.id} className={s.st === 'Active' ? '[&>td]:bg-[#fde8ea]' : ''}>
               <Td className="font-mono">{s.id}</Td><Td><b>{cOf(s.c).n}</b><br /><small className="text-muted">{CFG.support}</small></Td><Td>{s.loc}</Td><Td>{lcAgo(s.t)} ago</Td><Td>{s.why}</Td>
               <Td><Badge tone={s.st === 'Resolved' ? 'g' : s.st === 'Help on the way' ? 'y' : 'r'}>{s.st}</Badge></Td>
               <Td>{!readOnly && (s.st === 'Active' ? <Button small variant="red" onClick={() => { s.st = 'Help on the way'; s.r = now(); bump(); toast('Supervisor and roadside assistance dispatched · rider called') }}>Dispatch help</Button> : s.st !== 'Resolved' ? <Button small onClick={() => { s.st = 'Resolved'; bump() }}>Resolve</Button> : null)}</Td>

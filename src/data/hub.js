@@ -59,7 +59,8 @@ export const mfDest = (o) => (FCS[o.fc].city === STATIONS[o.stn].city ? o.stn : 
 export const dest = (k) => (STATIONS[k] ? `${STATIONS[k].name}, ${STATIONS[k].cn}` : HUBS[k] ? HUBS[k].name : FCS[k]?.name ?? k)
 export const isHL = (o) => o.ch !== 'B2B' && FCS[o.fc].city === STATIONS[o.stn].city && ['Same day', 'Express', 'Scheduled slot'].includes(o.opt)
 export const tripOrders = (t) => (t.mfs?.length ? t.mfs.flatMap((id) => gm(id)?.ids ?? []) : NETWORK.orders.filter((o) => o.trip === t.id).map((o) => o.id)).map(fo).filter(Boolean)
-export const tripWt = (t) => +tripOrders(t).reduce((a, o) => a + o.wt, 0).toFixed(1)
+// Returned and cancelled shipments do not count towards a trip's load.
+export const tripWt = (t) => +tripOrders(t).filter((o) => !['RTO', 'CXL'].includes(o.st)).reduce((a, o) => a + o.wt, 0).toFixed(1)
 export const loadOk = (t) => tripWt(t) <= (VCAP[t.vt] || 5000)
 export const bagSt = (m) => (m.rec ? 'Reconciled' : m.st === 'Closed' ? (m.trip ? 'Loaded' : 'Sealed') : m.st)
 const ev = (o, s, loc, note, t = Date.now()) => o.ev.push({ t, s, loc, note })

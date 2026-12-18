@@ -37,7 +37,7 @@ export const clsName = (k) => VCLS.find((c) => c[0] === k)?.[1] ?? k
 export const isEV = (f) => /EV/.test(f.t) || clsOf(f) === 'ECL'
 const KMCT = { 'EV cargo loader': 4, 'Cargo 3W': 7, 'Reefer 14 ft': 38, 'Medical van': 26, 'Secure van': 30, 'Fragile-cargo van': 24, 'Refrigerated vehicle': 38 }
 export const KMC = (f) => KMCT[f.t] ?? VCOST[f.t] ?? (f.t === 'EV scooter' ? 1.2 : f.t === 'Motorbike' ? 2.6 : 20)
-export const KMPL = { '32 ft MXL': 3.5, '32 ft SXL': 3.5, '24 ft': 4.5, '20 ft': 5, '17 ft': 5.5, '14 ft': 7, 'Tata Ace': 14, 'Bolero Pickup': 12, 'Reefer 14 ft': 5.5, 'Refrigerated vehicle': 5.5, 'Secure van': 9 }
+export const KMPL = { '32 ft MXL': 3.5, '32 ft SXL': 3.5, '24 ft': 4.5, '20 ft': 5, '17 ft': 5.5, '14 ft': 7, 'Tata Ace': 14, 'Bolero Pickup': 12, 'Reefer 14 ft': 5.5 }
 export const DIESEL = 92
 
 /* ---------- the vehicle list ---------- */
@@ -211,7 +211,7 @@ export const bd = {
   },
   replace(b) {
     const f = fv(b.veh)
-    const r = allV().find((x) => x.t === f?.t && x.id !== f?.id && x.st === 'Active' && !fUse(x)) ?? allV().find((x) => f && clsOf(x) === clsOf(f) && x.id !== f.id && x.st === 'Active' && !fUse(x))
+    const r = allV().find((x) => x.t === f?.t && x.id !== f?.id && x.st === 'Active' && !fUse(x)) ?? allV().find((x) => f && clsOf(x) === clsOf(f) && x.id !== f.id && x.st === 'Active')
     if (!r) return { err: 'No free vehicle of this type' }
     b.rep = r.id
     const t = NETWORK.trips.find((x) => x.veh === b.veh && x.st !== 'Arrived')
@@ -229,7 +229,7 @@ export const bd = {
   },
   report(veh, iss, loc) {
     if (!veh) return { err: 'Choose the vehicle' }
-    BD().push({ id: `BD${201 + BD().length}`, veh, loc: loc.trim() || 'Location not given', iss, t: now(), rsa: '', rep: '', st: 'Reported' })
+    BD().push({ id: `BD${201 + BD().length}`, veh, loc, iss, t: now(), rsa: '', rep: '', st: 'Reported' })
     bump()
     return { msg: 'Breakdown reported · control room alerted' }
   },
@@ -342,11 +342,11 @@ export function clmNext(a) {
   CLM[a.claim] = CS[CS.indexOf(clmSt(a)) + 1] ?? 'Settled'
   bump()
 }
+// As the artifact acNew: no description check. The vehicle check only guards a scope with no vehicles.
 export function accNew(veh, loc, desc, est) {
   if (!veh) return { err: 'Choose the vehicle' }
-  if (!desc.trim()) return { err: 'Describe what happened' }
   const id = `AC${71 + accidents().length}`
-  accidents().push({ id, veh, t: now(), loc: loc.trim(), desc: desc.trim(), inj: 'None', tp: 'Under review', fir: '', ph: 0, est: +est || 0, claim: `CL${501 + accidents().length}`, st: 'Claim filed' })
+  accidents().push({ id, veh, t: now(), loc, desc, inj: 'None', tp: 'Under review', fir: '', ph: 0, est: +est || 0, claim: `CL${501 + accidents().length}`, st: 'Claim filed' })
   bump()
   return { msg: `${id} recorded · claim filed` }
 }

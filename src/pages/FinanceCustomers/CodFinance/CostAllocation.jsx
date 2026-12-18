@@ -19,12 +19,12 @@ export default function CostAllocation({ readOnly }) {
     <>
       <PageHead title="Internal cost allocation" sub="Shared infrastructure costs spread across stations by a driver you choose, so station and business profitability carry their fair share." />
       <Card title="Shared costs this month">
-        <Table cols={['Cost pool', 'Monthly#', 'Allocate by']}>
+        <Table empty cols={['Cost pool', 'Monthly#', 'Allocate by']}>
           {SHARED.map(([p, m]) => <tr key={p}><Td>{p}</Td><Td num>{inr(m)}</Td><Td><select className={sel} disabled={readOnly} value={allocM(p)} onChange={(e) => setAlloc(p, e.target.value)} aria-label={`Driver for ${p}`}>{Object.entries(DRV).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Td></tr>)}
         </Table>
       </Card>
       <Card title="Allocated to stations">
-        <Table cols={['Station', ...SHARED.map((p) => `${p[0]}#`), 'Total#', 'Per shipment#']}>
+        <Table empty cols={['Station', ...SHARED.map((p) => `${p[0]}#`), 'Total#', 'Per shipment#']}>
           {stations.map((k) => {
             const v = SHARED.map(([p, m]) => m * share(p, k))
             const tot = v.reduce((a, b) => a + b, 0)
@@ -32,7 +32,7 @@ export default function CostAllocation({ readOnly }) {
             return <tr key={k}><Td>{STATIONS[k].name}</Td>{v.map((x, i) => <Td key={SHARED[i][0]} num>{inr(x)}</Td>)}<Td num><b>{inr(tot)}</b></Td><Td num>{n ? inr(tot / n) : '—'}</Td></tr>
           })}
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">Total pool {inr(totPool)} a month across all {all.length} stations; per shipment uses about four weeks of the station's current volume. Floor area is per station; shipment volume and headcount come from live data.</p>
+        <p className="mt-2 text-[13.5px] text-muted">Total pool {inr(totPool)} a month across all {all.length} stations. Per shipment uses a monthly volume estimate.</p>
       </Card>
     </>
   )

@@ -46,7 +46,7 @@ function CaseList() {
               const o = fo(c.o)
               const od = isOver(c)
               return (
-                <tr key={c.id} className={od ? '[&>td]:bg-[#fdeff0]' : ''}>
+                <tr key={c.id} className={od ? '[&>td]:bg-[#fde8ea]' : ''}>
                   <Td className="font-mono">{c.id}</Td>
                   <Td><AwbLink o={o} /><br /><small className="text-muted">{o.ref}</small></Td>
                   <Td>{c.type}<br /><small className="font-mono text-muted">{EXT[c.type].code}</small></Td>

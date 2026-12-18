@@ -18,7 +18,7 @@ export default function MerchantDelays({ readOnly }) {
                 <Td className="font-mono">{o.id}</Td><Td>{nowM(o)[0]}</Td>
                 <Td className="font-semibold text-accent">{Math.max(1, -mins(nowRdy(o)))} min</Td>
                 <Td>{o.mwait ? `${o.mwait} min` : '—'}</Td><Td>{o.rec || '—'}</Td>
-                <Td>{!readOnly && <div className="flex flex-col items-start gap-1">{RECOVERY.map((k) => <Button key={k} small variant={/Cancel/.test(k) ? 'red' : 'default'} onClick={() => say(toast, nw.recover(o, k))}>{k}</Button>)}</div>}</Td>
+                <Td>{!readOnly && <div className="flex flex-col items-start gap-1">{RECOVERY.map((k) => <Button key={k} small onClick={() => say(toast, nw.recover(o, k))}>{k}</Button>)}</div>}</Td>
               </tr>
             ))}
           </Table>

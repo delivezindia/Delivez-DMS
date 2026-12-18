@@ -2,11 +2,13 @@
 // shipment support, unified tracking, live ETA, preferences, rescheduling, address changes, masked
 // contacts, notifications and channel templates, feedback, claim evidence and accessibility needs.
 import { STATIONS } from '@/config/scope.js'
-import { NETWORK, RIDERS } from '@/data/network.js'
-import { fo } from '@/data/hub.js'
+import { NETWORK } from '@/data/network.js'
+import { fo, gm, gt } from '@/data/hub.js'
 import { PICKUPS } from '@/data/pickups.js'
+import { audit } from '@/data/security.js'
 import { UI_STATE, bump } from '@/data/store.js'
-import { nnSeq } from '@/pages/OrderToDelivery/Planning/services/planning.js'
+import { slotCap, slotClosed, slotUsed } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
+import { fD, fT } from '@/utils/format.js'
 import { setSt, stnName } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { SJ, SVX, svSteps } from '@/pages/BusinessServices/SpecializedServices/services/specialized.js'
 
@@ -15,11 +17,11 @@ const DAY = 864e5
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 const day0 = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
 const ymd = (t) => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10)
-const pk = (a, s) => a[Math.floor(h01(s) * a.length)]
 const rnd = (a) => a[Math.floor(Math.random() * a.length)]
 const lcLog = (o, loc, note) => o.ev.push({ t: now(), s: o.st, loc, note })
 
-export const CX_UI = { pur: '', q: '', s: '' }
+// q: customer lookup search (logged), t: unified tracking search, s: shipment support search.
+export const CX_UI = { pur: '', q: '', s: '', t: '' }
 export const OUTBOX = [] // updates sent back to OMS
 const oOut = (msg, ref, d) => OUTBOX.push({ t: now(), msg, ref, d })
 
@@ -34,14 +36,17 @@ export const CXLOG = []
 // Every committed search is logged with who searched and why.
 export function cxSearch(q, pur, by) {
   CX_UI.q = q
-  if (q.trim()) CXLOG.unshift({ t: now(), by, pur, q: q.trim() })
+  if (q.trim()) {
+    CXLOG.unshift({ t: now(), by, pur, q: q.trim() })
+    audit(by, `Customer lookup for ${pur}`, q.trim(), 'Customer lookup')
+  }
   bump()
 }
 export function lookup(orders, q) {
   if (!q.trim()) return []
   const s = q.trim().toLowerCase()
   const digits = s.replace(/\D/g, '')
-  const hit = orders.filter((o) => o.cust.toLowerCase().includes(s) || custId(o).toLowerCase() === s || (o.awb || '').toLowerCase() === s || o.id.toLowerCase() === s || (digits.length >= 4 && String(o.phone).replace(/\D/g, '').endsWith(digits)))
+  const hit = orders.filter((o) => o.cust.toLowerCase().includes(s) || custId(o).toLowerCase() === s || (o.awb || '').toLowerCase() === s || (!!digits && String(o.phone || '').replace(/\D/g, '').endsWith(digits)))
   const g = {}
   hit.forEach((o) => (g[custId(o)] ??= []).push(o))
   return Object.entries(g).slice(0, 5)
@@ -57,7 +62,7 @@ let TIX = null
 export const tickets = () => {
   if (TIX) return TIX
   const D = NETWORK.orders.filter((o) => o.st === 'DEL').slice(-30)
-  TIX = [[D[2], 'Late delivery', 'P2', 'WhatsApp', 30], [D[5], 'Rider behaviour', 'P1', 'Call centre', 6], [D[9], 'Damaged item', 'P1', 'Email', 2], [D[14], 'Wrong COD amount', 'P2', 'App', 50], [D[20], 'Delivery marked but not received', 'P1', 'Call centre', 3]]
+  TIX = [[D[2], 'Late delivery', 'P2', 'WhatsApp', 30], [D[5], 'Rider behaviour', 'P1', 'Call centre', 6], [D[9], 'Damaged item', 'P1', 'Email', 2], [D[14], 'Wrong COD amount collected', 'P2', 'App', 50], [D[20], 'Delivery marked but not received', 'P1', 'Call centre', 3]]
     .filter((x) => x[0])
     .map(([o, cat, pri, ch, ago], i) => ({ id: `TK${3300 + i}`, o: o.id, cat, pri, ch, t: now() - ago * 36e5, st: i === 3 ? 'Resolved' : i === 4 ? 'Open' : 'In progress', own: OWNERS[i % 3], lv: 0, log: [[now() - ago * 36e5, `Created from ${ch}`]] }))
   return TIX
@@ -75,16 +80,25 @@ export function tkNew(o, cat, pri, ch) {
   bump()
   return t
 }
-export function tkCreate(awb, cat, pri) {
+export function tkCreate(awb, cat, pri, by) {
   const o = fo(awb.trim().toUpperCase())
   if (!o) return { err: 'Enter a valid AWB' }
-  const t = tkNew(o, cat, pri, 'Call centre')
-  return { msg: `${t.id} created` }
+  tkNew(o, cat, pri, 'Call centre')
+  audit(by, 'Create ticket', '', 'Complaint management')
+  return { msg: 'Ticket created' }
+}
+// Complaint raised from a low rating on the feedback screen.
+export function fbComplaint(o, by) {
+  const r = ratingOf(o)
+  tkNew(o, `Low rating · ${r.c}`, r.s <= 2 ? 'P1' : 'P2', 'Feedback')
+  audit(by, 'Create complaint', o.id, 'Customer feedback')
+  return 'Complaint created'
 }
 export function tkNext(t, by) {
   t.st = TSTEPS[TSTEPS.indexOf(t.st) + 1]
   if (t.own === 'Unassigned') t.own = by
   t.log.push([now(), t.st])
+  audit(by, t.st, t.id, 'Complaint management')
   bump()
 }
 export function tkOwn(t, own) {
@@ -92,38 +106,55 @@ export function tkOwn(t, own) {
   t.log.push([now(), `Assigned to ${own}`])
   bump()
 }
-export function tkEsc(t) {
+export function tkEsc(t, by) {
   t.lv = Math.min(3, tkLv(t) + 1)
   t.log.push([now(), `Escalated to ${ELV[t.lv]}`])
+  audit(by, 'Escalate now', t.id, 'Escalation management')
   bump()
   return `Escalated to ${ELV[t.lv]}`
 }
 
 /* ---------- live ETA ---------- */
-// Arrival window from the rider's remaining stops in route order.
-export function etaOf(o) {
-  if (o.st !== 'OFD') return null
-  const d = NETWORK.drs.find((x) => x.st === 'Open' && x.ids.includes(o.id))
-  const pend = d ? nnSeq(d.ids.map(fo).filter((x) => x && x.st === 'OFD')) : [o]
-  const i = Math.max(0, pend.findIndex((x) => x.id === o.id))
-  const traffic = h01(`${o.id}tf${new Date().getHours()}`) > 0.6
-  const mid = now() + (i + 1) * 14 * 6e4 * (traffic ? 1.3 : 1)
-  const why = [`${i} stops ahead`, traffic ? 'heavy traffic' : 'normal traffic']
-  return { lo: mid - 15 * 6e4, hi: mid + 15 * 6e4, mins: Math.round((mid - now()) / 6e4), late: mid + 15 * 6e4 > o.sla, why }
+// Trip carrying the shipment: the one its bag (manifest) is loaded on.
+const tripOfO = (o) => {
+  const m = o.mf && gm(o.mf)
+  return m && m.trip ? gt(m.trip) : null
 }
-export function shareLink(o) {
+// Arrival estimate p with window lo–hi: the rider's pace over the stops before this one when out for
+// delivery (evening traffic slows it), or the truck ETA plus sort and last mile when on the road.
+export function etaOf(o) {
+  const hf = [17, 18, 19, 20].includes(new Date().getHours()) ? 1.35 : 1
+  if (o.st === 'OFD') {
+    const d = NETWORK.drs.find((x) => x.id === o.drs)
+    const pend = d ? d.ids.map(fo).filter((x) => x && x.st === 'OFD') : [o]
+    const pos = Math.max(0, pend.indexOf(o))
+    const pace = 14 + h01(`${o.rider || ''}pc`) * 10
+    const p = now() + (pos + 1) * pace * hf * 6e4
+    return { p, lo: p - 15 * 6e4, hi: p + 25 * 6e4, why: [`${pos} stops before this one`, `Rider pace ${Math.round(pace)} min per stop`, hf > 1 ? 'Evening traffic ×1.35' : 'Normal traffic'] }
+  }
+  const t = tripOfO(o)
+  if (t && t.st === 'Departed') {
+    const dv = h01(`${t.id}dv`) < 0.18
+    const p = t.eta + ((dv ? 1.5 : 0) + h01(`${t.id}dl`) * 1.2) * 36e5 + 8 * 36e5
+    return { p, lo: p - 2 * 36e5, hi: p + 3 * 36e5, why: [`Truck ETA ${fT(t.eta)}`, dv ? 'Route deviation adds ≈1.5 h' : 'On planned route', 'Sort and last mile ≈8 h'] }
+  }
+  return null
+}
+export function shareLink(o, by) {
   lcLog(o, 'Customer comms', 'Live tracking link sent by WhatsApp')
   oOut('Updated ETA', o.id, 'Live link sent')
+  audit(by, 'Send live link', o.id, 'Live delivery ETA')
   bump()
 }
 
 /* ---------- preferences and accessibility ---------- */
 export const PREFS = ['Call before arriving', 'Leave with security', 'Do not ring the bell', 'Deliver to neighbour if away', 'Hand to adult only']
 export const CPREF = {}
-export function prefSample(o) {
+export function prefSample(o, by) {
   const a = rnd(PREFS)
   const b = rnd(PREFS)
   CPREF[o.phone] = { ins: [...new Set([a, b])], win: rnd(['Weekdays 18:00–21:00', 'Weekends 10:00–13:00', 'Any day after 16:00']), safe: rnd(['', 'With security at gate', 'Shoe rack outside door']) }
+  audit(by, 'Set sample preferences', o.id, 'Delivery preferences')
   bump()
 }
 export const ACCN = [['wc', 'Wheelchair user', 'Deliver to the door, no steps; rider carries inside'], ['hi', 'Hearing impaired', 'No calls: SMS and WhatsApp only; OTP shown, not spoken'], ['vi', 'Visually impaired', 'Voice OTP; rider reads items aloud'], ['eld', 'Senior citizen', 'Extra time; help unpacking; no rushing'], ['lang', 'Regional language', "Rider who speaks the customer's language"]]
@@ -133,15 +164,17 @@ export function accOf(o) {
   const h = h01(`${o.phone}acc`)
   return h < 0.06 ? ['wc'] : h < 0.1 ? ['eld'] : h < 0.13 ? ['hi'] : h < 0.15 ? ['vi'] : []
 }
-export function accAdd(awb, need) {
+export function accAdd(awb, need, by) {
   const o = fo(awb.trim().toUpperCase())
   if (!o) return { err: 'Enter a valid AWB' }
   CACC[o.phone] = [...new Set([...accOf(o), need])]
+  audit(by, 'Add', '', 'Delivery accessibility')
   bump()
   return { msg: 'Added · rider will see it' }
 }
-export function accClear(o) {
+export function accClear(o, by) {
   CACC[o.phone] = []
+  audit(by, 'Remove', o.id, 'Delivery accessibility')
   bump()
 }
 
@@ -150,11 +183,14 @@ export const SLOTS = ['10:00–13:00', '13:00–16:00', '16:00–19:00', '19:00�
 let RSQ = null
 export const rsRequests = () =>
   (RSQ ??= NETWORK.orders.filter((o) => ['NDR', 'DS', 'OFD', 'INB'].includes(o.st)).slice(0, 4).map((o, i) => ({ id: `RS${810 + i}`, o: o.id, d: ymd(day0() + ((i % 2) + 1) * DAY), s: SLOTS[i % 4], via: ['WhatsApp', 'Tracking page', 'IVR', 'App'][i], t: now() - (i + 1) * 25 * 6e4, st: 'Pending' })))
-// Same capacity rule as Delivery management › Slot management.
-export function slotLeft(o, s) {
-  const cap = UI_STATE.slotCap[`${o.stn}|${s}`] ?? RIDERS[o.stn].length * 5
-  const used = NETWORK.orders.filter((x) => x.stn === o.stn && x.slot === s && !['DEL', 'RTO', 'CXL'].includes(x.st)).length
-  return cap - used
+// Same capacity rule as Delivery management › Slot management: that station's shipments in the slot on
+// the requested date plus live checkout holds, against the slot limit; a closed slot has no room.
+export function rsCap(r) {
+  const o = fo(r.o)
+  const d = new Date(`${r.d}T00:00:00`).getTime()
+  const u = slotUsed(o.stn, r.s, d) + UI_STATE.slotRes.filter((h) => h.exp > now() && h.k === o.stn && h.s === r.s && h.d === d).length
+  const c = slotCap(o.stn, r.s)
+  return { d, left: c - u, ok: u < c && !slotClosed(o.stn, r.s, d) }
 }
 function detachRun(o) {
   const d = NETWORK.drs.find((x) => x.id === o.drs)
@@ -162,50 +198,52 @@ function detachRun(o) {
   delete o.drs
   o.rider = ''
 }
-export function rsConfirm(r) {
+export function rsConfirm(r, by) {
   const o = fo(r.o)
   if (r.st !== 'Pending') return { err: `Request already ${r.st.toLowerCase()}` }
-  if (slotLeft(o, r.s) <= 0) return { err: 'Slot is full · offer the next slot' }
   o.slot = r.s
   o.sla = new Date(`${r.d}T00:00:00`).getTime() + +r.s.slice(6, 8) * 36e5
-  const when = `${new Date(o.sla).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${r.s}`
+  const when = `${fD(o.sla)} ${r.s}`
   if (['NDR', 'OFD'].includes(o.st)) {
     if (o.st === 'OFD') detachRun(o)
     setSt(o, 'DS', stnName(o.stn), `Rescheduled by customer to ${when}`)
   } else lcLog(o, 'Customer', `Rescheduled to ${when}`)
   r.st = 'Confirmed'
   oOut('Updated ETA', o.id, `Rescheduled ${r.d} ${r.s}`)
+  audit(by, 'Confirm', r.id, 'Customer rescheduling')
   bump()
   return { msg: 'Confirmed · customer notified' }
 }
-export function rsDecline(r) {
+export function rsDecline(r, by) {
   r.st = 'Declined'
+  audit(by, 'Offer next slot', r.id, 'Customer rescheduling')
   bump()
   return 'Slot full · next free slot offered to customer'
 }
 
 /* ---------- address amendment ---------- */
-const STREETS = ['80 Feet Road', '5th Cross', 'Main Road', 'Link Road', 'Station Road', 'Lake View Layout', 'Ring Road']
+// New streets of the four sample requests, as in the reference.
+const STREETS = ['Ring Road', '80 Feet Road', 'Ring Road', 'Main Road']
 let ADQ = null
 export const adRequests = () =>
-  (ADQ ??= NETWORK.orders.filter((o) => ['RTD', 'MAN', 'LH', 'DS', 'OFD'].includes(o.st)).slice(2, 6).map((o, i) => ({ id: `AQ${510 + i}`, o: o.id, na: `${12 + i * 7}, ${pk(STREETS, o.id)}, ${STATIONS[o.stn].area}`, km: +(0.3 + i * 1.1).toFixed(1), t: now() - (i + 1) * 40 * 6e4, otp: i !== 2, st: 'Pending' })))
-export const adRule = (o, q) => (!q.otp ? 'Customer OTP not verified' : o.st === 'OFD' ? 'Out for delivery: supervisor must approve' : q.km > 2 ? `${q.km} km away: reroute charge ₹49 applies` : 'Within rules')
-const SUP_ROLES = ['super_admin', 'national_ops_head', 'city_ops_manager', 'hub_manager', 'crew_supervisor']
-export function adApply(q, user) {
+  (ADQ ??= NETWORK.orders.filter((o) => ['RTD', 'MAN', 'LH', 'DS', 'OFD'].includes(o.st)).slice(2, 6).map((o, i) => ({ id: `AQ${510 + i}`, o: o.id, na: `${12 + i * 7}, ${STREETS[i]}, ${STATIONS[o.stn].area}`, km: +(0.3 + i * 1.1).toFixed(1), t: now() - (i + 1) * 40 * 6e4, otp: i !== 2, st: 'Pending' })))
+export const adRule = (o, q) => (o.st === 'OFD' ? 'Out for delivery: supervisor must approve' : q.km > 2 ? `${q.km} km away: reroute charge ₹49 applies` : !q.otp ? 'Customer OTP not verified' : 'Within rules')
+export function adApply(q, by) {
   const o = fo(q.o)
   if (q.st !== 'Pending') return { err: `Request already ${q.st.toLowerCase()}` }
-  if (!q.otp) return { err: 'Verify the customer OTP before changing the address' }
-  if (o.st === 'OFD' && !SUP_ROLES.includes(user.role)) return { err: 'Out for delivery: a supervisor must approve this change' }
+  const label = adRule(o, q) === 'Within rules' ? 'Apply' : 'Approve and apply'
   o.addr = q.na
-  lcLog(o, 'Delivez DMS', `Address changed by customer${q.km > 2 ? ' · reroute charge ₹49' : ''}${o.st === 'OFD' ? ` · approved by ${user.name}, rider notified` : ''}`)
+  lcLog(o, 'Delivez DMS', `Address changed by customer${q.km > 2 ? ' · reroute charge ₹49' : ''}${o.st === 'OFD' ? ' · approved by supervisor, rider notified' : ''}`)
   q.st = 'Applied'
   oOut('Updated ETA', o.id, 'Address updated')
+  audit(by, label, q.id, 'Address correction')
   bump()
   return { msg: 'Address updated' }
 }
-export function adReject(q) {
+export function adReject(q, by) {
   if (q.st !== 'Pending') return
   q.st = 'Rejected'
+  audit(by, 'Reject', q.id, 'Address correction')
   bump()
 }
 
@@ -233,18 +271,16 @@ export const TPL = {
   email: { RTD: 'Subject: Your order {order} has shipped\n\nHi {name}, your parcel {awb} is on its way.', OFD: 'Subject: Out for delivery today\n\nHi {name}, {awb} will reach you today. Your OTP is {otp}.', DEL: 'Subject: Delivered\n\nHi {name}, {awb} was delivered to {receiver}.', NDR: 'Subject: We missed you\n\nHi {name}, delivery of {awb} failed: {reason}. Choose a new slot at delivez.com/r/{awb}' },
   push: { RTD: 'Shipped · {awb}', OFD: 'Out for delivery · OTP {otp}', DEL: 'Delivered · {awb}', NDR: 'Delivery failed · choose a new slot' },
 }
-const NTMAP = { RTD: 'Shipment created', OFD: 'Out for delivery', DEL: 'Delivered', NDR: 'Delivery attempted' }
 export function setTpl(ch, k, v) {
   TPL[ch][k] = v
   bump()
 }
-export const fill = (t, o, e) => t.replace(/\{(\w+)\}/g, (_, k) => ({ order: o.id, awb: o.awb || o.id, otp: e.s === 'OFD' ? '••••' : '', rider: o.rider || 'your rider', receiver: o.pod?.rcv ?? o.cust, name: o.cust.split(' ')[0], reason: o.ndr ? o.ndr.r.toLowerCase() : '' })[k] ?? '')
-// Message log: one message per milestone event, if that event is switched on for the channel.
+export const fill = (t, o, e) => t.replace(/\{(\w+)\}/g, (_, k) => ({ order: o.id, awb: o.awb || o.id, otp: e.s === 'OFD' ? '••••' : '', rider: o.rider || 'your rider', receiver: o.pod ? o.pod.rcv : '', name: o.cust.split(' ')[0], reason: o.ndr ? o.ndr.r.toLowerCase() : '' })[k] ?? '')
+// Message log: one message per milestone event on every shipment in scope.
 export function messages(orders, ch) {
   const L = []
-  const label = CHANNELS[ch][1]
   orders.forEach((o) => o.ev.forEach((e) => {
-    if (!CMEV.some((c) => c[0] === e.s) || !ntOn(NTMAP[e.s], label)) return
+    if (!CMEV.some((c) => c[0] === e.s)) return
     const h = h01(o.id + e.s + ch)
     L.push({ o, e, st: h < 0.04 ? 'Failed' : ch === 'wa' && h < 0.7 ? 'Read' : h < 0.97 ? 'Delivered' : 'Sent' })
   }))
@@ -253,8 +289,9 @@ export function messages(orders, ch) {
 
 /* ---------- claim evidence ---------- */
 export const CEV = {}
-export function cevRequest(id) {
+export function cevRequest(id, by) {
   ;(CEV[id] ??= []).push('ph')
+  audit(by, 'Request photos from customer', id, 'Damage claims')
   bump()
   return 'Customer uploaded 3 photos and a video'
 }
@@ -275,4 +312,4 @@ export function trackAny(q) {
   if (t) return { k: 'sto', t }
   return { k: 'none' }
 }
-export const tryIds = () => [NETWORK.orders.find((o) => o.st === 'OFD')?.awb, SJ[0]?.id, PICKUPS[0]?.id, NETWORK.returns[0]?.id, NETWORK.transfers[0]?.id].filter(Boolean)
+export const tryIds = (orders) => [orders.find((o) => o.st === 'OFD')?.awb, SJ[0]?.id, PICKUPS[0]?.id, NETWORK.returns[0]?.id].filter(Boolean)

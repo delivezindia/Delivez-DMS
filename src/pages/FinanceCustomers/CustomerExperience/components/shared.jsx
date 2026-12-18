@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { STATIONS } from '@/config/scope.js'
+import { useAuth } from '@/context/AuthContext.jsx'
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
-import { Badge, Button, Card, Empty, Grid, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
+import { privOf, revealed, mName } from '@/pages/InsightsGovernance/SecurityRisk/services/security.js'
+import { Badge, Cap, Card, Grid, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { CHANNELS, CMEV, TPL, fill, messages, setTpl } from '../services/cx.js'
 
@@ -9,38 +10,61 @@ export const hm = (t) => new Date(t).toTimeString().slice(0, 5)
 
 export const say = (toast, r) => (typeof r === 'string' ? toast(r) : r?.err ? toast(r.err, true) : r?.msg && toast(r.msg))
 
+export const RED = '[&>td]:bg-[#fde8ea]'
+
+// Customer name and address as the signed-in role may see them (Security › Data privacy), unless the
+// user revealed this shipment's details: otherwise initials, and the station area instead of the street.
+export function usePriv() {
+  const { user } = useAuth()
+  const role = user?.role ?? ''
+  const by = user?.name ?? 'Unknown'
+  const pv = privOf(role)
+  const city = (o) => STATIONS[o.stn]?.cn ?? o.city
+  return {
+    by,
+    pvN: (o) => (pv.n || revealed(o, by) ? o.cust : mName(o.cust)),
+    pvA: (o) => (pv.ad || revealed(o, by) ? `${o.addr}, ${city(o)} ${o.pin}` : `${STATIONS[o.stn]?.area ?? ''}, ${city(o)} ${o.pin}`),
+  }
+}
+
 /* ---------- Channel pages ---------- */
 export function ChannelPage({ ch, readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
-  const [title, label] = CHANNELS[ch]
+  const name = CHANNELS[ch][0]
   const M = messages(orders, ch)
-  const [ed, setEd] = useState(null)
+  const f = M.filter((m) => m.st === 'Failed').length
+  const save = (k, v) => {
+    if (v === TPL[ch][k]) return
+    setTpl(ch, k, v)
+    toast('Template saved')
+  }
   return (
     <>
-      <PageHead title={title} sub={`Messages sent to customers by ${label}, and the templates they use. Switch events on or off in the Communication centre.`} />
-      <Kpis items={[{ v: M.length, l: 'Messages' }, { v: M.filter((m) => m.st === 'Failed').length, l: 'Failed', tone: 'r' }, { v: M.length ? `${Math.round((M.filter((m) => m.st !== 'Failed').length / M.length) * 1000) / 10}%` : '—', l: 'Delivered' }]} />
-      <Grid>
-        <Card title="Message log" scroll>
-          {M.length ? (
-            <Table cols={['Time', 'Shipment', 'Event', 'Status']}>
-              {M.slice(0, 40).map((m, i) => <tr key={i}><Td className="whitespace-nowrap">{fT(m.e.t)}</Td><Td><AwbLink o={m.o} /></Td><Td>{CMEV.find((c) => c[0] === m.e.s)[1]}</Td><Td><Badge tone={m.st === 'Failed' ? 'r' : m.st === 'Read' ? 'b' : 'g'}>{m.st}</Badge></Td></tr>)}
-            </Table>
-          ) : <Empty>No messages: every event is switched off for this channel</Empty>}
+      <PageHead title={`${name}: ${M.length} messages, ${M.length ? Math.round(((M.length - f) / M.length) * 100) : 0}% delivered`} sub={`Automatic ${name} messages to customers at each delivery milestone, with templates you can edit.`} />
+      <Grid cols="g21">
+        <Card title="Message log">
+          <Table empty cols={['When', 'To', 'Event', 'Message', 'Status']}>
+            {M.slice(0, 40).map((m, i) => (
+              <tr key={i}>
+                <Td className="whitespace-nowrap">{fT(m.e.t)}</Td>
+                <Td>{m.o.cust}<br /><small className="text-muted">{ch === 'email' ? `${m.o.cust.split(' ')[0].toLowerCase()}@mail.example` : m.o.phone}</small></Td>
+                <Td>{CMEV.find((c) => c[0] === m.e.s)[1]}</Td>
+                <Td><small className="whitespace-pre-line">{fill(TPL[ch][m.e.s], m.o, m.e)}</small></Td>
+                <Td><Badge tone={m.st === 'Failed' ? 'r' : m.st === 'Read' ? 'g' : 'b'}>{m.st}</Badge></Td>
+              </tr>
+            ))}
+          </Table>
+          {M.length > 40 && <Cap>Latest 40 of {M.length}</Cap>}
         </Card>
         <Card title="Templates">
-          <div className="flex flex-col gap-3">
-            {CMEV.map(([k, n]) => {
-              const sample = orders.find((o) => o.st === k) ?? orders[0]
-              return (
-                <div key={k} className="rounded-lg border border-line p-2.5">
-                  <div className="mb-1 flex items-center justify-between"><b>{n}</b>{!readOnly && (ed?.k === k ? <Button small variant="primary" onClick={() => { setTpl(ch, k, ed.v); setEd(null); toast('Template saved') }}>Save</Button> : <Button small onClick={() => setEd({ k, v: TPL[ch][k] })}>Edit</Button>)}</div>
-                  {ed?.k === k ? <textarea className={`${inputCls} min-h-[80px] w-full font-mono text-[13px]`} value={ed.v} onChange={(e) => setEd({ k, v: e.target.value })} /> : <pre className="whitespace-pre-wrap font-mono text-[13px] text-muted">{TPL[ch][k]}</pre>}
-                  {sample && <p className="mt-1.5 whitespace-pre-wrap text-[13.5px]"><small className="text-muted">Preview: </small>{fill(ed?.k === k ? ed.v : TPL[ch][k], sample, { s: k })}</p>}
-                </div>
-              )
-            })}
-          </div>
+          <p className="mb-2.5 text-[13.5px] text-muted">Placeholders: {'{name} {order} {awb} {otp} {rider} {receiver} {reason}'}</p>
+          {CMEV.map(([k, l]) => (
+            <label key={`${ch}${k}`} className="mb-2.5 flex flex-col gap-1 text-[13px] text-muted">
+              {l}
+              <textarea className={`${inputCls} w-full text-[14px] text-ink`} rows={ch === 'email' ? 4 : 2} defaultValue={TPL[ch][k]} readOnly={readOnly} onBlur={(e) => !readOnly && save(k, e.target.value)} />
+            </label>
+          ))}
         </Card>
       </Grid>
     </>

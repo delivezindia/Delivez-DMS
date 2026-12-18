@@ -42,7 +42,7 @@ const RAW = [
   ]],
   ['Finance and customers', [
     ['cod-finance', 'COD & Finance', IndianRupee, ['COD control centre', 'Unit economics', 'Delivery costing', 'Trip profitability', 'Hub profitability', 'Business profitability', 'COD collections', 'Crew cash custody', 'Hub cash custody', 'Bank deposits', 'Reconciliation', 'Billing events', 'Vault integration', 'Merchant settlements', 'Customer billing', 'Credit management', 'Claims', 'Revenue leakage', 'Internal cost allocation']],
-    ['customer-experience', 'Customer Experience', Headset, ['Customer lookup', 'Support inbox', 'Shipment support', 'Unified tracking', 'Live delivery ETA', 'Delivery preferences', 'Rescheduling', 'Address amendment', 'Contact masking', 'Communication centre', 'Feedback', 'Complaints', 'Claims', 'Escalation management', 'Delivery accessibility', 'SMS', 'WhatsApp', 'Email', 'Push notifications']],
+    ['customer-experience', 'Customer Experience', Headset, ['Customer lookup', 'Support inbox', 'Shipment support', 'Unified tracking', 'Live delivery ETA', 'Delivery preferences', 'Rescheduling', 'Address amendment', 'Contact masking', 'Communication centre', 'Feedback', 'Complaints', 'Claims', 'Escalation management', 'Delivery accessibility', 'SMS', 'WhatsApp', 'Email', ['Notifications', 'push-notifications']]],
   ]],
   ['Insights and governance', [
     ['reports-analytics', 'Reports & Analytics', ChartColumn, ['Business comparison', 'Report library', 'Custom report builder', 'SLA', 'Utilisation', 'Cost', 'Productivity']],
@@ -69,7 +69,11 @@ export const MENU_GROUPS = RAW.map(([name, mods]) => ({
     name: label,
     path: `/${id}`,
     icon,
-    subs: subs.map((s) => ({ name: s, slug: slugify(s), path: `/${id}/${slugify(s)}` })),
+    // A sub-menu is a label, or [label, slug] when the label differs from its route.
+    subs: subs.map((s) => {
+      const [name, slug] = Array.isArray(s) ? s : [s, slugify(s)]
+      return { name, slug, path: `/${id}/${slug}` }
+    }),
   })),
 }))
 

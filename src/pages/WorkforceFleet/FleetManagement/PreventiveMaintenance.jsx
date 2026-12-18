@@ -18,12 +18,12 @@ export default function PreventiveMaintenance({ readOnly }) {
       <PageHead title={`${due.length} vehicles due, ${inm.length} in the workshop`} sub="Service due within 500 km, and insurance or fitness expiring within 30 days." />
       <ClassTabs />
       <Card title="Service schedule">
-        <Table cols={['Vehicle', 'Plan', 'Next by km', 'Next by date', 'Alert', '']}>
+        <Table cols={['Vehicle', 'Plan', 'Next by km', 'Next by date', 'Alert', '']} empty>
           {R.map(({ f, km: left, dd }) => {
             const isDue = left < 500 || dd < 7
             const b = SVCB[f.id]
             return (
-              <tr key={f.id} className={left < 0 || dd < 0 ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <tr key={f.id} className={left < 0 || dd < 0 ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td className="font-mono text-[13.5px]">{f.id}<br /><small className="font-sans text-muted">{f.t}</small></Td><Td><small>Every {fmtN(SVCKM[clsOf(f)])} km or 90 days</small></Td>
                 <Td className={left < 500 ? 'font-semibold text-accent' : ''}>{left < 0 ? `${fmtN(-left)} km overdue` : `in ${fmtN(left)} km`}</Td>
                 <Td className={dd < 7 ? 'font-semibold text-accent' : ''}>{fD(svcDate(f))}{dd < 0 ? ' · overdue' : ''}</Td>

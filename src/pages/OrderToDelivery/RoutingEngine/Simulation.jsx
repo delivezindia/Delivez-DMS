@@ -14,7 +14,7 @@ export default function Simulation({ readOnly }) {
   const L = RVER[k]
   const cmp = L.find((v) => String(v.v) === RE_UI.rsB) ?? rWork(k) ?? L.filter((v) => v !== act).at(-1) ?? act
   const disp = ['hl', 'ent'].includes(k)
-  const run = (w) => (disp ? simDisp(w, stations) : simHub(w, scopedWaitBags(orders)))
+  const run = (w) => (disp ? simDisp(w, stations, orders) : simHub(w, scopedWaitBags(orders)))
   const A = run(act.w)
   const B = run(cmp.w)
   const rows = SIM_ROWS[disp ? 'disp' : 'hub']

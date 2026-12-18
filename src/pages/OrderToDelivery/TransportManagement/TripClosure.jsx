@@ -72,7 +72,7 @@ export default function TripClosure({ readOnly }) {
           <Card title="Arrived trips">
             <HT cols={['Trip', 'Route', 'Arrived', '']}>
               {open.map((x) => (
-                <tr key={x.id} className={x === t ? '[&>td]:bg-[#fff8d6]' : ''}>
+                <tr key={x.id} className={x === t ? '[&>td]:bg-[#fff2bd]' : ''}>
                   <Td className="font-mono">{x.id}</Td>
                   <Td><small>{hubN(x.from).replace(' Gateway', '')} → {dest(x.to).replace(' Gateway', '')}</small></Td>
                   <Td>{fT(x.arr)}</Td>

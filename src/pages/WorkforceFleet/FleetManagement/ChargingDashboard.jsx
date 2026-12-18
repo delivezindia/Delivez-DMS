@@ -26,7 +26,7 @@ export default function ChargingDashboard({ readOnly }) {
       <Card title="Battery levels and schedule">
         <Table empty cols={['Vehicle', 'Battery', 'Range', 'Plan', '']}>
           {R.map(({ f, lv, rng, c }) => (
-            <tr key={f.id} className={lv < 30 && !c ? '[&>td]:bg-[#fdeff0]' : ''}>
+            <tr key={f.id} className={lv < 30 && !c ? '[&>td]:bg-[#fde8ea]' : ''}>
               <Td className="font-mono text-[13.5px]">{f.id}<br /><small className="font-sans text-muted">{f.t} · {STATIONS[f.base]?.name ?? f.base}</small></Td>
               <Td><Bar p={lv} /></Td><Td>{rng} km</Td>
               <Td><small>{c ? `Charging on ${c.p}` : lv < 30 ? 'Charge now' : lv < 60 ? 'Off-peak 22:00–06:00' : 'No charge needed'}</small></Td>

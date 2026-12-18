@@ -21,7 +21,7 @@ export default function TripVerification({ readOnly }) {
       <GoSum b={b} />
       <Card title="Checks">
         <ul className="mb-3 flex flex-col gap-1.5">
-          {checks.map(([k, l, d]) => <li key={k} className={`text-[14.5px] ${b.ver[k] ? 'text-ok' : ''}`}><b>{b.ver[k] ? '✓' : '○'} {l}</b> <small className="text-muted">{d}</small></li>)}
+          {checks.map(([k, l, d]) => <li key={k} className={`text-[14.5px] ${b.ver[k] ? 'text-ok' : 'text-accent'}`}><b>{b.ver[k] ? '✓' : '○'} {l}</b> <small className="text-muted">{d}</small></li>)}
         </ul>
         {!readOnly && (
           <div className="flex flex-wrap items-end gap-2">

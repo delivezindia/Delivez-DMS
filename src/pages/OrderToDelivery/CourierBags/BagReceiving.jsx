@@ -54,7 +54,7 @@ export default function BagReceiving({ readOnly }) {
         {B.length ? (
           <HT cols={['Bag', 'Trip', 'Vehicle status', 'Expected seal', 'Seal read', '']}>
             {B.map(([t, m]) => (
-              <tr key={t.id + m.id} className={m.bseal === false ? '[&>td]:bg-[#fdf0f1]' : ''}>
+              <tr key={t.id + m.id} className={m.bseal === false ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td className="font-mono">{bagOf(m)}<br /><small className="font-sans">{plural(m.ids.length, 'shipment')}</small></Td>
                 <Td className="font-mono">{t.id}</Td>
                 <Td>{t.st === 'Arrived' ? `Arrived ${fT(t.arr)}` : `ETA ${fT(t.eta)}`}</Td>

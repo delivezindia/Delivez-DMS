@@ -27,7 +27,7 @@ export default function MaintenanceCalendar({ readOnly }) {
           {days.map((d) => {
             const E = ev.filter((x) => x.d >= d && x.d < d + DAY)
             return (
-              <div key={d} className={`min-h-[70px] rounded-lg border p-2 text-[12px] ${E.some((x) => x.over) ? 'border-accent bg-[#fdeff0]' : 'border-line'}`}>
+              <div key={d} className={`min-h-[70px] rounded-lg border p-2 text-[12px] ${E.some((x) => x.over) ? 'border-accent bg-[#fde8ea]' : 'border-line'}`}>
                 <b>{dLabel(d)}</b>
                 {E.slice(0, 3).map((x) => <div key={x.f.id} className="font-mono">{x.f.id.split(' ').at(-1)}</div>)}
                 {E.length > 3 && <small className="text-muted">+{E.length - 3}</small>}
@@ -39,7 +39,7 @@ export default function MaintenanceCalendar({ readOnly }) {
       <Card title="Scheduled service">
           <Table empty cols={['Vehicle', 'Due', 'Workshop', 'Downtime#', '']}>
             {ev.map((x) => (
-              <tr key={x.f.id} className={x.over ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <tr key={x.f.id} className={x.over ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td className="font-mono text-[13.5px]">{x.f.id}<br /><small className="font-sans text-muted">{x.f.t}</small></Td>
                 <Td className={x.over ? 'font-semibold text-accent' : ''}>{x.over ? 'Overdue' : fD(x.d)}</Td><Td>{x.wk}</Td><Td num>{x.dn} h</Td>
                 <Td>{!readOnly && <Button small onClick={() => setDlg({ v: x.f.id, fault: 'Periodic service', wk: WKS[0] })}>Open job card</Button>}</Td>

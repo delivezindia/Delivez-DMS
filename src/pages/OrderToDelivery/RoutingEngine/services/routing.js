@@ -222,8 +222,8 @@ export function rdvAck(id, by) {
 }
 
 /* ---------- simulation ---------- */
-export function simDisp(w, stations) {
-  const os = NETWORK.orders.filter((o) => ['DS', 'OFD'].includes(o.st) && o.created >= day0() - 3 * 864e5 && stations.includes(o.stn))
+export function simDisp(w, stations, orders) {
+  const os = orders.filter((o) => ['DS', 'OFD'].includes(o.st) && o.created >= day0() - 3 * 864e5)
   const M = { n: 0, un: 0, km: 0, cost: 0, late: 0, maxLoad: 0, score: 0, rej: 0 }
   stations.forEach((k) => {
     const L = os.filter((o) => o.stn === k).sort((a, b) => urg(a)[2] - urg(b)[2] || a.sla - b.sla)

@@ -30,18 +30,22 @@ export default function RouteDeviation({ readOnly }) {
   const toast = useToast()
   const D = drs.filter((d) => d.st === 'Open' && d.ids.length).map(devOfRun).sort((a, b) => b.dv - a.dv)
   const head = <PageHead title="Route deviation" sub="Planned path against the path the crew actually drove, from GPS. Deviations over 15% need a reason." />
-  if (!D.length) return <>{head}<Empty>No open runs</Empty></>
+  // The tiles show even with no open runs (all 0), as in the artifact.
+  const kpis = (
+    <Kpis items={[
+      { v: D.filter((r) => r.dv > 0.15).length, l: 'Runs over 15%', tone: D.some((r) => r.dv > 0.15) ? 'y' : undefined },
+      { v: D.filter((r) => r.dv > 0.15 && !RDEV[r.d.id]?.w).length, l: 'Without a reason', tone: 'r' },
+      { v: D.filter((r) => RDEV[r.d.id]?.ok).length, l: 'Reviewed', tone: 'g' },
+    ]} />
+  )
+  if (!D.length) return <>{head}{kpis}<Empty>No open runs</Empty></>
   const x = D.find((r) => r.d.id === RE_UI.rdv) ?? D.find((r) => r.dv > 0.15) ?? D[0]
   const pc = (v) => `${(v * 100).toFixed(0)}%`
 
   return (
     <>
       {head}
-      <Kpis items={[
-        { v: D.filter((r) => r.dv > 0.15).length, l: 'Runs over 15%', tone: D.some((r) => r.dv > 0.15) ? 'y' : undefined },
-        { v: D.filter((r) => r.dv > 0.15 && !RDEV[r.d.id]?.w).length, l: 'Without a reason', tone: 'r' },
-        { v: D.filter((r) => RDEV[r.d.id]?.ok).length, l: 'Reviewed', tone: 'g' },
-      ]} />
+      {kpis}
       <Grid>
         <Card title={`${x.d.id} · ${x.d.rider}`}>
           <DevMap x={x} />
@@ -55,7 +59,7 @@ export default function RouteDeviation({ readOnly }) {
               const rv = RDEV[r.d.id] || {}
               const over = r.dv > 0.15
               return (
-                <tr key={r.d.id} className={r === x ? '[&>td]:bg-brand/10' : ''}>
+                <tr key={r.d.id} className={r === x ? '[&>td]:bg-[#fff2bd]' : ''}>
                   <Td><LinkBtn className="font-mono" onClick={() => { RE_UI.rdv = r.d.id; bump() }}>{r.d.id}</LinkBtn><br /><small className="text-muted">{r.d.rider}</small></Td>
                   <Td num>{r.pl.toFixed(1)} km</Td><Td num>{r.ac.toFixed(1)} km</Td>
                   <Td num className={over ? 'font-semibold text-accent' : ''}>{pc(r.dv)}</Td>

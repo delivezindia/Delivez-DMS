@@ -80,7 +80,7 @@ export default function BulkUpload({ readOnly }) {
         </label>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <Button onClick={() => setRows(parse(txt))}>Validate</Button>
-          <Button variant="primary" disabled={!valid.length} onClick={create}>Create {valid.length} deliveries</Button>
+          {!readOnly && <Button variant="primary" disabled={!valid.length} onClick={create}>Create {valid.length} deliveries</Button>}
         </div>
       </Card>
       {rows && (

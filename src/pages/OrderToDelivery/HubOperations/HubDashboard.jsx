@@ -12,9 +12,9 @@ const DESC = { biz: 'B2B and enterprise', exp: 'E-commerce', one: 'D2C courier',
 const BF = { biz: (o) => o.ch === 'B2B', exp: (o) => o.ch === 'E-commerce' && !o.hl, one: (o) => o.ch === 'D2C', now: (o) => !!o.hl }
 
 export default function HubDashboard() {
-  const { hub: k, cityOK, drs } = useHub()
+  const { hub: k, cityOK, drs, MF } = useHub()
   const hm = HMASTER[k]
-  const s = hubStats(k)
+  const s = hubStats(k, MF)
   const kd = hubKind(k)
   // Artifact bizCount: shipments physically at this hub for the business.
   const at = (o) => (kd === 'fc' ? o.fc === k && ['NEW', 'RTD', 'MAN'].includes(o.st) : kd === 'gw' ? STATIONS[o.stn].city === k && ['LH', 'INB'].includes(o.st) : o.stn === k && ['INB', 'DS', 'OFD', 'HOLD', 'NDR'].includes(o.st))
@@ -53,15 +53,16 @@ export default function HubDashboard() {
               const act = typeof n === 'number' && n > 0
               return (
                 <Link key={t} to={to(p)} className={`grid gap-0.5 rounded-lg border-[1.5px] px-2.5 py-3.5 text-center ${cold ? 'border-[#6aa6c8] bg-[#2b3a44] text-[#8ccdf0]' : act ? 'border-[#d4a514] bg-[#3d3620] text-brand' : 'border-[#55565c] bg-[#2a2b30] text-[#9a9a94]'}`}>
-                  <span className="font-bold text-[#f1f1ee]">{t}</span>
-                  <small>{sub}</small>
-                  <b className="text-lg">{n}</b>
+                  {/* Artifact .hz: title in the zone colour, sub-line light grey when active, value always off-white. */}
+                  <b className="text-lg">{t}</b>
+                  <small className={act && !cold ? 'text-[#d8d8d0]' : ''}>{sub}</small>
+                  <span className="font-bold text-[#f1f1ee]">{n}</span>
                 </Link>
               )
             })}
             <Link to={to('outbound')} className={`col-span-full grid gap-0.5 rounded-lg border-[1.5px] px-2.5 py-3.5 text-center ${s.out ? 'border-[#d4a514] bg-[#3d3620] text-brand' : 'border-[#55565c] bg-[#2a2b30] text-[#9a9a94]'}`}>
-              <span className="font-bold text-[#f1f1ee]">Outbound docks</span>
-              <small>{hm.docks} docks · {s.out} shipments going out</small>
+              <b className="text-lg">Outbound docks</b>
+              <small className={s.out ? 'text-[#d8d8d0]' : ''}>{hm.docks} docks · {s.out} shipments going out</small>
             </Link>
           </div>
         </div>

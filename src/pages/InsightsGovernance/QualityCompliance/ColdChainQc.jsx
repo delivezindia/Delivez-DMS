@@ -17,14 +17,14 @@ export default function ColdChainQc({ readOnly }) {
       <Card title="Cold-chain jobs">
         {J.length ? (
           <Table cols={['Job', 'Customer', 'Excursions#', 'Decision', 'Result']}>
-            {J.map(({ j, X, disp, open }) => <tr key={j.id} className={open ? '[&>td]:bg-[#fdeff0]' : ''}><Td><Link to="/specialized-services/cold-chain-monitor" className="font-mono font-semibold text-info">{j.id}</Link></Td><Td>{j.cust}</Td><Td num>{X.length}</Td><Td>{disp || (X.length ? <span className="text-muted">Pending</span> : '—')}</Td><Td>{open ? <Badge tone="r">Open excursion</Badge> : <Badge tone="g">Compliant</Badge>}</Td></tr>)}
+            {J.map(({ j, X, disp, open }) => <tr key={j.id} className={open ? '[&>td]:bg-[#fde8ea]' : ''}><Td><Link to="/specialized-services/cold-chain-monitor" className="font-mono font-semibold text-info">{j.id}</Link></Td><Td>{j.cust}</Td><Td num>{X.length}</Td><Td>{disp || (X.length ? <span className="text-muted">Pending</span> : '—')}</Td><Td>{open ? <Badge tone="r">Open excursion</Badge> : <Badge tone="g">Compliant</Badge>}</Td></tr>)}
           </Table>
         ) : <Empty>No cold-chain jobs</Empty>}
         <p className="mt-2 text-[13.5px] text-muted">Release or quarantine decisions are taken in Specialised services › Cold chain monitor.</p>
       </Card>
       <Card title="Reefer trucks and cold rooms">
         <Table cols={['Asset', 'Set point', 'Logger calibration due', 'Last mapping study', 'Status', '']}>
-          {A.map((x) => <tr key={x.a} className={x.late ? '[&>td]:bg-[#fdeff0]' : ''}><Td className="font-mono">{x.a}</Td><Td>{x.sp}</Td><Td className={x.late ? 'font-semibold text-accent' : ''}>{fD(x.cal)}{x.late ? ' · overdue' : ''}</Td><Td>{fD(x.map)}</Td><Td>{x.late ? <Badge tone="r">Recalibrate</Badge> : <Badge tone="g">Valid</Badge>}</Td><Td>{x.late && !readOnly && <Button small onClick={() => toast(recalibrate(x.a))}>Record calibration</Button>}</Td></tr>)}
+          {A.map((x) => <tr key={x.a} className={x.late ? '[&>td]:bg-[#fde8ea]' : ''}><Td className="font-mono">{x.a}</Td><Td>{x.sp}</Td><Td className={x.late ? 'font-semibold text-accent' : ''}>{fD(x.cal)}{x.late ? ' · overdue' : ''}</Td><Td>{fD(x.map)}</Td><Td>{x.late ? <Badge tone="r">Recalibrate</Badge> : <Badge tone="g">Valid</Badge>}</Td><Td>{x.late && !readOnly && <Button small onClick={() => toast(recalibrate(x.a))}>Record calibration</Button>}</Td></tr>)}
         </Table>
       </Card>
     </>

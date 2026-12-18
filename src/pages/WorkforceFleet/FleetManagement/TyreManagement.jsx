@@ -20,7 +20,7 @@ export default function TyreManagement({ readOnly }) {
         <Card key={f.id} title={`${f.id} · ${f.t} · ${fmtN(f.odo)} km`}>
           <Table cols={['Position', 'Tyre ID', 'Run#', 'Tread', 'Status', '']}>
             {t.map((y) => (
-              <tr key={y.i} className={y.due ? '[&>td]:bg-[#fdeff0]' : ''}>
+              <tr key={y.i} className={y.due ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td>{y.pos}</Td><Td className="font-mono">{y.id}</Td><Td num>{fmtN(y.used)} km</Td><Td>{y.tread} mm</Td>
                 <Td><Badge tone={y.due ? 'r' : y.tread < 4 ? 'y' : 'g'}>{y.due ? 'Replace' : y.tread < 4 ? 'Watch' : 'Good'}</Badge></Td>
                 <Td>{!readOnly && (y.due || y.tread < 4) && <Button small onClick={() => toast(tyreReplace(f, y.i))}>Replace</Button>}</Td>

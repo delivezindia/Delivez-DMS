@@ -36,7 +36,7 @@ export default function ShiftCalendar() {
       ) : v === 'Month' ? (
         <Card title={`${STATIONS[k]?.name} · next 30 days`}>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5">
-            {days.map((d) => { const g = rosGap(k, d); const on = E.filter((c) => ['M', 'E', 'N'].includes(rosOf(c, d))).length; const lv = E.filter((c) => rosOf(c, d) === 'LV').length; return <div key={d} className={`rounded-lg border p-2 text-[12.5px] ${g.rid < g.needR ? 'border-accent bg-[#fdeff0]' : 'border-line'}`}><small className="block text-muted">{dl(d)}</small><b className="block text-[20px]">{on}</b><small className="text-muted">on duty{lv ? ` · ${lv} leave` : ''}</small></div> })}
+            {days.map((d) => { const g = rosGap(k, d); const on = E.filter((c) => ['M', 'E', 'N'].includes(rosOf(c, d))).length; const lv = E.filter((c) => rosOf(c, d) === 'LV').length; return <div key={d} className={`rounded-lg border p-2 text-[12.5px] ${g.rid < g.needR ? 'border-accent bg-[#fde8ea]' : 'border-line'}`}><small className="block text-muted">{dl(d)}</small><b className="block text-[20px]">{on}</b><small className="text-muted">on duty{lv ? ` · ${lv} leave` : ''}</small></div> })}
           </div>
           <p className="mt-2 text-[13.5px] text-muted">Days shaded red are short of riders.</p>
         </Card>

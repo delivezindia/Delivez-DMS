@@ -1,5 +1,5 @@
 import { STATIONS } from '@/config/scope.js'
-import { RIDERS } from '@/data/network.js'
+import { NETWORK, RIDERS } from '@/data/network.js'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import CityMap from '@/pages/Overview/ControlTower/components/CityMap.jsx'
 import { rLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
@@ -22,7 +22,7 @@ export default function CrewLocation() {
             {R.map(([r, k]) => {
               const on = rLoad(r, k) > 0
               const hh = h01(r + k)
-              const nx = orders.find((o) => o.st === 'OFD' && o.rider === r && o.stn === k)
+              const nx = NETWORK.orders.find((o) => o.st === 'OFD' && o.rider === r && o.stn === k)
               return (
                 <tr key={r + k}>
                   <Td><b>{r}</b></Td><Td>{STATIONS[k].name}</Td>

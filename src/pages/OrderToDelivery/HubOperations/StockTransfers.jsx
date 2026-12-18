@@ -6,7 +6,7 @@ import { Badge, Button, Card, Field, Grid, Modal, PageHead, Table, Td, inputCls,
 import { fT, inr } from '@/utils/format.js'
 import { HUB_UI, dispatchSTO, newSTO, receiveSTO } from './services/hubOps.js'
 import { vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
-import { HT, KV, useHub } from './components/parts.jsx'
+import { KV, useHub } from './components/parts.jsx'
 
 const LH_VT = ['32 ft MXL', '32 ft SXL', '24 ft', '20 ft', '17 ft']
 const DRIVERS = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Sukhwinder Gill', 'Anil Pawar', 'Venkatesh R', 'Shaikh Javed', 'Ramesh Bhat']
@@ -76,7 +76,8 @@ export default function StockTransfers({ readOnly }) {
         </Card>
       </Grid>
       <Card title="Transfer orders">
-        <HT cols={['STO', 'Lane', 'Lines', 'Value#', 'Vehicle', 'E-way bill', 'Status', '']}>
+        {/* Artifact builds this tbody itself: no empty-state row. */}
+        <Table cols={['STO', 'Lane', 'Lines', 'Value#', 'Vehicle', 'E-way bill', 'Status', '']}>
           {STO.slice().reverse().map((s) => (
             <tr key={s.id}>
               <Td className="font-mono">{s.id}<br /><small>{s.awb ?? ''}</small></Td>
@@ -93,7 +94,7 @@ export default function StockTransfers({ readOnly }) {
               </Td>
             </tr>
           ))}
-        </HT>
+        </Table>
       </Card>
       {dlg?.k === 'disp' && (
         <Modal title={`Dispatch ${dlg.s.id}`} onClose={() => setDlg(null)} footer={<Button variant="primary" onClick={() => { dispatchSTO(dlg.s, d); setDlg(null); toast(`${dlg.s.id} dispatched`) }}>Dispatch & issue challan</Button>}>

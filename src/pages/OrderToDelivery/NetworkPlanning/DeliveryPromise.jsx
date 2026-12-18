@@ -66,7 +66,7 @@ export default function DeliveryPromise({ readOnly }) {
           </>
         )}
         <h3 className="mb-1.5 mt-3.5 font-display text-lg font-bold">Service calendar</h3>
-        <Table cols={['Date', 'Holiday', '']}>
+        <Table cols={['Date', 'Holiday', '']} empty>
           {HOLIDAYS.map((h, i) => (
             <tr key={`${h[0]}${i}`}><Td>{fD(fromYmd(h[0]))}</Td><Td>{h[1]}</Td><Td>{!readOnly && <LinkBtn onClick={() => { HOLIDAYS.splice(i, 1); bump() }}>Remove</LinkBtn>}</Td></tr>
           ))}
@@ -104,7 +104,7 @@ export default function DeliveryPromise({ readOnly }) {
         )}
       </Card>
       <Card title="Promised versus actual">
-        <Table cols={['Shipment', 'Service', 'Promised', 'Delivered', 'Result']}>
+        <Table cols={['Shipment', 'Service', 'Promised', 'Delivered', 'Result']} empty>
           {del.slice(-15).reverse().map((o) => (
             <tr key={o.id}>
               <Td><ShipLink o={o} /></Td>

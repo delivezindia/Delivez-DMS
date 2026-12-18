@@ -21,7 +21,7 @@ export default function ShipmentQc({ readOnly }) {
       <Kpis items={[{ v: R.length, l: 'Checked' }, { v: R.length ? `${Math.round(((R.length - bad.length) / R.length) * 100)}%` : '—', l: 'Passed' }, { v: bad.length, l: 'Failed', tone: 'r' }]} />
       <Card title="Results · failures first">
         <Table cols={['Shipment', 'Seal', 'Box', 'Label', 'Weight ±10%', 'Checked by', '']}>
-          {R.map(([o, q]) => <tr key={o.id} className={qBad(q) ? '[&>td]:bg-[#fdeff0]' : ''}><Td><AwbLink o={o} /></Td>{QKEYS.map(([k]) => <Td key={k}><Ok v={q[k]} /></Td>)}<Td className="text-[13px]">{q.by}{q.t ? ` · ${fT(q.t)}` : ''}</Td><Td>{!readOnly && <Button small onClick={() => setM(o)}>Re-check</Button>}</Td></tr>)}
+          {R.map(([o, q]) => <tr key={o.id} className={qBad(q) ? '[&>td]:bg-[#fde8ea]' : ''}><Td><AwbLink o={o} /></Td>{QKEYS.map(([k]) => <Td key={k}><Ok v={q[k]} /></Td>)}<Td className="text-[13px]">{q.by}{q.t ? ` · ${fT(q.t)}` : ''}</Td><Td>{!readOnly && <Button small onClick={() => setM(o)}>Re-check</Button>}</Td></tr>)}
         </Table>
         <p className="mt-2 text-[13.5px] text-muted">A failed check raises a nonconformance report (major for seal or box, minor otherwise). Weight is compared with the item master.</p>
       </Card>

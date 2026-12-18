@@ -21,7 +21,7 @@ export default function AdditionalCharges({ readOnly }) {
             {rows.map(({ b: x, c, i }) => (
               <tr key={x.id + i}>
                 <Td className="font-mono">{x.id}</Td><Td>{c.k}</Td><Td>{c.d}</Td><Td num>{inr(c.amt)}</Td>
-                <Td><Badge tone={c.st === 'Approved' ? 'g' : c.st === 'Rejected' ? 'r' : 'y'}>{c.st}</Badge>{c.by && <><br /><small className="text-muted">{c.by}</small></>}</Td>
+                <Td><Badge tone={c.st === 'Approved' ? 'g' : c.st === 'Rejected' ? 'r' : 'y'}>{c.st}</Badge></Td>
                 <Td className="whitespace-nowrap">{c.st === 'Pending' && !readOnly && <><Button small variant="primary" onClick={() => say(toast, go.decide(x, i, 'Approved', user))}>Approve</Button> <Button small onClick={() => say(toast, go.decide(x, i, 'Rejected', user))}>Reject</Button></>}</Td>
               </tr>
             ))}

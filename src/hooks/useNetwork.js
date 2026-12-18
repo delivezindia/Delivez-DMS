@@ -1,7 +1,7 @@
 // Sample network data filtered by the header scope (business, region, city, hub, date range).
 import { useMemo } from 'react'
 import { useScope } from '@/context/ScopeContext.jsx'
-import { REGIONS, STATIONS } from '@/config/scope.js'
+import { FULFILMENT_CENTRES, REGIONS, STATIONS } from '@/config/scope.js'
 import { CH_TO_BIZ, HOUR, NETWORK, NOW, fcCity, stationCity } from '@/data/network.js'
 import { useStoreVersion } from '@/data/store.js'
 import '@/data/hub.js' // derives bags and trips from the sample orders
@@ -40,7 +40,10 @@ export function useNetwork() {
       ),
       transfers:
         scope.biz && scope.biz !== 'ful' ? [] : NETWORK.transfers.filter((x) => cityOK(fcCity(x.from)) || cityOK(fcCity(x.to))),
-      stations: Object.keys(STATIONS).filter((k) => (scope.hub ? k === scope.hub : cityOK(stationCity(k)))),
+      // A fulfilment centre as hub covers every station in its city.
+      stations: Object.keys(STATIONS).filter((k) =>
+        scope.hub ? k === scope.hub || (FULFILMENT_CENTRES[scope.hub] && stationCity(k) === FULFILMENT_CENTRES[scope.hub].city) : cityOK(stationCity(k)),
+      ),
     }
   }, [scope, version])
 }

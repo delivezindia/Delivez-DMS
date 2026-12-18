@@ -17,7 +17,7 @@ export default function ShiftReplacement({ readOnly }) {
       {!G.length && <Card><Empty>No gaps today</Empty></Card>}
       {G.map((g) => (
         <Card key={g.id} title={`${g.n} · ${g.r} · ${STATIONS[g.stn].name} · ${attOf(g)}`}>
-          <Table cols={['Available employee', 'Hours this week#', 'Eligibility', '']}>
+          <Table cols={['Available employee', 'Hours this week#', 'Eligibility', '']} empty>
             {replCands(g).map((x) => (
               <tr key={x.n}>
                 <Td><b>{x.n}</b>{x.rel && <> <Chip>Reliever</Chip></>}</Td><Td num>{+x.wk.toFixed(1)} h</Td>

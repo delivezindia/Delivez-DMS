@@ -33,7 +33,7 @@ export default function BagInventory({ readOnly }) {
           {rows.map((r) => {
             const short = r.av < r.par * 0.5
             return (
-              <tr key={r.k} className={short ? '[&>td]:bg-[#fdf0f1]' : ''}>
+              <tr key={r.k} className={short ? '[&>td]:bg-[#fde8ea]' : ''}>
                 <Td>{STATIONS[r.k] ? stnName(r.k) : FCS[r.k].name}</Td>
                 <Td className="min-w-[130px]"><UBar u={Math.round((r.av / r.par) * 100)} /><small>{r.av}</small></Td>
                 <Td num>{r.use}</Td><Td num>{r.dmg}</Td><Td num>{r.par}</Td>

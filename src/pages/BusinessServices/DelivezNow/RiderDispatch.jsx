@@ -25,7 +25,7 @@ export default function RiderDispatch({ readOnly }) {
           {R.map((x) => (
             <tr key={x.r + x.k}>
               <Td><b>{x.r}</b><br /><small className="text-muted">{STATIONS[x.k].name}</small></Td>
-              <Td num>{x.km.toFixed(1)} km</Td><Td num>{x.load}</Td>
+              <Td num>{x.km} km</Td><Td num>{x.load}</Td>
               <Td>{x.ok ? <span className="font-semibold text-ok">Eligible</span> : <span className="font-semibold text-accent">{x.off ? 'Off duty' : 'At workload limit'}</span>}</Td>
               <Td>{x.ok && !readOnly && <Button small variant="primary" onClick={() => say(toast, nw.assign(o, x.r))}>Assign</Button>}</Td>
             </tr>

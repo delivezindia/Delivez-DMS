@@ -1,21 +1,21 @@
 import { Link } from 'react-router-dom'
 import { Card, PageHead } from '@/components/ui'
-import { inr } from '@/utils/format.js'
+import { inr, plural } from '@/utils/format.js'
 import { codFig } from './services/finance.js'
 import { useFin } from './components/parts.jsx'
 import { P } from './components/shared.jsx'
 
 /* ---------- COD control centre ---------- */
 export default function CodControl() {
-  const { stations } = useFin()
-  const f = codFig(stations)
+  const { stations, drs } = useFin()
+  const f = codFig(stations, drs)
   const tiles = [['Total collected', f.col, '', 'cod-collections'], ['Deposited', f.dep, 'text-ok', 'bank-deposits'], ['In cash custody', f.crew + f.hub + f.pend, '', 'crew-cash-custody'], ['Flagged variance', f.vari, 'text-accent', 'reconciliation']]
   const steps = [
-    ['Customer payment', `${f.n} shipments · ${inr(f.col)} collected · ${inr(f.upi)} digital`, 'cod-collections'],
-    ['Delivez Crew custody', `${inr(f.crew)} with ${f.riders} riders on run`, 'crew-cash-custody'],
-    ['Hub cashier handover', `${inr(f.hub)} in station safes`, 'hub-cash-custody'],
-    ['Bank deposit', `${inr(f.pend)} pending · ${inr(f.dep)} credited`, 'bank-deposits'],
-    ['Delivez Vault', `${inr(f.posted)} posted and settled`, 'vault-integration'],
+    ['Customer payment', `Verified COD collection · ${plural(f.n, 'shipment')} · ${inr(f.col)} (${inr(f.upi)} digital)`, 'cod-collections'],
+    ['Delivez Crew custody', `Employee-wise cash ledger · ${inr(f.crew)} with ${plural(f.riders, 'rider')} on run`, 'crew-cash-custody'],
+    ['Hub cashier handover', `Count and acknowledgement · ${inr(f.hub)} in station safes`, 'hub-cash-custody'],
+    ['Bank deposit', `Deposit reference and evidence · ${inr(f.pend)} pending credit, ${inr(f.dep)} credited`, 'bank-deposits'],
+    ['Delivez Vault', `Financial reconciliation and accounting · ${inr(f.posted)} settled`, 'vault-integration'],
   ]
   return (
     <>

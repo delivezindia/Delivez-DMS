@@ -18,8 +18,10 @@ import { DETAIL } from './parts.jsx'
 import { bump } from '@/data/store.js'
 
 const ANY = ['DS', 'OFD', 'NDR']
-// [key, label] for one record. Every role sees the same menu; changes are refused for read-only roles.
-export function actionsFor(o) {
+// Items that only look or navigate; a read-only role sees just these (the artifact's view-role list).
+const LOOK = ['view', 'label', 'track']
+// [key, label] for one record. A read-only role does not see the items that change the record.
+export function actionsFor(o, readOnly = false) {
   const open = !L.isTerminal(o)
   return [
     ['view', 'View', true],
@@ -33,7 +35,7 @@ export function actionsFor(o) {
     ['exc', 'Raise exception', open],
     ['cancel', 'Cancel', open],
     ['ret', 'Initiate return', o.st === 'DEL' && !NETWORK.returns.some((r) => r.ord === o.id)],
-  ].filter((a) => a[2])
+  ].filter((a) => a[2] && (!readOnly || LOOK.includes(a[0])))
 }
 
 // Trip carrying the shipment (its bag's trip) and whether the warehouse has handed that trip over.
@@ -89,7 +91,7 @@ export function useRecordActions({ readOnly }) {
     if (k === 'view') return navigate(DETAIL(o))
     if (k === 'label') return navigate(`/delivery-management/labels-and-documents?doc=label&id=${o.id}`)
     // As in the artifact, Track and Intercept open their screen with this shipment already entered.
-    if (k === 'track') { CX_UI.q = o.awb || o.id; return navigate('/customer-experience/unified-tracking') }
+    if (k === 'track') { CX_UI.t = o.awb || o.id; return navigate('/customer-experience/unified-tracking') }
     if (k === 'icp') { EX_UI.icq = o.awb || o.id; return navigate('/exceptions-ndr/shipment-interception') }
     if (k === 'ret') {
       if (readOnly) return toast('Not allowed for this role', true)

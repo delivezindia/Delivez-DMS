@@ -1,13 +1,13 @@
 // COD and finance: COD from the doorstep to the bank and Vault, unit economics and profitability,
 // billing events and invoices, merchant settlements, credit, claims, revenue leakage and cost allocation.
 // Reads the shared network (orders, run sheets, trips) plus Delivez Go charges, returns and specialised jobs.
-import { STATIONS } from '@/config/scope.js'
 import { NETWORK, SKUS, VCAP, VCOST, rate } from '@/data/network.js'
-import { fo, gt, tripOrders } from '@/data/hub.js'
+import { fo, gm, gt, tripOrders } from '@/data/hub.js'
 import { MER, merOf } from '@/data/pickups.js'
 import { FLEET } from '@/data/fleet.js'
 import { HOOKS, bump } from '@/data/store.js'
 import { offLock } from '@/data/security.js'
+import { plural } from '@/utils/format.js'
 import { COSTD, crew } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { TEXP, expEst, tripKm } from '@/pages/OrderToDelivery/TransportManagement/services/transport.js'
 import { GOB } from '@/pages/BusinessServices/DelivezGo/services/go.js'
@@ -21,7 +21,7 @@ export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charC
 const day0 = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
 
 /* ---------- scope helpers ---------- */
-export const runsIn = (stations) => NETWORK.drs.filter((d) => stations.includes(d.stn))
+// Run sheets come from useFin().drs: a run sheet counts when any of its shipments is in scope.
 export const finO = (orders) => orders.filter((o) => ['DEL', 'RTO'].includes(o.st))
 export const acctOf = (o) => (o.ch === 'B2B' ? o.cust : merOf(o))
 export const drsOf = (o) => o.pod?.drs ?? o.drs ?? NETWORK.drs.find((d) => d.ids.includes(o.id))?.id
@@ -63,12 +63,18 @@ export function simReset() {
 }
 
 /* ---------- trips ---------- */
+// Trips carrying at least one in-scope shipment (artifact TR()).
+export const tripsIn = (orders) => {
+  const ids = new Set(orders.map((o) => o.id))
+  return NETWORK.trips.filter((t) => t.mfs?.some((id) => gm(id)?.ids.some((i) => ids.has(i))))
+}
 export function tripPL(t) {
   const os = tripOrders(t)
   const rev = os.reduce((a, o) => a + rate(o), 0) * (t.kind === 'Line-haul' ? 0.35 : 0.15)
+  // Submitted trip actuals replace the estimate.
   const x = TEXP[t.id]
-  const exp = x?.st === 'Approved' ? x.fuel + x.toll + x.park + x.allow + x.frt : expEst(t).tot
-  const fix = (VCOST[t.vt] || 40) * tripKm(t) * 0.3
+  const exp = x ? ['fuel', 'toll', 'park', 'allow', 'frt'].reduce((a, k) => a + (x[k] || 0), 0) : expEst(t).tot
+  const fix = (VCOST[t.vt] || 30) * tripKm(t) * 0.3
   return { os, rev, cost: exp + fix }
 }
 
@@ -86,22 +92,27 @@ export function hubPL(k, orders) {
 export const SJ_DONE = () => SJ.filter((j) => j.st === 'Done')
 
 /* ---------- COD figures ---------- */
-let varSeed = false
 export const DEP = []
 export const HCASH = {}
 export const VAULT = {}
-export const depPending = (stations) => runsIn(stations).filter((d) => d.st === 'Closed' && d.cash > 0 && !DEP.some((x) => x.drs.includes(d.id)))
-export function codFig(stations) {
-  if (!varSeed) {
-    varSeed = true
-    NETWORK.drs.filter((d) => d.st === 'Closed' && (d.cash || 0) > 2000 && d.cash === d.cashExp).slice(0, 2).forEach((d, i) => (d.cash -= [350, 1200][i]))
-  }
-  const D = runsIn(stations)
-  const os = D.flatMap((d) => d.ids.map(fo).filter((o) => o?.pod && o.pay === 'COD' && drsOf(o) === d.id))
+// Sample variance: the first two closed run sheets with over ₹2,000 were handed in short.
+// Seeded once, the first time the COD figures are read (control centre, notifications, reports).
+let varSeed = false
+export function seedVariance() {
+  if (varSeed) return
+  varSeed = true
+  NETWORK.drs.filter((d) => d.st === 'Closed' && (d.cash || 0) > 2000).slice(0, 2).forEach((d, i) => (d.cash -= [350, 1200][i]))
+}
+export const depPending = (drs) => drs.filter((d) => d.st === 'Closed' && d.cash > 0 && !DEP.some((x) => x.drs.includes(d.id)))
+const podIn = (d) => d.ids.map(fo).filter((o) => o?.pod && o.pod.drs === d.id && o.pay === 'COD')
+export function codFig(stations, drs) {
+  seedVariance()
+  const D = drs
+  const os = D.flatMap(podIn)
   const col = os.reduce((a, o) => a + o.cod, 0)
   const cashO = os.filter((o) => o.pod.pm === 'Cash')
-  const crewC = D.filter((d) => d.st === 'Open').reduce((a, d) => a + cashO.filter((o) => drsOf(o) === d.id).reduce((x, o) => x + o.cod, 0), 0)
-  const hub = depPending(stations).reduce((a, d) => a + d.cash, 0)
+  const crewC = D.filter((d) => d.st === 'Open').reduce((a, d) => a + cashO.filter((o) => o.pod.drs === d.id).reduce((x, o) => x + o.cod, 0), 0)
+  const hub = depPending(drs).reduce((a, d) => a + d.cash, 0)
   const DP = DEP.filter((x) => stations.includes(x.stn))
   const dep = DP.filter((x) => x.st === 'Credited').reduce((a, x) => a + x.amt, 0)
   const pend = DP.filter((x) => x.st !== 'Credited').reduce((a, x) => a + x.amt, 0)
@@ -110,14 +121,14 @@ export function codFig(stations) {
   const posted = DP.filter((x) => VAULT[x.id]?.st === 'Settled').reduce((a, x) => a + x.amt, 0)
   return { col, crew: crewC, hub, dep, pend, upi, vari, posted, n: os.length, riders: new Set(D.filter((d) => d.st === 'Open').map((d) => d.rider)).size }
 }
-export const runCash = (d) => d.ids.map(fo).filter((o) => o?.pod && o.pay === 'COD' && drsOf(o) === d.id && o.pod.pm === 'Cash').reduce((a, o) => a + o.cod, 0)
-export const runDigital = (d) => d.ids.map(fo).filter((o) => o?.pod && o.pay === 'COD' && drsOf(o) === d.id && o.pod.pm !== 'Cash').reduce((a, o) => a + o.cod, 0)
+export const runCash = (d) => podIn(d).filter((o) => o.pod.pm === 'Cash').reduce((a, o) => a + o.cod, 0)
+export const runDigital = (d) => podIn(d).filter((o) => o.pod.pm !== 'Cash').reduce((a, o) => a + o.cod, 0)
 export const runOut = (d) => d.ids.map(fo).filter((o) => o && o.st === 'OFD' && o.pay === 'COD').reduce((a, o) => a + o.cod, 0)
 export const RIDER_LIMIT = 25000
 export const STATION_LIMIT = 200000
 
-export function depNew(k, stations) {
-  const ds = depPending(stations).filter((d) => d.stn === k)
+export function depNew(k, drs) {
+  const ds = depPending(drs).filter((d) => d.stn === k)
   if (!ds.length) return { err: 'Nothing to deposit at this station' }
   const id = `DEP${900 + DEP.length}`
   DEP.push({ id, stn: k, drs: ds.map((d) => d.id), amt: ds.reduce((a, d) => a + d.cash, 0), bank: 'HDFC Bank · current a/c', t: now(), st: 'Pending credit' })
@@ -126,7 +137,7 @@ export function depNew(k, stations) {
 }
 const FIN_ROLES = ['super_admin', 'national_ops_head', 'city_ops_manager', 'finance_executive']
 export function depVerify(x, user) {
-  if (!FIN_ROLES.includes(user.role)) return { err: 'Finance verification needs finance, city operations or the network admin' }
+  if (!FIN_ROLES.includes(user.role)) return { err: 'Finance verification needs city operations or the network admin' }
   if (!x.ref || !x.rcpt) return { err: 'Add the bank reference and the receipt first' }
   const off = offLock(user.name, 'Bank deposit verification', x.id)
   if (off) return { err: off }
@@ -136,17 +147,23 @@ export function depVerify(x, user) {
   bump()
   return { msg: `${x.id} verified` }
 }
+// Bank statement shows the credit.
+export function depOk(x) {
+  x.st = 'Credited'
+  x.ct = now()
+  bump()
+}
 export function hcAck(d, by) {
   HCASH[d.id] = { by, t: now(), amt: d.cash }
   bump()
   return `₹${Math.round(d.cash || 0).toLocaleString('en-IN')} counted and acknowledged`
 }
 export function varDecide(d, k, user) {
-  if (k === 'Write off' && !['super_admin', 'national_ops_head', 'city_ops_manager'].includes(user.role)) return { err: 'Write-off needs city operations or the network admin' }
+  if (k === 'Write off' && !FIN_ROLES.includes(user.role)) return { err: 'Write-off needs city operations or the network admin' }
   d.var = { act: k, by: user.name, t: now() }
   if (k === 'Recount') d.cash = d.cashExp
   bump()
-  return { msg: k === 'Recount' ? 'Recounted · matched' : k }
+  return { msg: k }
 }
 // Vault posting for each credited deposit; a few fail to match the bank statement.
 export function vaultOf(x) {
@@ -163,17 +180,17 @@ export function vaultRetry(x) {
 /* ---------- merchant settlements ---------- */
 export const SET = []
 const settledIds = () => new Set(SET.flatMap((s) => s.ids))
+// Cash counts as handed in once its run sheet is closed; digital and counter collections at once.
 export const handedIn = (o) => {
-  if (o.pod?.pm !== 'Cash') return true
-  return NETWORK.drs.find((d) => d.id === drsOf(o))?.st === 'Closed'
+  if (o.pod?.pm !== 'Cash' || !o.pod.drs) return true
+  return NETWORK.drs.find((d) => d.id === o.pod.drs)?.st === 'Closed'
 }
 export function unsettled(orders, m) {
   const done = settledIds()
-  return orders.filter((o) => o.st === 'DEL' && o.pay === 'COD' && o.ch !== 'B2B' && !done.has(o.id) && merOf(o) === m)
+  return orders.filter((o) => o.st === 'DEL' && o.pay === 'COD' && !done.has(o.id) && (m === undefined || merOf(o) === m))
 }
 export function setNew(orders, m) {
-  const os = unsettled(orders, m).filter(handedIn)
-  if (!os.length) return { err: 'No collected cash handed in yet for this merchant' }
+  const os = unsettled(orders, m)
   const c = os.reduce((a, o) => a + o.cod, 0)
   const amt = c - c * 0.015 - os.reduce((a, o) => a + rate(o), 0)
   const id = `SET${300 + SET.length}`
@@ -219,7 +236,7 @@ export function invGen(orders) {
     CINV.push({ id, acct: a, n: L.length, amt, gst: amt * 0.18, tot: amt * 1.18, t: now(), due: now() + (B2BC.includes(a) ? 30 : 15) * DAY })
   })
   bump()
-  return `${Object.keys(g).length} invoices generated and sent to finance`
+  return `${plural(Object.keys(g).length, 'invoice')} generated and sent to finance`
 }
 export function invPaid(inv) {
   inv.paid = now()
@@ -232,8 +249,8 @@ export function raiseCharge(ids) {
 
 /* ---------- credit ---------- */
 const CRED = {}
-// One account per company: a company that is both a B2B customer and a merchant has a single credit line.
-export const ACCTS = () => [...B2BC.map((n) => [n, MER.includes(n) ? 'B2B and merchant' : 'B2B']), ...MER.filter((n) => !B2BC.includes(n)).map((n) => [n, 'Merchant'])]
+// Every B2B customer and every merchant is listed; a company that is both appears under each type.
+export const ACCTS = () => [...B2BC.map((n) => [n, 'B2B']), ...MER.map((n) => [n, 'Merchant'])]
 export function acct(n, orders = NETWORK.orders) {
   const h = h01(`${n}cr`)
   const s = CRED[n] || {}
@@ -260,14 +277,12 @@ export const credit = {
     bump()
     return 'Limit request sent to finance controller'
   },
-  approve(a, user) {
-    if (!FIN_ROLES.includes(user.role)) return { err: 'Limit approval needs finance or the network admin' }
+  approve(a) {
     CRED[a.n] = { ...CRED[a.n], lim: a.req, req: 0 }
     bump()
     return { msg: 'Limit approved' }
   },
-  release(a, user) {
-    if (!FIN_ROLES.includes(user.role)) return { err: 'Releasing a hold needs finance or the network admin' }
+  release(a) {
     CRED[a.n] = { ...CRED[a.n], hold: false }
     bump()
     return { msg: 'Hold released by finance' }
@@ -282,7 +297,7 @@ export const claims = () => {
   const D = NETWORK.orders.filter((o) => o.st === 'DEL').slice(0, 40)
   FCL = [
     { id: 'CLM801', o: D[3].id, ty: 'Damaged', why: 'Screen cracked on arrival, photo at POD', val: D[3].val, st: 'Investigating', rec: 'Carrier · line-haul' },
-    { id: 'CLM802', o: D[9].id, ty: 'Short delivery', why: '1 of 2 items missing, seal intact', val: Math.round(D[9].val / 2), st: 'Approved', rec: `Hub · ${STATIONS[D[9].stn].name}` },
+    { id: 'CLM802', o: D[9].id, ty: 'Short delivery', why: '1 of 2 items missing, seal intact', val: Math.round(D[9].val / 2), st: 'Approved', rec: 'Hub · Koramangala DS' },
     { id: 'CLM803', o: D[15].id, ty: 'Lost', why: 'Bag missing at destination hub', val: D[15].val, st: 'Filed', rec: '' },
   ]
   return FCL
@@ -300,8 +315,7 @@ export function claimReject(c) {
 export function claimNew(awb, ty, why) {
   const o = fo(awb.trim().toUpperCase())
   if (!o) return { err: 'Enter a valid AWB' }
-  if (claims().some((c) => c.o === o.id && c.st !== 'Rejected')) return { err: `${o.awb} already has an open claim` }
-  claims().push({ id: `CLM${801 + claims().length}`, o: o.id, ty, why: why.trim() || 'Reported by customer', val: o.val, st: 'Filed', rec: '' })
+  claims().push({ id: `CLM${801 + claims().length}`, o: o.id, ty, why, val: o.val, st: 'Filed', rec: '' })
   bump()
   return { msg: 'Claim raised' }
 }

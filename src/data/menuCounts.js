@@ -22,7 +22,7 @@ export function useMenuCount() {
     '/returns-rto/returns-and-exchanges': net.returns.filter((r) => !['Received at FC', 'QC failed'].includes(r.st)).length,
     '/pickup-management/pickup-requests': PICKUPS.filter((p) => p.st === 'Requested').length,
     '/fleet-management/preventive-maintenance': scopeV(net.cityOK, '').filter((f) => f.st === 'Maintenance' || mntDue(f)).length,
-    '/cod-finance/bank-deposits': depPending(net.stations).length,
+    '/cod-finance/bank-deposits': depPending(net.drs).length,
   }
   return (path) => counts[path] || 0
 }

@@ -13,9 +13,9 @@ export default function GpsDevices({ readOnly }) {
       <ClassTabs />
       <Kpis items={[{ v: D.filter((x) => x.g.st === 'Online').length, l: 'Online' }, { v: D.filter((x) => x.g.st === 'Offline').length, l: 'Offline', tone: 'r' }, { v: D.filter((x) => x.g.st === 'Tampered').length, l: 'Tamper alerts', tone: 'r' }, { v: D.filter((x) => x.fw !== '2.4.0').length, l: 'Firmware updates' }, { v: 14, l: 'Spare devices in stock' }]} />
       <Card title="Devices">
-        <Table cols={['Vehicle', 'Device', 'SIM', 'Signal', 'Last ping', 'Firmware', 'Status', '']}>
+        <Table cols={['Vehicle', 'Device', 'SIM', 'Signal', 'Last ping', 'Firmware', 'Status', '']} empty>
           {D.map(({ f, g, fw }) => (
-            <tr key={f.id} className={g.st !== 'Online' ? '[&>td]:bg-[#fdeff0]' : ''}>
+            <tr key={f.id} className={g.st !== 'Online' ? '[&>td]:bg-[#fde8ea]' : ''}>
               <Td className="font-mono text-[13px]">{f.id}</Td><Td className="font-mono"><small>{g.imei}</small></Td><Td>{g.sim}</Td>
               <Td className="tracking-tighter">{'▮'.repeat(g.sig)}{'▯'.repeat(5 - g.sig)}</Td>
               <Td>{g.ping < 60 ? `${g.ping} min` : `${Math.round(g.ping / 60)} h`} ago</Td><Td>{fw}</Td>

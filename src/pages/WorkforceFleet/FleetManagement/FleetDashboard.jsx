@@ -30,7 +30,7 @@ export default function FleetDashboard({ readOnly }) {
         ))}
       </div>
       <Card title={`${V.length} vehicles`}>
-        <Table cols={['Vehicle', 'Status', 'Driver', 'Current hub', 'GPS', 'Trips#', 'Payload', 'Fuel / battery', 'Maintenance', 'Insurance', 'Inspection', 'Cost#']}>
+        <Table cols={['Vehicle', 'Status', 'Driver', 'Current hub', 'GPS', 'Trips#', 'Payload', 'Fuel / battery', 'Maintenance', 'Insurance', 'Inspection', 'Cost#']} empty>
           {I.map(({ f, i }) => {
             const left = f.next - f.odo
             return (

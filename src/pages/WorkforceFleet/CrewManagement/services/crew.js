@@ -17,7 +17,8 @@ export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charC
 const rnd = (a) => a[Math.floor(Math.random() * a.length)]
 export const hm = (t) => new Date(t).toTimeString().slice(0, 5)
 export const hrs = (h) => `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}m`
-export const daysTo = (t) => Math.floor((t - day0()) / DAY)
+// Whole days left counted from now (not from midnight), as the artifact's daysTo.
+export const daysTo = (t) => Math.floor((t - Date.now()) / DAY)
 
 export const CR_UI = { q: '', p: '', tab: 'Overview', cal: 'Week', calh: '', rcf: null }
 export const empId = (c) => `DZE${10000 + Math.floor(h01(c.id) * 89999)}`
@@ -283,10 +284,9 @@ export function rpRequest(g, n, by) {
   RPLQ.push({ id: `RP${101 + RPLQ.length}`, gap: g.id, n, d: day0(), by, t: now(), st: 'Pending' })
   bump()
 }
-const SUP_ROLES = ['super_admin', 'national_ops_head', 'city_ops_manager', 'hub_manager', 'crew_supervisor']
+// As the artifact rpOk/rpNo: any role that can act decides; only a hub (station) manager may not approve their own request.
 export function rpDecide(r, ok, user) {
-  if (!SUP_ROLES.includes(user.role)) return { err: 'Only a supervisor or city operations can approve' }
-  if (ok && r.by === user.name && user.role !== 'super_admin') return { err: 'Another supervisor or city operations must approve' }
+  if (ok && r.by === user.name && user.role === 'hub_manager') return { err: 'Another supervisor or city operations must approve' }
   r.st = ok ? 'Approved' : 'Rejected'
   r.ap = user.name
   if (ok) {

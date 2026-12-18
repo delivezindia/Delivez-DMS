@@ -1,6 +1,6 @@
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { Button, useToast } from '@/components/ui'
-import { RANGE_L, rangeDays } from '../services/reports.js'
+import { RANGE_L } from '../services/reports.js'
 
 export async function copy(toast, txt, ok) {
   try {
@@ -13,7 +13,7 @@ export async function copy(toast, txt, ok) {
 
 export function useRange() {
   const n = useNetwork()
-  return { ...n, days: rangeDays(n.scope.rng, n.orders), rl: RANGE_L[n.scope.rng] ?? 'All time' }
+  return { ...n, rl: RANGE_L[n.scope.rng] ?? 'All time' }
 }
 
 export const Bar = ({ v, max, tone }) => <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line"><i className={`block h-full rounded-full ${tone ?? 'bg-brand'}`} style={{ width: `${Math.min(100, max ? (v / max) * 100 : 0)}%` }} /></div>

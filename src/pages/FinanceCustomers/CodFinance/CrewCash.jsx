@@ -1,53 +1,81 @@
 import { Link } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
-import { Button, Card, Empty, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
-import { fT, inr } from '@/utils/format.js'
-import { RIDER_LIMIT, STATION_LIMIT, ageH, depPending, runCash, runsIn } from './services/finance.js'
-import { Bar, useFin } from './components/parts.jsx'
+import { NETWORK, RIDERS } from '@/data/network.js'
+import { dest, fo } from '@/data/hub.js'
+import { Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
+import { inr } from '@/utils/format.js'
+import { lcAgo } from '@/pages/OrderToDelivery/CourierBags/components/parts.jsx'
+import { aiLog } from '@/pages/InsightsGovernance/AiAutomation/services/ai.js'
+import { RIDER_LIMIT, STATION_LIMIT, depPending, now, runCash } from './services/finance.js'
+import { Bar, RED, useFin } from './components/parts.jsx'
 import { P } from './components/shared.jsx'
 
 /* ---------- Crew cash custody ---------- */
-export default function CrewCash() {
-  const { stations } = useFin()
+export default function CrewCash({ readOnly }) {
+  const { stations, drs, user } = useFin()
   const toast = useToast()
-  const D = runsIn(stations)
-  const riders = [...new Set(D.map((d) => `${d.stn}|${d.rider}`))].map((k) => {
-    const [stn, r] = k.split('|')
-    const R = D.filter((d) => d.stn === stn && d.rider === r)
-    const col = R.reduce((a, d) => a + runCash(d), 0)
-    const handed = R.filter((d) => d.st === 'Closed').reduce((a, d) => a + (d.cash || 0), 0)
-    const held = R.filter((d) => d.st === 'Open').reduce((a, d) => a + runCash(d), 0)
-    const open = R.find((d) => d.st === 'Open')
-    return { stn, r, col, handed, held, short: Math.max(0, col - handed - held), since: open?.t, n: R.filter((d) => d.st === 'Open').reduce((a, d) => a + d.ids.length, 0) }
+  // Crew cash ledger: per rider and station over the run sheets in scope.
+  const led = {}
+  drs.forEach((d) => {
+    const r = (led[`${d.rider}|${d.stn}`] ??= { c: 0, h: 0, o: 0 })
+    const cash = runCash(d)
+    r.c += cash
+    if (d.st === 'Closed') r.h += d.cash || 0
+    else r.o += cash
   })
-  const safe = (k) => depPending([k]).reduce((a, d) => a + d.cash, 0)
-  const holding = riders.filter((x) => x.held > 0)
+  const ledger = Object.entries(led).filter(([, r]) => r.c)
+  // Riders: cash collected on each rider's open run sheet.
+  const riders = stations.flatMap((k) => RIDERS[k].map((r) => {
+    const d = NETWORK.drs.find((x) => x.rider === r && x.stn === k && x.st === 'Open')
+    const os = d ? d.ids.map(fo).filter((o) => o?.pod && o.pod.drs === d.id && o.pod.pm === 'Cash') : []
+    return { r, k, amt: os.reduce((a, o) => a + o.cod, 0), n: os.length, old: os.length ? Math.min(...os.map((o) => o.pod.t)) : 0 }
+  })).sort((a, b) => b.amt - a.amt)
+  const safes = stations.map((k) => {
+    const L = depPending(drs).filter((d) => d.stn === k)
+    return { k, amt: L.reduce((a, d) => a + d.cash, 0), n: L.length, old: L.length ? Math.min(...L.map((d) => d.ct || d.t)) : 0 }
+  })
+  const callBack = (r) => {
+    toast(`${r} asked to return and hand in cash`)
+    aiLog('cost', `Cash call-back for ${r}`, user.roleLabel ?? user.name)
+  }
   return (
     <>
       <PageHead title="Cash custody" sub="Cash held right now by each rider and each station, against limits, and how long it has been held." />
       <Card title="Crew cash ledger">
-        <Table cols={['Employee', 'Hub', 'Collected#', 'Handed over#', 'Outstanding#']}>
-          {riders.map((x) => <tr key={x.stn + x.r}><Td>{x.r}</Td><Td>{STATIONS[x.stn].name}</Td><Td num>{inr(x.col)}</Td><Td num>{inr(x.handed)}</Td><Td num>{inr(x.held)}{x.short > 0 && <><br /><small className="font-semibold text-accent">short {inr(x.short)}</small></>}</Td></tr>)}
+        <Table empty cols={['Employee', 'Hub', 'Collected#', 'Handed over#', 'Outstanding#']}>
+          {ledger.map(([key, x]) => {
+            const [n, s] = key.split('|')
+            const short = x.c - x.h - x.o
+            return <tr key={key}><Td><b>{n}</b></Td><Td>{STATIONS[s].name}</Td><Td num>{inr(x.c)}</Td><Td num>{inr(x.h)}</Td><Td num className={short > 0 ? 'text-accent' : ''}>{inr(x.o)}{short > 0 && <><br /><small>short {inr(short)}</small></>}</Td></tr>
+          })}
         </Table>
         <p className="mt-2 text-[13.5px] text-muted">Cash is the employee’s custody until a hub cashier counts and acknowledges it.</p>
       </Card>
       <Kpis items={[
-        { v: inr(holding.reduce((a, x) => a + x.held, 0)), l: 'With riders' }, { v: inr(stations.reduce((a, k) => a + safe(k), 0)), l: 'In station safes' },
-        { v: holding.filter((x) => x.held > RIDER_LIMIT).length, l: 'Riders over limit', tone: 'r' }, { v: stations.filter((k) => depPending([k]).some((d) => ageH(d.ct || d.t) > 24)).length, l: 'Stations to bank today', tone: 'r' },
+        { v: inr(riders.reduce((a, x) => a + x.amt, 0)), l: 'With riders' }, { v: inr(safes.reduce((a, x) => a + x.amt, 0)), l: 'In station safes' },
+        { v: riders.filter((x) => x.amt > RIDER_LIMIT).length, l: 'Riders over limit', tone: 'r' }, { v: safes.filter((x) => x.amt > STATION_LIMIT || (x.old && now() - x.old > 24 * 3600e3)).length, l: 'Stations to bank today', tone: 'r' },
       ]} />
       <Card title="Riders">
-        {holding.length ? (
-          <Table cols={['Rider', 'Station', 'Cash held#', 'Collections#', 'Held since', 'Limit', '']}>
-            {holding.map((x) => <tr key={x.stn + x.r}><Td>{x.r}</Td><Td>{STATIONS[x.stn].name}</Td><Td num>{inr(x.held)}</Td><Td num>{x.n}</Td><Td>{x.since ? fT(x.since) : '—'}</Td><Td><Bar p={(x.held / RIDER_LIMIT) * 100} warn={x.held > RIDER_LIMIT} /></Td><Td>{x.held > RIDER_LIMIT && <Button small variant="red" onClick={() => toast(`${x.r} asked to return and hand in cash`)}>Call back to hand in</Button>}</Td></tr>)}
-          </Table>
-        ) : <Empty>No rider is holding cash</Empty>}
+        <Table empty cols={['Rider', 'Station', 'Cash held#', 'Collections#', 'Held since', 'Limit', '']}>
+          {riders.filter((x) => x.amt).map((x) => (
+            <tr key={x.k + x.r} className={x.amt > RIDER_LIMIT ? RED : ''}>
+              <Td><b>{x.r}</b></Td><Td>{STATIONS[x.k].name}</Td><Td num>{inr(x.amt)}</Td><Td num>{x.n}</Td><Td>{x.old ? lcAgo(x.old) : '—'}</Td><Td><Bar p={(x.amt / RIDER_LIMIT) * 100} /></Td>
+              <Td>{x.amt > RIDER_LIMIT && !readOnly && <Button small onClick={() => callBack(x.r)}>Call back to hand in</Button>}</Td>
+            </tr>
+          ))}
+        </Table>
         <p className="mt-2 text-[13.5px] text-muted">Rider limit {inr(RIDER_LIMIT)}. Above it, the rider is asked to return and hand in before more COD drops.</p>
       </Card>
       <Card title="Stations">
-        <Table cols={['Station', 'Cash in safe#', 'Run sheets#', 'Oldest', 'Vault limit', '']}>
-          {stations.map((k) => { const L = depPending([k]); const s = safe(k); const old = L.length ? Math.min(...L.map((d) => d.ct || d.t)) : 0; return <tr key={k}><Td>{STATIONS[k].name}</Td><Td num>{inr(s)}</Td><Td num>{L.length}</Td><Td className={old && ageH(old) > 24 ? 'font-semibold text-accent' : ''}>{old ? `${ageH(old)} h` : '—'}</Td><Td><Bar p={(s / STATION_LIMIT) * 100} warn={s > STATION_LIMIT} /></Td><Td>{s > 0 && <Link to={`${P}bank-deposits`} className="font-semibold text-info">Bank it</Link>}</Td></tr> })}
+        <Table empty cols={['Station', 'Cash in safe#', 'Run sheets#', 'Oldest', 'Vault limit', '']}>
+          {safes.map((x) => (
+            <tr key={x.k} className={x.amt > STATION_LIMIT ? RED : ''}>
+              <Td>{dest(x.k)}</Td><Td num>{inr(x.amt)}</Td><Td num>{x.n}</Td><Td>{x.old ? lcAgo(x.old) : '—'}</Td><Td><Bar p={(x.amt / STATION_LIMIT) * 100} /></Td>
+              <Td>{x.amt > 0 && <Link to={`${P}bank-deposits`} className="font-semibold text-info">Bank it</Link>}</Td>
+            </tr>
+          ))}
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">Cash older than 24 hours must be banked.</p>
+        <p className="mt-2 text-[13.5px] text-muted">Vault limit {inr(STATION_LIMIT)}. Cash older than 24 hours must be banked.</p>
       </Card>
     </>
   )

@@ -248,7 +248,7 @@ export const recs = (k, x) => allRecs(k, x).filter((r) => !AID[r.id])
 export function etaOf(o) {
   if (o.st === 'OFD') {
     const e = cxEta(o)
-    return e && { p: (e.lo + e.hi) / 2, lo: e.lo, hi: e.hi, why: e.why }
+    return e && { p: e.p, lo: e.lo, hi: e.hi, why: e.why }
   }
   const t = o.trip && gt(o.trip)
   if (o.st === 'LH' && t?.eta) {

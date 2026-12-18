@@ -26,7 +26,7 @@ export default function AssetInventory() {
       <PageHead title="Asset inventory" sub="Devices, scanners, bags, helmets and other assets across crew, hubs and vehicles." />
       <Kpis items={[{ v: sum(2), l: 'Total assets' }, { v: sum(3), l: 'Issued or in use' }, { v: sum(4), l: 'In store' }, { v: sum(5), l: 'Damaged, worn or faulty', tone: 'r' }]} />
       <Card title="By asset">
-        <Table cols={['Asset', 'Held by', 'Total#', 'Issued or in use#', 'In store#', 'Damaged or faulty#']}>
+        <Table cols={['Asset', 'Held by', 'Total#', 'Issued or in use#', 'In store#', 'Damaged or faulty#']} empty>
           {rows.map((r) => <tr key={r[0]}><Td><b>{r[0]}</b></Td><Td>{r[1]}</Td><Td num>{r[2]}</Td><Td num>{r[3]}</Td><Td num>{r[4]}</Td><Td num className={r[5] ? 'font-semibold text-accent' : ''}>{r[5]}</Td></tr>)}
         </Table>
         <p className="mt-2 text-[13.5px] text-muted">Crew assets per employee are in each Crew profile › Assets; hub stock in Hub Operations › Hub inventory; GPS devices in GPS devices.</p>

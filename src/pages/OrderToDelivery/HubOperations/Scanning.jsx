@@ -38,7 +38,7 @@ function Row({ code, sub, state, tone }) {
 }
 
 export default function Scanning({ readOnly }) {
-  const { hub: k, cityOK, orders } = useHub()
+  const { hub: k, cityOK, orders, MF: scopedMF } = useHub()
   const toast = useToast()
   const ref = useRef(null)
   const [v, setV] = useState('')
@@ -49,7 +49,7 @@ export default function Scanning({ readOnly }) {
     set({ err: ok ? '' : msg, last: ok ? msg : null })
   }
 
-  const ms = inMfs(k)
+  const ms = inMfs(k, scopedMF)
   const m = ms.find((x) => x.id === S.mf) ?? ms[0]
   const ts = outTrips(k)
   const t = ts.find((x) => x.id === S.trip) ?? ts[0]

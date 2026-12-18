@@ -51,8 +51,9 @@ export default function WarehouseHandover({ readOnly }) {
     <div className="flex flex-wrap items-center gap-1.5 text-sm">
       {FLOW.map(([l, y], i) => (
         <span key={l} className="contents">
-          {i > 0 && <span className="text-muted">→</span>}
-          <span className={`rounded-lg border px-2.5 py-1.5 ${y ? 'border-ink bg-brand' : 'border-line bg-white'}`}>{l}</span>
+          {/* Artifact .wch / .wcb theme: gold connector bar, pale-yellow DMS steps, grey panel for the rest. */}
+          {i > 0 && <i className="h-[3px] w-[18px] bg-[#c9a227]" />}
+          <span className={`rounded-xl border-2 px-3 py-2 text-center ${y ? 'border-brand bg-[rgba(255,204,0,0.14)]' : 'border-[#999] bg-[#ecebe4]'}`}>{l}</span>
         </span>
       ))}
     </div>
