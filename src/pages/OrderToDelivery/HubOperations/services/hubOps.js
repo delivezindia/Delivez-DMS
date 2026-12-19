@@ -4,7 +4,7 @@ import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, NETWORK, RIDERS, SEED_SEQ, SKUS, ST, VCAP, hubDist } from '@/data/network.js'
 import { CFG } from '@/data/admin.js'
 import { UI_STATE } from '@/data/store.js'
-import { nextEwb } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
+import { nextEwb, vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
 import { FLEET } from '@/data/fleet.js'
 import { bump } from '@/data/store.js'
 import { rangeOK } from '@/hooks/useNetwork.js'
@@ -16,8 +16,19 @@ import { nnSeq, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/p
 import { attOf, crew } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { plural } from '@/utils/format.js'
 
+// WMS / OMS message logs, bound lazily: a static import of integrations.js from here is a load-time cycle.
+let wLog = () => {}
+let oOut = () => {}
+import('@/pages/System/Integrations/services/integrations.js').then((m) => {
+  wLog = m.wLog
+  oOut = m.oOut
+})
+export const wmsLog = (...a) => wLog(...a)
+export const omsOut = (...a) => oOut(...a)
+
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 const NOW = () => Date.now()
+const STO_DRV = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Sukhwinder Gill', 'Anil Pawar', 'Venkatesh R', 'Shaikh Javed', 'Ramesh Bhat']
 export const day0 = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
 export const CAPS = { stn: { store: 400, stage: 12 }, fc: { store: 2500, stage: 48 } }
 export const DOCKS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6']
@@ -214,7 +225,11 @@ export function hovConfirm(t, force = false) {
   const h = hov(t)
   h.ok = NOW()
   t.handover = h.ok
-  tripOrders(t).forEach((o) => log(o, FCS[t.fc]?.name ?? t.from, `Warehouse handover to ${t.drv} (${crewId(t)}) on ${t.id} · all packages scanned`))
+  wLog('Handover completed', t.id, `Package scans and custody verified · ${crewId(t)}`)
+  tripOrders(t).forEach((o) => {
+    log(o, FCS[t.fc]?.name ?? t.from, `Warehouse handover to ${t.drv} (${crewId(t)}) on ${t.id} · all packages scanned`)
+    oOut('Pickup completed', o.id, `Handed over to ${t.id}`)
+  })
   bump()
   return true
 }
@@ -392,6 +407,27 @@ export function hubInv(k) {
 
 /* ---------- returns ---------- */
 export const RBINS = ['Restock', 'Refurbish', 'Damaged / scrap', 'Return to merchant']
+export function retReceive(x) {
+  if (x.st === 'RTO') {
+    x.rtoRecv = NOW() // shared with Returns & RTO (artifact S.ho)
+    wLog('Return received', x.id, 'RTO received at hub')
+  } else {
+    x.st = 'Received at FC'
+    x.ev?.push({ t: NOW(), note: 'Received at hub returns desk' })
+    wLog('Return received', x.id, 'Reverse shipment received')
+  }
+  bump()
+}
+export function retSegregate(x, b) {
+  x.seg = b
+  wLog('Return QC completed', x.id, `Segregated to ${b}`)
+  if (x.st === 'Received at FC') {
+    x.st = 'Return closed'
+    x.ev?.push({ t: NOW(), note: `Segregated to ${b} · return closed` })
+    oOut('Return completed', x.ord, x.id)
+  }
+  bump()
+}
 export const binSug = (x) => (x.st === 'RTO' ? 'Restock' : /Damaged/.test(x.reason || '') ? 'Damaged / scrap' : /Defective/.test(x.reason || '') ? 'Refurbish' : /Wrong item|Not as described/.test(x.reason || '') ? 'Return to merchant' : 'Restock')
 
 /* ---------- stock transfers ---------- */
@@ -427,7 +463,8 @@ export function newSTO(from, to, lines, vt) {
 export function dispatchSTO(s, p) {
   const n = ++UI_STATE.seq.awb
   Object.assign(s, {
-    veh: p.veh, drv: p.drv, seal: p.seal, ewb: s.val > 50000 ? nextEwb() : '', awb: `${CFG.awb}${n}${n % 7}`, dep: NOW(),
+    veh: p.veh || vehNo(FCS[s.from].city), vt: p.vt || s.vt, drv: p.drv || STO_DRV[Math.floor(Math.random() * STO_DRV.length)], seal: p.seal || `TS${1000000 + Math.floor(Math.random() * 9000000)}`,
+    ewb: s.val > 50000 ? nextEwb() : '', awb: `${CFG.awb || 'DZ'}${n}${n % 7}`, dep: NOW(),
     eta: NOW() + (2 + hubDist(FCS[s.from].city, FCS[s.to].city) * 0.045) * 3600e3, st: 'In transit',
   })
   ;(s.ev ??= []).push({ t: NOW(), note: `Dispatched on ${s.veh} (${s.vt}) · seal ${s.seal}${s.ewb ? ` · ${s.ewb}` : ''}` })

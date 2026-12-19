@@ -22,7 +22,7 @@ export default function BagAgeing({ readOnly }) {
               <Td>{a.why}</Td>
               <Td className={a.h > 24 ? 'font-semibold text-accent' : ''}>{a.h < 48 ? `${Math.round(a.h)} h` : `${Math.round(a.h / 24)} d`}</Td>
               <Td>
-                {m.st === 'Received' ? <Button small onClick={() => { Object.assign(BAG_UI, { dbg: m.id, dbs: new Set(), dbx: [], dbseal: '' }); navigate(`${P}de-bagging`) }}>De-bag</Button>
+                {m.st === 'Received' ? !readOnly && <Button small onClick={() => { Object.assign(BAG_UI, { dbg: m.id, dbs: new Set(), dbx: [], dbseal: '' }); navigate(`${P}de-bagging`) }}>De-bag</Button>
                   : m.st === 'Closed' ? <Link to="/transport-management/freight-consolidation" className="font-semibold text-info">Find a vehicle</Link>
                     : m.st === 'In transit' && !readOnly ? <Button small onClick={() => { caseOpen(m, 'Lost bag', 'Reported missing by operations'); navigate(`${P}bag-investigation`) }}>Open lost bag case</Button> : null}
               </Td>

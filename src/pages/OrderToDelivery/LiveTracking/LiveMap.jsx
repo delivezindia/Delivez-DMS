@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, LANES } from '@/data/network.js'
+import { HUBS, LANES, NETWORK } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { FLEET_UI } from '@/data/fleet.js'
 import { useNetwork } from '@/hooks/useNetwork.js'
@@ -130,13 +130,13 @@ function VehDrawer({ v, h, net, onClose, onPlay }) {
 }
 
 export default function LiveMap() {
-  const { scope, stations, trips } = useNetwork()
+  const { scope, stations, drs } = useNetwork()
   const [play, setPlay] = useState(false)
   const [drawer, setDrawer] = useState(false)
   const h = scope.city || STATIONS[stations[0]]?.city || 'BLR'
   const net = LT_UI.mode === 'net'
   const T = tAt()
-  const V = net ? netVeh(trips, T) : cityVeh(h, T)
+  const V = net ? netVeh(NETWORK.trips, T) : cityVeh(h, T, drs)
   const sel = LT_UI.v
   const sv = V.find((v) => v.id === sel)
 

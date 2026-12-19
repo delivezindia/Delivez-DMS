@@ -11,7 +11,6 @@ export default function Geofencing({ readOnly }) {
   const { orders, stations } = useNetwork()
   const toast = useToast()
   const br = podBreaches(orders)
-  const deny = () => toast('Not permitted', true)
 
   return (
     <>
@@ -32,7 +31,7 @@ export default function Geofencing({ readOnly }) {
         <Card title="POD location check">
           <p className="mb-2 text-[13.5px] text-muted">Deliveries marked more than the tolerance away from the geocoded address.</p>
           <Field label="Tolerance (km)">
-            <input type="number" min="0.1" step="0.1" className={`${inputCls} max-w-[140px]`} defaultValue={RULE.gpsTol} onBlur={(e) => { if (+e.target.value === RULE.gpsTol) return; if (readOnly) return deny(); setTol(e.target.value); toast('Rule saved') }} />
+            <input type="number" min="0.1" step="0.1" className={`${inputCls} max-w-[140px]`} key={RULE.gpsTol} defaultValue={RULE.gpsTol} disabled={readOnly} onBlur={(e) => { if (+e.target.value === RULE.gpsTol) return; setTol(e.target.value); toast('Rule saved') }} />
           </Field>
             <Table empty cols={['Shipment', 'Rider', 'Distance from address#', 'When']}>
               {br.map(({ o, km }) => (

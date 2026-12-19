@@ -2,7 +2,7 @@ import { bump, useStoreVersion } from '@/data/store.js'
 import { Segment } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { Badge, Button, Card, Empty, Grid, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
-import { NUMS, ONEB, ONEF, ONE_UI, PINS, SELECTS, SERVICES, book, form, newForm, oneRoute } from './services/one.js'
+import { MAX_BAGS, NUMS, ONEB, ONEF, ONE_UI, PINS, SELECTS, SERVICES, book, form, newForm, oneRoute } from './services/one.js'
 
 export default function PersonalDelivery({ readOnly }) {
   useStoreVersion()
@@ -29,7 +29,8 @@ export default function PersonalDelivery({ readOnly }) {
                 ) : (
                   <input
                     className={inputCls} disabled={readOnly} value={f[k] ?? ''}
-                    type={NUMS.includes(k) ? 'number' : 'text'} min={NUMS.includes(k) ? 0 : undefined}
+                    type={NUMS.includes(k) ? 'number' : 'text'} min={k === 'bags' ? 1 : NUMS.includes(k) ? 0 : undefined}
+                    max={k === 'bags' ? MAX_BAGS : undefined} step={k === 'bags' ? 1 : undefined}
                     inputMode={PINS.includes(k) ? 'numeric' : undefined} maxLength={PINS.includes(k) ? 6 : undefined} placeholder={PINS.includes(k) ? 'e.g. 560034' : undefined}
                     onChange={(e) => set(k, e.target.value)}
                   />

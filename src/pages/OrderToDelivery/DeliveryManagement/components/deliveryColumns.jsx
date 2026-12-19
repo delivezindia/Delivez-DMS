@@ -10,7 +10,7 @@ import { empId } from '@/pages/WorkforceFleet/CrewManagement/services/crew.js'
 import { RCFIX, dlq } from '@/pages/System/Integrations/services/integrations.js'
 import { SET } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
 import { Badge, StatusBadge } from '@/components/ui'
-import { fD, fT, inr } from '@/utils/format.js'
+import { fT, inr } from '@/utils/format.js'
 import { LC, RDS, ago, lastEventAt, lcStage } from '../services/lifecycle.js'
 import { ServiceChips, ShipLink } from './parts.jsx'
 
@@ -71,7 +71,7 @@ export function etaWin(o) {
 export const etaOf = (o) => {
   if (done(o)) return '—'
   const e = etaWin(o)
-  return e ? `${hm(e.lo)}–${hm(e.hi)}${dayOf(e.p) !== day0() ? ` · ${fD(e.p).slice(0, 6)}` : ''}` : '—'
+  return e ? `${hm(e.lo)}–${hm(e.hi)}${dayOf(e.p) !== day0() ? ` · ${new Date(e.p).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}` : ''}` : '—'
 }
 const slaL = (o) => {
   const h = (o.sla - Date.now()) / 3600e3

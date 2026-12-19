@@ -30,7 +30,7 @@ export default function BankDeposits({ readOnly }) {
             <tr key={x.id}>
               <Td className="font-mono">{x.id}</Td><Td>{STATIONS[x.stn].name}</Td><Td num>{inr(x.amt)}</Td><Td>{x.bank}</Td><Td>{fT(x.t)}</Td>
               <Td><Badge tone={x.st === 'Credited' ? 'g' : 'y'}>{x.st}</Badge></Td>
-              <Td>{x.st !== 'Credited' && !readOnly && <Button small onClick={() => depOk(x)}>Mark credited</Button>}</Td>
+              <Td>{x.st !== 'Credited' && !readOnly && <Button small onClick={() => say(toast, depOk(x, user.name))}>Mark credited</Button>}</Td>
             </tr>
           ))}
         </Table>

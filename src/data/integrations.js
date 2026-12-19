@@ -1,36 +1,46 @@
-// Shared integration state: the external systems DMS talks to, one connection state per system,
-// their health figures and the integration audit log. The header status, Security › Business continuity,
-// Offline › Backup communication and every Integrations screen read this one source.
+// Shared integration state: the external systems DMS talks to, their connection state and health
+// figures, and the integration audit log. The header status, Security › Business continuity,
+// Offline › Backup communication, Administration and every Integrations screen read this one source.
+// Health figures follow the artifact's sysM: stable for 15 minutes, worse while a system is degraded.
 const now = () => Date.now()
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 
-// [key, name, carries, integration screen]
+// [key, name, carries]
 export const SYS = [
-  ['oms', 'Delivez OMS', 'Orders, changes, cancellations', 'oms'],
-  ['wms', 'Delivez WMS', 'Pick, pack, staging, returns', 'wms'],
-  ['app', 'Crew app', 'Scans, POD, location', 'offline-sync'],
-  ['pay', 'UPI and card gateway', 'COD collections', 'finance'],
-  ['sms', 'SMS and WhatsApp gateway', 'Customer messages', 'api-monitoring'],
-  ['hrms', 'HRMS', 'Attendance and payroll', 'crew'],
-  ['erp', 'Finance ERP', 'Deposits, invoices, settlements', 'finance'],
-  ['mer', 'Merchant webhooks', 'Status updates to merchants', 'merchant-systems'],
-  ['gps', 'GPS telematics', 'Vehicle positions', 'api-monitoring'],
+  ['oms', 'Delivez OMS', 'Orders, changes, cancellations'],
+  ['wms', 'Delivez WMS', 'Pick, pack, staging, returns'],
+  ['app', 'Crew app', 'Scans, POD, location'],
+  ['pay', 'UPI and card gateway', 'COD collections'],
+  ['sms', 'SMS / WhatsApp gateway', 'Customer messages'],
+  ['hrms', 'HRMS and finance', 'Attendance, payroll, invoices'],
+  ['mer', 'Merchant webhooks', 'Status updates to merchants'],
+  ['gps', 'GPS telematics', 'Vehicle positions'],
 ]
 export const sysN = (k) => SYS.find((s) => s[0] === k)?.[1] ?? k
 
-// Connection state set from Integrations: 'Connected' | 'Degraded' | 'Disconnected'.
-// The SMS gateway starts degraded (slow carrier delivery); everything else starts connected.
-export const INTST = { sms: 'Degraded' }
-export const stOf = (k) => INTST[k] ?? 'Connected'
+// INTST[k] = 'Disconnected' when the Integration control centre marks a system disconnected (artifact S.intOff).
+// INTDOWN[k] = 1 while an outage is simulated from the monitoring centre (artifact S.intDown); the SMS
+// gateway is always degraded.
+export const INTST = {}
+export const INTDOWN = {}
+export const isDeg = (k) => k === 'sms' || !!INTDOWN[k]
+export const stOf = (k) => (INTST[k] === 'Disconnected' ? 'Disconnected' : isDeg(k) ? 'Degraded' : 'Connected')
 export const isUp = (k) => stOf(k) !== 'Disconnected'
 
-// Health figures: stable per system, worsened by the state. Queue = failed messages waiting for that system.
+// Health figures (artifact sysM). hs is the monitoring status (Healthy / Degraded); st the connection state.
+// `queued` (optional) adds messages waiting for the system to the queue.
 export function sysM(k, queued = 0) {
-  const h = h01(`${k}m`)
-  const st = stOf(k)
-  const deg = st === 'Degraded'
-  if (st === 'Disconnected') return { st, up: 0, p95: 0, rpm: 0, err: 100, q: queued }
-  return { st, up: +(deg ? 97 + h * 1.5 : 99.6 + h * 0.39).toFixed(2), p95: Math.round((deg ? 1800 : 110) + h * 260), rpm: Math.round(20 + h * 180), err: +(deg ? 3 + h * 4 : h * 0.6).toFixed(2), q: queued + (deg ? Math.round(40 + h * 160) : 0) }
+  const h = h01(k + Math.floor(now() / 9e5))
+  const deg = isDeg(k)
+  return {
+    st: stOf(k),
+    hs: deg ? 'Degraded' : 'Healthy',
+    up: (deg ? 97 + h * 1.5 : 99.5 + h * 0.49).toFixed(2),
+    p95: Math.round((deg ? 1800 : 120) + h * 300),
+    rpm: Math.round(20 + h * 180),
+    err: +(deg ? 3 + h * 4 : h * 0.6).toFixed(2),
+    q: (deg ? Math.round(40 + h * 200) : Math.round(h * 6)) + queued,
+  }
 }
 
 // Header status and Security › Business continuity service list.
@@ -42,7 +52,7 @@ export const systemHealth = () =>
   })
 
 /* ---------- integration audit log ---------- */
-export const INLOG = [] // { t, by, a, d }
+export const INLOG = [] // { t, by (role), a, d }
 export function inLog(by, a, d = '') {
   INLOG.push({ t: now(), by: by || 'Unknown', a, d })
   if (INLOG.length > 1000) INLOG.splice(0, INLOG.length - 1000)

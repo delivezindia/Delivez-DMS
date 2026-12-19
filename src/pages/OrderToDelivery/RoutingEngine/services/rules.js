@@ -1,6 +1,7 @@
 // Routing profiles and their versioned weights. Shared by dispatch (match scoring) and the routing
 // engine screens (studio, simulation, versioning). No imports from other modules, to avoid cycles.
 import { bump } from '@/data/store.js'
+import { tierIn } from '@/config/permissions.js'
 
 export const RWK = [['dist', 'Distance'], ['time', 'Transit time'], ['sla', 'SLA urgency'], ['load', 'Vehicle load'], ['cong', 'Hub congestion'], ['cost', 'Operating cost'], ['work', 'Crew workload'], ['traf', 'Traffic conditions']]
 export const RPROF = [
@@ -48,8 +49,8 @@ export const topFactors = (w, n = 3) => {
 }
 
 /* ---------- version lifecycle: draft → approved (by someone else) → active (network admin) ---------- */
-// 'admin' = super admin (network admin); 'city' = city or national operations.
-export const ruleRole = (role) => (role === 'super_admin' ? 'admin' : ['city_ops_manager', 'national_ops_head'].includes(role) ? 'city' : '')
+// 'admin' = network admin tier (super admin, national operations); 'city' = city-level roles.
+export const ruleRole = (role) => (tierIn(role, 'admin') ? 'admin' : tierIn(role, 'city') ? 'city' : '')
 export const canEdit = (role) => !!ruleRole(role)
 
 export function rsEdit(k, f, val, user) {

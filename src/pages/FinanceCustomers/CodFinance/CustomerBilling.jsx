@@ -3,11 +3,11 @@ import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fD, inr, plural } from '@/utils/format.js'
 import { BILLED, CINV, allEv, invGen, invPaid } from './services/finance.js'
-import { useFin } from './components/parts.jsx'
+import { say, useFin } from './components/parts.jsx'
 
 /* ---------- Customer billing ---------- */
 export default function CustomerBilling({ readOnly }) {
-  const { orders } = useFin()
+  const { orders, user } = useFin()
   const toast = useToast()
   const E = allEv(orders).filter((e) => !e.miss)
   const U = E.filter((e) => !BILLED[e.id])
@@ -16,7 +16,7 @@ export default function CustomerBilling({ readOnly }) {
   const st = (i) => (i.paid ? ['Paid', 'g'] : i.due < Date.now() ? ['Overdue', 'r'] : ['Open', 'y'])
   return (
     <>
-      <PageHead title="Customer billing" sub="Billing events created automatically from delivery milestones, grouped into invoices for each account." actions={!readOnly && accts.length > 0 && <Button variant="yellow" onClick={() => toast(invGen(orders))}>Generate {plural(accts.length, 'invoice')}</Button>} />
+      <PageHead title="Customer billing" sub="Billing events created automatically from delivery milestones, grouped into invoices for each account." actions={!readOnly && accts.length > 0 && <Button variant="yellow" onClick={() => say(toast, invGen(orders, user.name))}>Generate {plural(accts.length, 'invoice')}</Button>} />
       <Kpis items={[{ v: E.length, l: 'Billing events' }, { v: U.length, l: 'Not yet invoiced' }, { v: inr(U.reduce((a, e) => a + e.amt, 0)), l: 'Unbilled value' }, { v: CINV.filter((i) => !i.paid).length, l: 'Invoices unpaid' }]} />
       <Card title="Unbilled by account">
         <Table empty cols={['Account', 'Events#', 'Freight#', 'COD fees#', 'Other#', 'Total#']}>

@@ -6,7 +6,7 @@ import { Button, Card, Empty, Field, Grid, LinkBtn, Meter, PageHead, Table, Td, 
 import { fD, fmtN, plural } from '@/utils/format.js'
 import { VCLS, clsOf } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
 import { day0, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
-import { NETPLAN, capDay, capDetail, reserveCap, shiftRiders, slotsOf } from './services/networkPlan.js'
+import { NETPLAN, capDay, capDetail, reserveCap, ridersAt, shiftRiders, slotsOf } from './services/networkPlan.js'
 import { Sub } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
 
 const SUB = 'Capacity at each hub by every constraint (weight, volume, sorting, staging, slots, crew hours, vehicles) against demand, with reservations and shifts.'
@@ -52,7 +52,10 @@ export default function CapacityPlanning({ readOnly }) {
   }
   const shift = () => {
     if (!from) return
-    const n = +res.riders || 1
+    const max = ridersAt(from)
+    const n = String(res.riders).trim() === '' ? 1 : Number(res.riders)
+    if (!max) return toast(`No riders at ${STATIONS[from].name}`, true)
+    if (!Number.isInteger(n) || n < 1 || n > max) return toast(`Enter 1 to ${max} riders`, true)
     shiftRiders(k, from, d, n)
     toast(`${plural(n, 'rider')} shifted from ${STATIONS[from].name}`)
   }
@@ -107,7 +110,7 @@ export default function CapacityPlanning({ readOnly }) {
           {!readOnly && <div className="mt-2"><Button variant="primary" onClick={reserve}>Reserve capacity</Button></div>}
           <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-3">
             <Field label="Shift riders from"><select className={inputCls} value={from ?? ''} onChange={(e) => setRes((q) => ({ ...q, from: e.target.value }))}>{others.map((x) => <option key={x} value={x}>{STATIONS[x].name}</option>)}</select></Field>
-            <Field label="Riders"><input type="number" min={1} className={inputCls} value={res.riders} onChange={(e) => setRes((q) => ({ ...q, riders: e.target.value }))} /></Field>
+            <Field label="Riders"><input type="number" min={1} max={from ? ridersAt(from) : undefined} step={1} className={inputCls} value={res.riders} onChange={(e) => setRes((q) => ({ ...q, riders: e.target.value }))} /></Field>
           </div>
           {!readOnly && <div className="mt-2"><Button onClick={shift}>Shift capacity to {STATIONS[k].name}</Button></div>}
         </fieldset>

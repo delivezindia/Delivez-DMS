@@ -118,6 +118,7 @@ export const mv = {
     return done()
   },
   assign(m) {
+    m.lab.size ||= 4
     m.lab.st = 'Assigned'
     adv(m, 4)
     return done('Team assigned')
@@ -133,6 +134,7 @@ export const mv = {
     return done(`${cat} allocated`)
   },
   loadVerify(m) {
+    if (m.lv) return done()
     m.lv = true
     m.tr.cust.push([now(), `Loading verified · ${m.items.length} items · custody with ${m.lab.sup || 'supervisor'}`])
     adv(m, 6)
@@ -144,6 +146,7 @@ export const mv = {
   },
   unload(m) {
     const miss = missing(m)
+    m.uv = true
     m.tr.cust.push([now(), `Unloaded · ${m.items.length - miss.length} of ${m.items.length} received`])
     adv(m, 8)
     return done(miss.length)

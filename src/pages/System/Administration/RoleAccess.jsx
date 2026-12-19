@@ -1,33 +1,29 @@
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { PERM_OVR } from '@/config/permissions.js'
-import { USERS, ustOf } from '@/data/admin.js'
-import { Badge, Card, Kpis, PageHead, Table, Td } from '@/components/ui'
-import { ROLE_INFO, ROLE_KEYS, editMods, modName, primaryOf, roleName, usersIn } from './services/admin.js'
+import { PRIMARY } from '@/config/permissions.js'
+import { Badge, Card, PageHead, Table, Td } from '@/components/ui'
+import { ROLE_INFO, ROLE_KEYS, TIER, TIER_SCOPE, modName, roleName } from './services/admin.js'
 import { useMe } from './components/shared.jsx'
 
-/* ---------- Role-based access ---------- */
+/* ---------- Role-based access control (artifact ad-rbac) ---------- */
+// Primary modules as the artifact lists them: Master Data is not shown as a primary module.
+const prim = (k) => (PRIMARY[k] === '*' ? 'All modules' : (PRIMARY[k] ?? []).filter((m) => m !== 'master-data').map(modName).join(', '))
+
 export default function RoleAccess() {
   useNetwork()
   const { role } = useMe()
   return (
     <>
-      <PageHead title="Role-based access control" sub="Thirteen operational roles. Each role edits its primary modules and views the rest; Administration is limited to super administrators. Changes made in Permissions show here at once." />
-      <Kpis items={[{ v: ROLE_KEYS.length, l: 'Roles' }, { v: USERS.filter((u) => ustOf(u.email) !== 'Deactivated').length, l: 'Users with access' }, { v: Object.keys(PERM_OVR).length, l: 'Permission overrides', tone: Object.keys(PERM_OVR).length ? 'y' : undefined, to: '/administration/permissions' }]} />
+      <PageHead title="Role-based access control" sub="Thirteen operational roles. Each has full access to its primary modules and read-only access elsewhere; administration is limited to administrators. Switch your demo role from the profile menu." />
       <Card title="Roles">
-        <Table cols={['Role', 'Data scope', 'Users#', 'Edits now', 'Primary modules']}>
-          {ROLE_KEYS.map((k) => {
-            const p = primaryOf(k)
-            const ed = editMods(k)
-            return (
-              <tr key={k} className={k === role ? 'bg-brand-soft/60' : ''}>
-                <Td><b>{roleName(k)}</b>{k === role && <> <Badge tone="g">You</Badge></>}</Td>
-                <Td className="text-[13.5px]">{ROLE_INFO[k][1]}</Td>
-                <Td num>{usersIn(k)}</Td>
-                <Td num>{ed.length}</Td>
-                <Td className="text-[13px]">{p === '*' ? 'All modules' : p.length ? p.map(modName).join(', ') : 'None · read-only everywhere'}</Td>
-              </tr>
-            )
-          })}
+        <Table cols={['Role', 'Primary access', 'Data scope', 'Primary modules']}>
+          {ROLE_KEYS.map((k) => (
+            <tr key={k} className={k === role ? 'bg-brand-soft/60' : ''}>
+              <Td><b>{roleName(k)}</b>{k === role && <> <Badge tone="g">You</Badge></>}</Td>
+              <Td>{ROLE_INFO[k][1]}</Td>
+              <Td className="text-[13px]">{TIER_SCOPE[TIER[k]]}</Td>
+              <Td className="text-[13px]">{prim(k)}</Td>
+            </tr>
+          ))}
         </Table>
       </Card>
     </>

@@ -8,7 +8,7 @@ import { onRun, stnName } from '@/pages/OrderToDelivery/LastMileDispatch/service
 import { VVOL, expEst } from '@/pages/OrderToDelivery/TransportManagement/services/transport.js'
 import { Badge, Card, Empty, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fD, fT, fmtN, inr } from '@/utils/format.js'
-import { BD, DIMS, FLEET_UI, INSP, JOBS, KMC, KMPL, SVCKM, accidents, clmSt, clsName, clsOf, daysTo, day0, fInfo, fuelLog, gpsOf, h01, inspOf, isEV, jobCost, pol, rOK, spec, svcDate, svcHist, tco, tyreN, util, vhId, ymd } from './services/fleet.js'
+import { BD, DIMS, FLEET_UI, INSP, JOBS, KMC, KMPL, SVCKM, accidents, clmSt, clsName, clsOf, daysTo, day0, fInfo, fuelLog, fwOf, gpsOf, h01, inspOf, isEV, jobCost, pol, rOK, spec, svcDate, svcHist, tco, tyreN, util, vhId, ymd } from './services/fleet.js'
 import { Bar, KV, useFleet } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
 
@@ -37,7 +37,7 @@ function Tab({ f, t, rng }) {
           ['Speed', i.av[0] === 'In use' ? `${Math.round((cls === '2W' ? 14 : 38) + h01(f.id + Math.floor(Date.now() / 6e4)) * 22)} km/h` : '0 km/h (parked)'],
           ['Mileage', `${fmtN(f.odo)} km odometer${KMPL[f.t] ? ` · ${KMPL[f.t]} km/l benchmark` : ''}`],
           [ev ? 'Battery' : 'Fuel', <Bar key="l" p={i.lvl} />],
-          ['Device', `${g.imei} · ${g.sim} · firmware ${g.fw}`],
+          ['Device', `${g.imei} · ${g.sim} · firmware ${fwOf(f)}`],
         ]} />
       )
     case 'Inspection': {

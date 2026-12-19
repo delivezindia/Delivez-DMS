@@ -1,10 +1,9 @@
-// Alerts derived from the scoped network, plus the user's actions on them (kept for the session).
+// Alerts derived from the scoped network (the control tower's trips and transfers), plus the user's actions on them (kept for the session).
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useNetwork } from '@/hooks/useNetwork.js'
 import { CITIES, STATIONS } from '@/config/scope.js'
 import { CLOSED, HOUR, stationCity, fcCity } from '@/data/network.js'
 import { inr } from '@/utils/format.js'
-import { useNow } from '../components/shared.jsx'
+import { useNow, useTower } from '../components/shared.jsx'
 
 export const SEVS = ['P1', 'P2', 'P3', 'P4']
 export const SEV_MIN = { P1: 30, P2: 120, P3: 360, P4: 1440 } // minutes to the escalation deadline
@@ -26,7 +25,7 @@ const save = (fn) => {
 // Service health the alert centre watches (the artifact's fixed demo list; only degraded services raise an alert).
 const HEALTH = [['OMS order feed', 'Operational', 120], ['WMS order feed', 'Operational', 95], ['AWB & label service', 'Operational', 60], ['Tracking API', 'Operational', 140], ['SMS / WhatsApp gateway', 'Degraded', 2400], ['UPI COD collections', 'Operational', 310]]
 
-function derive({ orders, trips, drs, transfers }, now) {
+function derive({ orders, T: trips, drs, STO: transfers }, now) {
   const A = []
   const add = (id, sev, title, ent, own, t, go) => A.push({ id, sev, title, ent, own, t, go })
   const open = (o) => !CLOSED.includes(o.st)
@@ -65,7 +64,7 @@ function derive({ orders, trips, drs, transfers }, now) {
 }
 
 export function useAlerts() {
-  const net = useNetwork()
+  const net = useTower()
   const now = useNow(30e3)
   const st = useSyncExternalStore(subscribe, () => store, () => store)
 

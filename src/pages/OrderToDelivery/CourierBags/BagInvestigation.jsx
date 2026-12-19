@@ -34,9 +34,11 @@ export default function BagInvestigation({ readOnly }) {
         { v: C.filter((c) => c.st === 'Closed').length, l: 'Closed' },
         ...TYPES.map((t) => ({ v: C.filter((c) => c.type === t).length, l: t })),
       ]} />
-      <div className="mb-3 max-w-[260px]">
-        <Field label="Report a lost bag"><input className={inputCls} placeholder="Bag number, e.g. BG3120" onBlur={(e) => { lost(e.target.value); e.target.value = '' }} onKeyDown={(e) => { if (e.key === 'Enter') { lost(e.currentTarget.value); e.currentTarget.value = '' } }} /></Field>
-      </div>
+      {!readOnly && (
+        <div className="mb-3 max-w-[260px]">
+          <Field label="Report a lost bag"><input className={inputCls} placeholder="Bag number, e.g. BG3120" onBlur={(e) => { lost(e.target.value); e.target.value = '' }} onKeyDown={(e) => { if (e.key === 'Enter') { lost(e.currentTarget.value); e.currentTarget.value = '' } }} /></Field>
+        </div>
+      )}
       {C.length ? C.map((c) => {
         const m = MFS.find((x) => x.id === c.bag)
         return (

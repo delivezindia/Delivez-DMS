@@ -11,7 +11,6 @@ import { codFig, costOf, revOf, allEv } from '@/pages/FinanceCustomers/CodFinanc
 import { RULE, REAS, attOf, crew, ymd } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { nnSeq, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { CASES, bagAge } from '@/pages/OrderToDelivery/CourierBags/services/bags.js'
-import { RV } from '@/pages/OrderToDelivery/ReturnsRto/services/returns.js'
 import { EXC, excSync } from '@/pages/OrderToDelivery/ExceptionsNdr/services/exceptions.js'
 import { CHG, KMPL, fuelLog, isEV, mntDue, scopeV, setRng, util } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
 import { tsOf, tsWork } from '@/pages/WorkforceFleet/CrewManagement/services/crew.js'
@@ -80,7 +79,7 @@ const cell = (f) => {
   }
 }
 export function RLIB(x) {
-  const { orders: O, drs: D, stations: K, cityOK, scope } = x
+  const { orders: O, drs: D, stations: K, cityOK, scope, returns: RVS } = x
   const T = tripsOf(O)
   setRng(scope.rng)
   const rOK = (t) => rangeOK(scope.rng, t)
@@ -159,7 +158,7 @@ export function RLIB(x) {
       ['NDR', () => `${O.filter((o) => o.st === 'NDR').length} open`],
       ['RTO', () => O.filter((o) => o.st === 'RTO').length],
       ['Return turnaround', () => `${(2 + dayH('rt') * 3).toFixed(1)} days`],
-      ['Recovery', () => `${RV().filter((r) => /Received|closed/.test(r.st)).length} received`],
+      ['Recovery', () => `${RVS.filter((r) => /Received|closed/.test(r.st)).length} received`],
     ],
     Customer: [
       ['Satisfaction', () => `${(4.2 + dayH('cs') * 0.6).toFixed(1)} / 5`],

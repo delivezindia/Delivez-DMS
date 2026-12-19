@@ -1,24 +1,25 @@
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { Card, Empty, Kpis, PageHead, Table, Td } from '@/components/ui'
+import { Card, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fD } from '@/utils/format.js'
-import { expList } from './services/quality.js'
-import { P } from './components/shared.jsx'
+import { day0 } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { calItems } from './services/quality.js'
 
 /* ---------- Compliance calendar ---------- */
 export default function ComplianceCalendar() {
   const { cityOK, stations } = useNetwork()
-  const L = expList(cityOK, stations).filter((x) => x.dd <= 90)
+  const L = calItems(cityOK, stations)
+  const d0 = day0()
   const G = {}
-  L.forEach((x) => { const k = x.dd < 0 ? 'Overdue' : new Date(`${x.d}T00:00:00`).toLocaleString('en-IN', { month: 'long', year: 'numeric' }); (G[k] ??= []).push(x) })
+  L.forEach((x) => { const k = x.d < d0 ? 'Overdue' : new Date(x.d).toLocaleString('en-IN', { month: 'long', year: 'numeric' }); (G[k] ??= []).push(x) })
   return (
     <>
-      <PageHead title="Compliance calendar" sub="Licence, insurance, fitness, certificate and facility renewals due in the next 90 days. Record renewals in Document expiry tracking." />
-      <Kpis items={[{ v: L.filter((x) => x.dd < 0).length, l: 'Overdue', tone: 'r', to: `${P}document-expiry-tracking` }, { v: L.filter((x) => x.dd >= 0 && x.dd <= 30).length, l: 'Due in 30 days' }, { v: L.filter((x) => x.dd >= 0).length, l: 'Due in 90 days' }]} />
-      {Object.keys(G).length ? Object.entries(G).map(([m, X]) => (
+      <PageHead title="Compliance calendar" sub="Licence, insurance, fitness, certificate and facility renewals due in the next 90 days." />
+      <Kpis items={[{ v: L.filter((x) => x.d < d0).length, l: 'Overdue', tone: 'r' }, { v: L.filter((x) => x.d >= d0 && x.d < d0 + 30 * 864e5).length, l: 'Due in 30 days' }, { v: L.length, l: 'Due in 90 days' }]} />
+      {Object.entries(G).map(([m, X]) => (
         <Card key={m} title={`${m} · ${X.length}`}>
-          <Table cols={['Due', 'Item', 'For', 'Type']}>{X.map((x, i) => <tr key={`${x.n}|${x.w}|${x.k}|${i}`} className={x.dd < 0 ? '[&>td]:bg-[#fde8ea]' : ''}><Td className="whitespace-nowrap">{fD(new Date(`${x.d}T00:00:00`))}</Td><Td>{x.n}</Td><Td>{x.w}</Td><Td>{x.k}</Td></tr>)}</Table>
+          <Table cols={['Due', 'Item', 'For']}>{X.map((x, i) => <tr key={`${x.t}|${x.w}|${i}`} className={x.d < d0 ? '[&>td]:bg-[#fde8ea]' : ''}><Td className="whitespace-nowrap">{fD(x.d)}</Td><Td>{x.t}</Td><Td>{x.w}</Td></tr>)}</Table>
         </Card>
-      )) : <Empty>Nothing due in the next 90 days</Empty>}
+      ))}
     </>
   )
 }

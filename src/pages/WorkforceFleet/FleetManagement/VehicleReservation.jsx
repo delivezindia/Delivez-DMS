@@ -25,7 +25,7 @@ export default function VehicleReservation({ readOnly }) {
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-[13px] text-muted">Vehicle<select className={inputCls} value={vSel} onChange={(e) => setF({ ...f, v: e.target.value })}>{V.slice(0, 100).map((x) => <option key={x.id} value={x.id}>{x.id} · {x.t}</option>)}</select></label>
             <label className="flex flex-col gap-1 text-[13px] text-muted">From<input type="datetime-local" className={inputCls} value={f.a} onChange={(e) => setF({ ...f, a: e.target.value })} /></label>
-            <label className="flex flex-col gap-1 text-[13px] text-muted">Hours<input type="number" min="1" className={`${inputCls} w-24`} value={f.h} onChange={(e) => setF({ ...f, h: e.target.value })} /></label>
+            <label className="flex flex-col gap-1 text-[13px] text-muted">Hours<input type="number" min="1" max="72" step="1" className={`${inputCls} w-24`} value={f.h} onChange={(e) => setF({ ...f, h: e.target.value })} /></label>
             <label className="flex flex-col gap-1 text-[13px] text-muted">Purpose<select className={inputCls} value={f.p} onChange={(e) => setF({ ...f, p: e.target.value })}>{PURPOSES.map((x) => <option key={x}>{x}</option>)}</select></label>
             <Button variant="primary" onClick={() => say(toast, reserve(vSel, new Date(f.a).getTime(), f.h, f.p))}>Reserve</Button>
           </div>

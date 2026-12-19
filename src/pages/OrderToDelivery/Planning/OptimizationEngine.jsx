@@ -63,11 +63,11 @@ export default function OptimizationEngine({ readOnly }) {
                 <Sub>{OBJ.find((o) => o[0] === res.obj)[1]} · {fT(res.t)}</Sub>
                 <Kpis
                   items={[
-                    { v: `${(res.b.km - res.a.km).toFixed(1)} km`, l: 'Distance change', tone: res.b.km <= res.a.km ? 'k' : 'r' },
-                    { v: `${res.b.mins - res.a.mins} min`, l: 'Time change' },
-                    { v: inr(res.b.cost - res.a.cost), l: 'Cost change' },
-                    { v: `${res.a.late} → ${res.b.late}`, l: 'Slot misses' },
-                    ...(res.obj === 'balanced' ? [{ v: `${res.sp[0]} → ${res.sp[1]} min`, l: 'Gap between longest and shortest route' }] : []),
+                    { v: `${(res.b.km - res.a.km).toFixed(1)} km`, l: 'Distance change', tone: res.b.km <= res.a.km ? '' : 'r' },
+                    { v: `${res.b.mins - res.a.mins} min`, l: 'Time change', tone: res.b.mins <= res.a.mins ? '' : 'r' },
+                    { v: inr(res.b.cost - res.a.cost), l: 'Cost change', tone: res.b.cost <= res.a.cost ? '' : 'r' },
+                    { v: `${res.a.late} → ${res.b.late}`, l: 'Slot misses', tone: res.b.late <= res.a.late ? '' : 'r' },
+                    ...(res.obj === 'balanced' && res.sp ? [{ v: `${res.sp[0]} → ${res.sp[1]} min`, l: 'Gap between longest and shortest route', tone: res.sp[1] <= res.sp[0] ? '' : 'r' }] : []),
                   ]}
                 />
                 <Table cols={['Route', 'Rider', 'Stops#', 'Distance#', 'Time#', 'Cost#', 'Slot misses#', 'CO₂ kg#', '']}>

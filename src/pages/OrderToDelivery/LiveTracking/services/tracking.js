@@ -56,10 +56,10 @@ export function riderTrack(d, T, sp) {
 }
 
 // Every vehicle in a city at time T: riders on runs, parked rider vehicles, feeder trucks.
-export function cityVeh(h, T) {
+export function cityVeh(h, T, drs) {
   const sp = stnPos(h)
   const V = []
-  NETWORK.drs.filter((d) => d.ids.length && STATIONS[d.stn].city === h && d.t <= T && (d.st === 'Open' || (d.ct || 0) > T)).forEach((d) => {
+  drs.filter((d) => d.ids.length && STATIONS[d.stn].city === h && d.t <= T && (d.st === 'Open' || (d.ct || 0) > T)).forEach((d) => {
     if (V.some((v) => v.who === d.rider)) return
     const tr = riderTrack(d, T, sp[d.stn])
     const f = rVeh(d.rider, d.stn) || { id: '—', t: 'Two-wheeler' }

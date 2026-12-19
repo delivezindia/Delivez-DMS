@@ -7,7 +7,7 @@ import { useGo } from './components/parts.jsx'
 const yellow = 'inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-brand px-3.5 font-semibold'
 
 /* ---------- Booking dashboard ---------- */
-export default function GoDashboard() {
+export default function GoDashboard({ readOnly }) {
   useGo()
   const navigate = useNavigate()
   const open = (b) => { GO_UI.b = b.id; navigate('/delivez-go/booking-details') }
@@ -24,7 +24,7 @@ export default function GoDashboard() {
   )
   return (
     <>
-      <PageHead title="Delivez Go bookings" sub="On-demand and scheduled goods transport with employee drivers, from two-wheelers to 20 ft trucks." actions={<Link to="/delivez-go/booking-details" className={yellow}>New booking</Link>} />
+      <PageHead title="Delivez Go bookings" sub="On-demand and scheduled goods transport with employee drivers, from two-wheelers to 20 ft trucks." actions={!readOnly && <Link to="/delivez-go/booking-details" className={yellow}>New booking</Link>} />
       <Kpis items={[
         { v: GOB.filter((b) => b.mode === 'Instant' && b.st !== 'Closed').length, l: 'Instant, active' },
         { v: GOB.filter((b) => b.mode === 'Scheduled' && b.st !== 'Closed').length, l: 'Scheduled' },

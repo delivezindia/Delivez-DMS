@@ -4,7 +4,10 @@ import { X } from 'lucide-react'
 import { HUBS, NETWORK, ST, stationCity } from '@/data/network.js'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { StatusBadge, Chip } from '@/components/ui/Badge.jsx'
+import { useToast } from '@/components/ui/Toast.jsx'
+import { useStoreVersion } from '@/data/store.js'
 import { fT, inr } from '@/utils/format.js'
+import { usePriv } from './usePriv.js'
 
 const DrawerContext = createContext(() => {})
 export const useShipmentDrawer = () => useContext(DrawerContext)
@@ -12,6 +15,9 @@ export const useShipmentDrawer = () => useContext(DrawerContext)
 export function ShipmentDrawerProvider({ children }) {
   const [id, setId] = useState(null)
   const o = id && NETWORK.orders.find((x) => x.id === id || x.awb === id)
+  useStoreVersion() // re-render after a reveal
+  const toast = useToast()
+  const { pvN, pvA, phOk, mPh, doReveal } = usePriv()
 
   useEffect(() => {
     if (!o) return
@@ -46,9 +52,11 @@ export function ShipmentDrawerProvider({ children }) {
             <dl className="mb-4 grid grid-cols-[120px_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 text-[14.5px]">
               <dt className="text-muted">Consignee</dt>
               <dd>
-                {o.cust}
+                {pvN(o)}
                 <br />
-                {o.phone}
+                {pvA(o)}
+                <br />
+                {phOk(o) ? o.phone : <>{mPh(o)} <button onClick={() => toast(doReveal(o))} className="ml-1 font-semibold text-info hover:underline">Reveal</button></>}
               </dd>
               <dt className="text-muted">Route</dt>
               <dd>

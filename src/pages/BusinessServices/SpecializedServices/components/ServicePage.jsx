@@ -74,7 +74,7 @@ function CapPanel({ j, ci, cp, live, toast }) {
     )
   else if (cp.t === 'verify')
     body = [['a', 'Staff ID 1'], ['b', 'Staff ID 2']].map(([k, l]) => (
-      <label key={k} className={lbl}><span>{l}</span><input className={`${inputCls} min-h-9`} disabled={ro} value={d.v[ci]?.[k] || ''} onChange={(e) => act.verify(j, ci, k, e.target.value)} /></label>
+      <label key={k} className={lbl}><span>{l}</span><input className={`${inputCls} min-h-9`} disabled={ro} value={d.v[ci]?.[k] || ''} onChange={(e) => act.verify(j, ci, k, e.target.value)} onBlur={(e) => act.verify(j, ci, k, e.target.value.trim())} /></label>
     ))
   else if (cp.t === 'sensor') {
     const T = temps(j)

@@ -14,7 +14,7 @@ const UBar = ({ u }) => (
 /* ---------- Utilisation ---------- */
 export default function UtilisationReport() {
   const R = utilRows(useRange())
-  const csv = () => toCsv(['Resource', 'Type', 'Used', 'Capacity', 'Utilisation'], R.map((x) => [x.k, x.ty, x.used, x.cap, `${x.u}%`]))
+  const csv = () => toCsv(['Resource', 'Type', 'Used', 'Capacity', 'Utilisation'], R.map((x) => [x.k, x.ty, fmtN(x.used), fmtN(x.cap), `${x.u}%`]))
   return (
     <>
       <PageHead title="Utilisation report" sub="How much of riders, vehicles and stations is being used." actions={<CsvBtn make={csv} />} />

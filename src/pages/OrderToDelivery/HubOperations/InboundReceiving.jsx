@@ -6,6 +6,7 @@ import { bump } from '@/data/store.js'
 import { Button, Card, Field, Grid, Modal, PageHead, Td, inputCls, useToast } from '@/components/ui'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { arriveTrip, inboundScan } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
+import { SLOG } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { fT, plural } from '@/utils/format.js'
 import { HUB_UI, arrScan } from './services/hubOps.js'
 import { HT, Sub, useHub } from './components/parts.jsx'
@@ -35,6 +36,7 @@ export default function InboundReceiving({ readOnly }) {
   }
   const receive = (o) => {
     const [ok, msg] = inboundScan(o)
+    SLOG.push([ok ? 'ok' : 'er', msg, o.stn])
     toast(msg, !ok)
   }
   const recordArrival = () => {

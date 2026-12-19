@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { useInbox } from '@/hooks/useApprovals.js'
 import { useAuth } from '@/context/AuthContext.jsx'
+import { PERM_OVR, tierOf } from '@/config/permissions.js'
 import { HOUR, stationCity } from '@/data/network.js'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { sysN } from '@/data/integrations.js'
@@ -85,7 +86,7 @@ let NCS = {}
 
 const tabCls = (on) => `-mb-[1.5px] shrink-0 border-b-[3px] px-3.5 py-2.5 font-semibold ${on ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink'}`
 
-export default function NotificationsApprovals({ readOnly }) {
+export default function NotificationsApprovals() {
   const net = useNetwork()
   // The COD figures seed the sample deposit variance (two closed run sheets short) before the approvals are read.
   seedVariance()
@@ -97,6 +98,8 @@ export default function NotificationsApprovals({ readOnly }) {
   const L = useMemo(() => ncList(net, inbox.pending, Date.now()), [net, inbox.pending])
   const F = L.filter((n) => (!c || n.c === c) && (st === 'all' || (st === 'open' ? !X[n.id]?.res : !!X[n.id]?.res)))
   const me = user?.name || 'Demo user'
+  // Every operational tier works the centre (not only Control Tower editors); view-only roles and an explicit 'view' override stay read-only.
+  const readOnly = tierOf(user?.role) === 'view' || PERM_OVR[`${user?.role}|control-tower`] === 'view'
 
   const patch = (id, fn) =>
     setX((p) => {

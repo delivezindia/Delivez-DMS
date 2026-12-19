@@ -5,7 +5,7 @@ import { Bar, RED, say, useFin } from './components/parts.jsx'
 
 /* ---------- Credit management ---------- */
 export default function CreditManagement({ readOnly }) {
-  const { orders } = useFin()
+  const { orders, user } = useFin()
   const toast = useToast()
   const A = ACCTS().map(([n, ty]) => ({ ...acct(n, orders), ty })).sort((a, b) => b.u - a.u)
   return (
@@ -23,8 +23,8 @@ export default function CreditManagement({ readOnly }) {
               <Td>{!readOnly && (
                 <div className="flex flex-col items-start gap-1">
                   <Button small onClick={() => toast(credit.pay(a))}>Record payment</Button>
-                  {a.req ? <Button small variant="primary" onClick={() => say(toast, credit.approve(a))}>Approve limit</Button> : <Button small onClick={() => toast(credit.request(a))}>Request higher limit</Button>}
-                  {a.hold && <Button small onClick={() => say(toast, credit.release(a))}>Release hold</Button>}
+                  {a.req ? <Button small variant="primary" onClick={() => say(toast, credit.approve(a, user.name))}>Approve limit</Button> : <Button small onClick={() => toast(credit.request(a))}>Request higher limit</Button>}
+                  {a.hold && <Button small onClick={() => say(toast, credit.release(a, user.name))}>Release hold</Button>}
                 </div>
               )}</Td>
             </tr>

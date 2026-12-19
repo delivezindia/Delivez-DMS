@@ -114,11 +114,13 @@ export default function ManualDispatch({ readOnly }) {
             {runs.map((d) => {
               const os = d.ids.map(fo).filter(Boolean)
               const due = d.st === 'Closed' ? d.cashExp : drsCash(d)
+              const dl = os.filter((o) => o.pod?.drs === d.id).length
+              const pd = drsPending(d).length
               return (
                 <tr key={d.id}>
                   <Td className="font-mono">{d.id}<br /><small className="font-sans text-muted">{fT(d.t)}</small></Td>
-                  <Td>{d.rider}</Td><Td num>{os.length}</Td><Td num>{os.filter((o) => o.st === 'DEL').length}</Td><Td num>{os.filter((o) => ['NDR', 'RTO'].includes(o.st)).length}</Td>
-                  <Td num>{drsPending(d).length}</Td>
+                  <Td>{d.rider}</Td><Td num>{os.length}</Td><Td num>{dl}</Td><Td num>{os.length - dl - pd}</Td>
+                  <Td num>{pd}</Td>
                   <Td num>{inr(due)}{d.st === 'Closed' && d.cash !== d.cashExp && <><br /><small className="text-accent">deposited {inr(d.cash)}</small></>}</Td>
                   <Td><Badge tone={d.st === 'Closed' ? 'g' : 'y'}>{d.st}</Badge></Td>
                   <Td className="whitespace-nowrap">{!readOnly && d.st === 'Open' && <Button small onClick={() => { setClose(d); setCash(drsCash(d)) }}>Close &amp; reconcile</Button>} <Link to={`/delivery-management/labels-and-documents?doc=drs&id=${d.id}`} className="font-semibold text-info">DRS</Link></Td>

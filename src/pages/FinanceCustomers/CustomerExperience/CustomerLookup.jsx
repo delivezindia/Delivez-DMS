@@ -22,7 +22,7 @@ export default function CustomerLookup() {
       <PageHead title="Customer lookup" sub="Find a customer by name, customer ID, AWB or the last digits of their phone. A purpose must be chosen first; it is logged and controls what is shown." />
       <Card>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-[13px] text-muted">Purpose of access<select className={inputCls} value={pur} onChange={(e) => { CX_UI.pur = e.target.value; CX_UI.q = ''; bump() }}><option value="">Select a purpose</option>{CXP.map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label className="flex flex-col gap-1 text-[13px] text-muted">Purpose of access<select className={inputCls} value={pur} onChange={(e) => { CX_UI.pur = e.target.value; bump() }}><option value="">Select a purpose</option>{CXP.map((x) => <option key={x}>{x}</option>)}</select></label>
           <label className="flex flex-col gap-1 text-[13px] text-muted">Search<input className={inputCls} key={pur} disabled={!pur} placeholder="Name, CU-…, AWB or phone digits" defaultValue={CX_UI.q} onKeyDown={(e) => e.key === 'Enter' && go(e.target.value)} onBlur={(e) => go(e.target.value)} /></label>
         </div>
         <p className="mt-2 text-[13.5px] text-muted">Contacts are always masked; full addresses are shown only for address amendment and delivery support.</p>

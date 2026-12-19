@@ -85,6 +85,18 @@ export function createManifests(orders) {
     return m
   })
 }
+// Artifact createManifests from a work list: only ready, unblocked and unbagged shipments; same-city hyperlocal
+// ones skip the hub and wait for a rider (hlDirect). Returns the new bags and the hyperlocal shipments.
+export function bagReady(orders) {
+  const ok = orders.filter((o) => o.st === 'RTD' && !o.blk && !o.bagO)
+  const hl = ok.filter(isHL)
+  hl.forEach((o) => {
+    o.hl = 1
+    o.st = 'DS'
+    ev(o, 'DS', FCS[o.fc].name, `Hyperlocal: hub transfer bypassed · direct rider dispatch from ${FCS[o.fc].name}`)
+  })
+  return { ms: createManifests(ok.filter((o) => !isHL(o))), hl }
+}
 export function newTrip(bags, st, extra = {}) {
   const m0 = bags[0]
   const from = FCS[m0.fc]?.city ?? m0.fc

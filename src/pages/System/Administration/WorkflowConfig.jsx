@@ -1,57 +1,42 @@
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { ST } from '@/data/network.js'
 import { bump } from '@/data/store.js'
-import { fT } from '@/utils/format.js'
-import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
-import { Card, Empty, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { ADM_UI, WF_BIZ, WST, setTr, trDef, trOK, wfBreaches } from './services/admin.js'
-import { SA_NOTE, say, useMe } from './components/shared.jsx'
+import { Card, PageHead, inputCls } from '@/components/ui'
+import { ADM_UI, WFSV, WSTN, setTr, trOK } from './services/admin.js'
+import { AdTabs, Sw, useMe } from './components/shared.jsx'
 
-/* ---------- Workflow configuration ---------- */
+/* ---------- Workflow configuration (artifact ad-wfc) ---------- */
 export default function WorkflowConfig({ readOnly }) {
-  const { orders } = useNetwork()
-  const { by, role } = useMe()
-  const toast = useToast()
-  const biz = ADM_UI.wfb
-  const br = wfBreaches(orders, biz)
+  useNetwork()
+  const { role } = useMe()
+  const sv = ADM_UI.wfcs || WFSV[0]
   const ro = readOnly || role !== 'super_admin'
-  const nOv = WST.flatMap((a) => WST.map((b) => [a, b])).filter(([a, b]) => a !== b && trOK(biz, a, b) !== trDef(a, b)).length
   return (
     <>
+      <AdTabs />
       <PageHead
         title="Workflow configuration"
-        sub="Which status changes are allowed for each business. Shipment history in the current scope is checked against it, so a blocked change that still happens shows up below."
-        actions={<select className={inputCls} aria-label="Business" value={biz} onChange={(e) => { ADM_UI.wfb = e.target.value; bump() }}>{WF_BIZ.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}
+        sub="Which status changes are allowed for each service. Delivez Now skips hub scanning, so those transitions are off."
+        actions={<select className={`${inputCls} w-auto`} aria-label="Service" value={sv} onChange={(e) => { ADM_UI.wfcs = e.target.value; bump() }}>{WFSV.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
       />
-      <Kpis items={[{ v: WST.flatMap((a) => WST.filter((b) => b !== a && trOK(biz, a, b))).length, l: 'Allowed transitions' }, { v: nOv, l: 'Changed from standard', tone: nOv ? 'y' : undefined }, { v: br.length, l: 'Changes outside the workflow', tone: br.length ? 'r' : 'g' }]} />
       <Card title="Allowed transitions (from row to column)">
         <div className="overflow-x-auto">
-          <table className="border-collapse text-[12.5px]">
+          <table className="w-full border-collapse text-[13px]">
             <thead>
-              <tr><th className="p-1.5 text-left">From \ To</th>{WST.map((s) => <th key={s} className="p-1.5 text-left font-semibold" title={ST[s][0]}>{ST[s][0]}</th>)}</tr>
+              <tr>
+                <th className="sticky left-0 z-[1] border-b-[1.5px] border-line bg-panel p-2 text-left font-semibold text-muted">From \ To</th>
+                {WSTN.map((s) => <th key={s} className="min-w-[76px] border-b-[1.5px] border-line p-2 text-left align-bottom"><small className="font-semibold text-muted">{s}</small></th>)}
+              </tr>
             </thead>
             <tbody>
-              {WST.map((a) => (
-                <tr key={a} className="border-t border-line">
-                  <td className="p-1.5 font-semibold">{ST[a][0]}</td>
-                  {WST.map((b) => (
-                    <td key={b} className={`p-1.5 text-center ${a !== b && trOK(biz, a, b) !== trDef(a, b) ? 'bg-brand-soft' : ''}`}>
-                      {a === b ? '—' : <input type="checkbox" aria-label={`${ST[a][0]} to ${ST[b][0]}`} disabled={ro} checked={trOK(biz, a, b)} onChange={(e) => say(toast, setTr(biz, a, b, e.target.checked, by, role))} />}
-                    </td>
-                  ))}
+              {WSTN.map((a) => (
+                <tr key={a} className="border-b border-line">
+                  <td className="sticky left-0 z-[1] whitespace-nowrap bg-panel p-2"><b>{a}</b></td>
+                  {WSTN.map((b) => <td key={b} className="p-2">{a === b ? '—' : <Sw label={`${a} to ${b}`} on={trOK(sv, a, b)} disabled={ro} onChange={(on) => setTr(sv, a, b, on)} />}</td>)}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[13.5px] text-muted">Highlighted cells differ from the standard workflow. {ro && SA_NOTE}</p>
-      </Card>
-      <Card title="Changes outside the workflow">
-        {br.length ? (
-          <Table cols={['Shipment', 'Change', 'When']}>
-            {br.slice(0, 40).map((x, i) => <tr key={i}><Td><AwbLink o={x.o} /></Td><Td>{ST[x.a][0]} → {ST[x.b][0]}</Td><Td>{fT(x.t)}</Td></tr>)}
-          </Table>
-        ) : <Empty>Every status change in the current scope follows the workflow</Empty>}
       </Card>
     </>
   )

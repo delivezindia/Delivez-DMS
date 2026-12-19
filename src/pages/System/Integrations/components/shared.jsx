@@ -1,88 +1,121 @@
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { Badge, Button, Card, Chip, Grid, PageHead, Table, Td, useToast } from '@/components/ui'
-import { ADAPTERS, LASTTEST, dlq, setConn, stOf, syncLog, sysM, sysN, testConn } from '../services/integrations.js'
-import { Link } from 'react-router-dom'
-import { useNetwork } from '@/hooks/useNetwork.js'
+import { ST } from '@/data/network.js'
 import { fT } from '@/utils/format.js'
+import { API_EPS, INTS, intOn, intSt, intTest, payloads, syncLog } from '../services/integrations.js'
 
-export const say = (toast, r) => (r?.err ? toast(r.err, true) : r?.msg && toast(r.msg))
+export const say = (toast, r) => (r?.err ? toast(typeof r.err === 'string' ? r.err : r.msg, true) : r?.msg && toast(r.msg))
 
 export const IP = '/integrations/'
 
+// by: the signed-in role, as the artifact's audit columns show it (RLN()).
 export const useMe = () => {
   const u = useAuth()?.user
-  return { by: u?.name ?? 'Unknown', role: u?.role }
+  return { by: u?.roleLabel ?? u?.name ?? 'Unknown', role: u?.role }
 }
+export const isAdmin = (role) => role === 'super_admin'
 
-export const ago = (t) => {
-  const m = Math.max(0, Math.round((Date.now() - t) / 6e4))
-  return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
-}
+export const Mono = ({ children, className = '' }) => <span className={`font-mono text-[13px] ${className}`}>{children}</span>
+export const Cap = ({ children }) => <p className="mt-2 text-[13.5px] text-muted">{children}</p>
+export const od = (bad) => (bad ? 'bg-accent/5' : '')
 
-export const stTone = (s) => (s === 'Connected' || s === 'Healthy' ? 'g' : s === 'Degraded' ? 'y' : 'r')
-
-// Outage controls shared by the control centre and the monitoring centre.
-export function ConnButtons({ k, by, toast }) {
-  const st = stOf(k)
+/* ---------- adapter tabs and page parts ---------- */
+const TABS = [['wms', 'WMS'], ['oms', 'OMS'], ['crew', 'Crew'], ['finance', 'Finance'], ['merchant-systems', 'Merchant systems']]
+export function AdapterTabs() {
+  const { pathname } = useLocation()
   return (
-    <div className="flex flex-wrap gap-1">
-      {st !== 'Connected' && <Button small variant="primary" onClick={() => say(toast, setConn(k, 'Connected', by))}>Reconnect</Button>}
-      {st !== 'Degraded' && <Button small onClick={() => say(toast, setConn(k, 'Degraded', by))}>Simulate slowdown</Button>}
-      {st !== 'Disconnected' && <Button small variant="red" onClick={() => say(toast, setConn(k, 'Disconnected', by))}>Simulate outage</Button>}
+    <div className="mb-3 flex flex-wrap gap-1.5">
+      {TABS.map(([s, l]) => (
+        <Link key={s} to={`${IP}${s}`} className={`rounded-full border px-3 py-1 text-[13.5px] font-semibold ${pathname.startsWith(`${IP}${s}`) ? 'border-ink bg-ink text-white' : 'border-line'}`}>{l}</Link>
+      ))}
     </div>
   )
 }
 
-/* ---------- adapter frame ---------- */
-export const TABS = [['wms', 'WMS', 'wms'], ['oms', 'OMS', 'oms'], ['hrms', 'Crew', 'crew'], ['erp', 'Finance', 'finance'], ['mer', 'Merchant systems', 'merchant-systems']]
-
-export function Adapter({ k, title, sub, readOnly, actions, children }) {
-  const { orders } = useNetwork()
-  const { by } = useMe()
-  const toast = useToast()
-  const a = ADAPTERS[k]
-  const st = stOf(k)
-  const log = syncLog(k, orders)
+// Endpoints, field mapping and sync log of one adapter (artifact intView).
+export function AdapterBody({ k }) {
+  const [, , E, M] = INTS[k]
   return (
     <>
-      <div className="mb-3 flex flex-wrap gap-1.5">{TABS.map(([x, l, s]) => <Link key={x} to={`${IP}${s}`} className={`rounded-full border px-3 py-1 text-[13.5px] font-semibold ${x === k ? 'border-ink bg-ink text-white' : 'border-line'}`}>{l}</Link>)}</div>
-      <PageHead
-        title={title}
-        sub={sub}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={stTone(st)}>{st}</Badge>
-            {!readOnly && <Button small onClick={() => say(toast, testConn(k, by))}>Test connection</Button>}
-            {!readOnly && <Button small variant={st === 'Disconnected' ? 'primary' : 'red'} onClick={() => say(toast, setConn(k, st === 'Disconnected' ? 'Connected' : 'Disconnected', by))}>{st === 'Disconnected' ? 'Connect' : 'Disconnect'}</Button>}
-            {actions}
-          </div>
-        }
-      />
-      {children}
       <Grid cols="g2">
         <Card title="Endpoints">
           <Table cols={['Method', 'Path', 'Purpose']}>
-            {a.ep.map(([m, p, u]) => <tr key={p}><Td><Chip>{m}</Chip></Td><Td className="font-mono text-[13px]">{p}</Td><Td>{u}</Td></tr>)}
+            {E.map(([m, p, u]) => <tr key={p}><Td><Chip>{m}</Chip></Td><Td><Mono>{p}</Mono></Td><Td>{u}</Td></tr>)}
           </Table>
         </Card>
         <Card title="Field mapping">
-          <Table cols={['Field', 'DMS meaning']}>
-            {a.map.map(([f, m]) => <tr key={f}><Td className="font-mono text-[13px]">{f}</Td><Td>{m}</Td></tr>)}
+          <Table cols={['Field', 'Meaning']}>
+            {M.map(([f, m]) => <tr key={f}><Td><Mono>{f}</Mono></Td><Td>{m}</Td></tr>)}
           </Table>
-          <p className="mt-2 text-[13.5px] text-muted">Health: p95 {sysM(k).p95} ms · {sysM(k).err}% errors{LASTTEST[k] ? ` · last test ${fT(LASTTEST[k])}` : ''}.</p>
         </Card>
       </Grid>
-      {log.length > 0 && (
-        <Card title="Sync log">
-          <Table cols={['Time', 'Direction', 'Message', 'Reference', 'Result', 'Latency#']}>
-            {log.map((e) => <tr key={e.key}><Td className="whitespace-nowrap">{fT(e.t)}</Td><Td><Chip>{e.dir}</Chip></Td><Td>{e.ev}</Td><Td className="font-mono text-[13px]">{e.ref}</Td><Td><Badge tone={e.code < 300 ? 'g' : 'r'}>{e.code < 300 ? 'OK' : `Failed · ${e.code}`}</Badge></Td><Td num>{e.ms} ms</Td></tr>)}
-          </Table>
-        </Card>
-      )}
+      <Card title="Sync log">
+        <Table cols={['Time', 'Call', 'Result', 'Latency#']}>
+          {syncLog(k).map((l, i) => <tr key={i}><Td className="whitespace-nowrap">{fT(l[0])}</Td><Td><Mono>{l[1]}</Mono></Td><Td className={l[2] === 'OK' ? 'font-semibold text-ok' : 'font-semibold text-accent'}>{l[2]}</Td><Td num>{l[3]} ms</Td></tr>)}
+        </Table>
+      </Card>
     </>
   )
 }
 
-export const failsFor = (k) => dlq().filter((d) => d.sys === k && d.st === 'Failed')
+// Crew, finance and merchant adapters: header with connection state, test and connect / disconnect.
+export function Adapter({ k, readOnly }) {
+  const toast = useToast()
+  const [n, d] = INTS[k]
+  const st = intSt(k)
+  return (
+    <>
+      <AdapterTabs />
+      <PageHead
+        title={n}
+        sub={d}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={st.on ? 'g' : 'r'}>{st.on ? 'Connected' : 'Disconnected'}</Badge>
+            {!readOnly && <Button small onClick={() => say(toast, intTest(k))}>Test connection</Button>}
+            {!readOnly && <Button small onClick={() => intOn(k)}>{st.on ? 'Disconnect' : 'Connect'}</Button>}
+          </div>
+        }
+      />
+      <AdapterBody k={k} />
+    </>
+  )
+}
 
-export const FailNote = ({ k }) => (failsFor(k).length ? <Card><p className="text-[14.5px]"><b className="text-accent">{failsFor(k).length} failed message{failsFor(k).length > 1 ? 's' : ''}</b> for {sysN(k)}: {failsFor(k).map((d) => `${d.ev} (${d.err})`).join('; ')}. <Link className="font-semibold underline" to={`${IP}failed-transactions`}>Open failed transactions</Link></p></Card> : null)
+// Sample payloads shown under the WMS and OMS adapters (artifact V.api).
+export function Payloads() {
+  const toast = useToast()
+  const { inb, cb } = payloads()
+  const copy = async (v) => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(v, null, 2))
+      toast('Copied')
+    } catch {
+      toast('Copy blocked; select the text instead', true)
+    }
+  }
+  const Pre = ({ v }) => <pre className="mt-2 max-h-[520px] overflow-auto whitespace-pre rounded-lg bg-[#f6f6f4] p-3 font-mono text-[12.5px]">{JSON.stringify(v, null, 2)}</pre>
+  return (
+    <>
+      <h2 className="mb-3 mt-2 font-display text-[22px] font-extrabold">Payloads</h2>
+      <Card title="Endpoints">
+        <Table cols={['Method', 'Path', 'Purpose']}>
+          {API_EPS.map(([m, p, u]) => <tr key={p}><Td><Chip>{m}</Chip></Td><Td><Mono>{p}</Mono></Td><Td>{u}</Td></tr>)}
+        </Table>
+      </Card>
+      <Grid cols="g2">
+        <Card title="Inbound order payload" action={<Button small onClick={() => copy(inb)}>Copy</Button>}>
+          <Pre v={inb} />
+        </Card>
+        <Card title="Status callback" action={<Button small onClick={() => copy(cb)}>Copy</Button>}>
+          <Pre v={cb} />
+          <h3 className="mb-1.5 mt-3.5 font-display text-[16px] font-bold">Status codes</h3>
+          <table className="w-full border-collapse text-[14.5px]">
+            <tbody>{Object.entries(ST).map(([c, v]) => <tr key={c}><td className="border-b border-line px-2 py-1.5 font-mono text-[13px]">{c}</td><td className="border-b border-line px-2 py-1.5">{v[0]}</td></tr>)}</tbody>
+          </table>
+        </Card>
+      </Grid>
+    </>
+  )
+}

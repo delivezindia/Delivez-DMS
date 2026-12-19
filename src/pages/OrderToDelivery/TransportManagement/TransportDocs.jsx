@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
+import { CFG } from '@/data/admin.js'
 import { tripCost } from '@/data/network.js'
 import { crewId, dest, tripOrders, tripWt } from '@/data/hub.js'
 import { Button, Card, LinkBtn, Modal, PageHead, Td, useToast } from '@/components/ui'
@@ -58,7 +59,7 @@ export default function TransportDocs({ readOnly }) {
         <Modal side title="Lorry receipt" onClose={() => setLr(null)}>
           <small className="mb-3 block font-mono text-muted">{lr.lr} · {fD(lr.etd)}</small>
           <KV rows={[
-            ['Carrier', 'Delivez Logistics Pvt Ltd'],
+            ['Carrier', CFG.company],
             ['Consignor', FCS[lr.fc]?.name ?? lr.from],
             ['Consignee', dest(lr.to)],
             ['Vehicle', `${lr.veh} · ${lr.vt}`],

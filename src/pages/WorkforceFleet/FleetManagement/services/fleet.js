@@ -342,11 +342,15 @@ export function clmNext(a) {
   CLM[a.claim] = CS[CS.indexOf(clmSt(a)) + 1] ?? 'Settled'
   bump()
 }
-// As the artifact acNew: no description check. The vehicle check only guards a scope with no vehicles.
+// The vehicle check only guards a scope with no vehicles.
 export function accNew(veh, loc, desc, est) {
   if (!veh) return { err: 'Choose the vehicle' }
+  if (!String(loc ?? '').trim()) return { err: 'Enter where it happened' }
+  if (!String(desc ?? '').trim()) return { err: 'Enter what happened' }
+  const e = Number(est)
+  if (!Number.isFinite(e) || e < 0) return { err: 'Damage estimate must be 0 or more' }
   const id = `AC${71 + accidents().length}`
-  accidents().push({ id, veh, t: now(), loc, desc, inj: 'None', tp: 'Under review', fir: '', ph: 0, est: +est || 0, claim: `CL${501 + accidents().length}`, st: 'Claim filed' })
+  accidents().push({ id, veh, t: now(), loc: loc.trim(), desc: desc.trim(), inj: 'None', tp: 'Under review', fir: '', ph: 0, est: Math.round(e), claim: `CL${501 + accidents().length}`, st: 'Claim filed' })
   bump()
   return { msg: `${id} recorded · claim filed` }
 }
@@ -364,7 +368,7 @@ export function insRenew(f) {
 
 /* ---------- GPS ---------- */
 export function gpsFix(f) {
-  GPS[f.id] = { imei: String(900000 + Math.floor(Math.random() * 99999)), st: 'Online', t: now() }
+  GPS[f.id] = { imei: String(900000 + Math.floor(Math.random() * 99999)), st: 'Online', t: now(), fw: fwOf(f) }
   bump()
   return 'Spare device installed and online'
 }
@@ -398,19 +402,24 @@ export function util(f) {
   return { op, idle, km: Math.round(i.km / 7 || op * 18), u: Math.min(100, Math.round((op / 12) * 100)) }
 }
 export const VRES = []
+let vrSeq = 300
 export const PURPOSES = ['Line-haul trip', 'Specialised service job', 'Event or exhibition', 'Milk run', 'Training', 'Backup vehicle']
 export function reserve(v, a, h, p) {
   if (!v) return { err: 'Choose the vehicle' }
   if (!(a > 0)) return { err: 'Pick a start time' }
-  const b = a + (+h || 1) * 36e5
+  const hrs = Number(h)
+  if (!Number.isInteger(hrs) || hrs < 1 || hrs > 72) return { err: 'Hours must be 1 to 72' }
+  const b = a + hrs * 36e5
   const c = VRES.find((r) => r.v === v && r.a < b && r.b > a)
   if (c) return { err: `Clashes with ${c.id} (${c.p})` }
-  VRES.push({ id: `VR${300 + VRES.length}`, v, a, b, p })
+  VRES.push({ id: `VR${vrSeq++}`, v, a, b, p })
   bump()
   return { msg: 'Reserved' }
 }
 export function unreserve(id) {
-  VRES.splice(VRES.findIndex((r) => r.id === id), 1)
+  const i = VRES.findIndex((r) => r.id === id)
+  if (i < 0) return
+  VRES.splice(i, 1)
   bump()
 }
 export function tco(f) {

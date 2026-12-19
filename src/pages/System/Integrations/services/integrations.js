@@ -1,20 +1,25 @@
 // Integrations: message logs, failed transactions, replay, reconciliation, credentials and the
-// OMS, WMS, HRMS, ERP and merchant adapters.
-// Outbound messages (DMS → OMS and merchants) are derived from each order's status history, so any
-// module that moves a shipment shows up here. Inbound OMS events act on orders through Delivery
-// Management (create, cancel, edit) and Returns; WMS events advance readiness through readyStep.
-// A failed message stays in the failed-transactions queue until its system is connected and it is retried.
-import { STATIONS } from '@/config/scope.js'
-import { NETWORK, ST } from '@/data/network.js'
-import { fo } from '@/data/hub.js'
-import { INTST, SYS, inLog, isUp, stOf, sysM, sysN } from '@/data/integrations.js'
-import { offLock } from '@/data/security.js'
+// WMS, OMS, crew, finance and merchant adapters (artifact sections "WMS and OMS integration", 41–44).
+// Message logs (artifact S.ix):
+//  · IX.o — updates sent to OMS. The fresh-load log is ixSeed.json (the artifact's own, times relative
+//    to the first order); after that every status change any module makes is reported (artifact omsPush
+//    on setSt), plus the updates Customer Experience sends.
+//  · IX.i — messages from OMS: the six order messages of the last 60 orders, then requests and test events.
+//  · IX.w — WMS events: readiness steps (from each order's history) and the events sent from these screens.
+import { audit, offLock } from '@/data/security.js'
+import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { CHANNELS, NETWORK, RIDERS, SKUS, ST } from '@/data/network.js'
+import { fo, gm, gt, pkgs, tripOrders } from '@/data/hub.js'
+import { INTST, INTDOWN, SYS, inLog, sysM, sysN } from '@/data/integrations.js'
 import { bump } from '@/data/store.js'
-import { RDS, cancelDelivery, createOrder, editFields, lcStage, log, readyStep } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
+import { LC, ago, createOrder, lcStage, log, readyStep } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
+import { setSt } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { createRev } from '@/pages/OrderToDelivery/ReturnsRto/services/returns.js'
-import { DEP } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
-import { MER, merOf } from '@/data/pickups.js'
-import { inr } from '@/utils/format.js'
+import { hov, hovConfirm } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
+import { phoneSync, phones } from '@/pages/InsightsGovernance/OfflineContinuity/services/offline.js'
+import { OUTBOX } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
+import { fT, inr, plural } from '@/utils/format.js'
+import SEED from './ixSeed.json'
 
 const now = () => Date.now()
 const MIN = 6e4
@@ -23,377 +28,504 @@ const DAY = 864e5
 const T0 = now()
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 export const day0 = () => new Date().setHours(0, 0, 0, 0)
-export { SYS, INTST, stOf, sysM, sysN, isUp }
-export const IN_UI = { evf: '', oef: '', oes: '', oeT: 'Order confirmed', auq: '' }
-const ref = (o) => o.awb || o.id
+export const dK = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+export { SYS, INTST, INTDOWN, sysM, sysN }
+export const lcAgo = ago
+const rnd = (a) => a[Math.floor(Math.random() * a.length)]
+export const IN_UI = { evf: '', oef: '', oes: '', oeT: 'Order confirmed', omq: '' }
 
-/* ---------- outbound: DMS → OMS and merchant webhooks, from order history ---------- */
-const OMAP = { RTD: 'Shipment created', MAN: 'Shipment manifested', LH: 'Shipment dispatched', INB: 'In-transit status', DS: 'In-transit status', OFD: 'Out for delivery', HOLD: 'In-transit status', NDR: 'Delivery failed', DEL: 'Delivered with POD', RTO: 'Return to origin', CXL: 'Shipment cancelled' }
-const MERW = ['OFD', 'NDR', 'DEL', 'RTO']
-export const isMerchant = (o) => o.ch === 'D2C'
-export function outEvents(orders) {
+/* ---------- message logs ---------- */
+export const WEV = [['Picking initiated', 'Display expected readiness'], ['Picking completed', 'Prepare delivery planning'], ['Packing completed', 'Import package dimensions and weight'], ['Quality check passed', 'Update fulfilment status'], ['Shipment staged', 'Place in dispatch queue'], ['Handover completed', 'Verify package scans and custody'], ['Inventory discrepancy', 'Block affected shipment'], ['Return received', 'Update reverse delivery'], ['Return QC completed', 'Close warehouse return workflow']]
+export const OIN = ['Order confirmed', 'Customer details', 'Delivery address', 'Service selection', 'Payment information', 'Promised delivery SLA', 'Cancellation request', 'Return request', 'Address modification request']
+export const OOUT = ['Shipment created', 'Pickup completed', 'Shipment dispatched', 'In-transit status', 'Updated ETA', 'Delivery attempted', 'Delivery failed', 'Delivered with POD', 'Return completed']
+const OMAP = { RTD: 'Shipment created', LH: 'Shipment dispatched', INB: 'In-transit status', DS: 'In-transit status', OFD: 'In-transit status', HOLD: 'In-transit status', NDR: 'Delivery failed', DEL: 'Delivered with POD', RTO: 'In-transit status', CXL: 'In-transit status' }
+const hm = (t) => fT(t).split(', ')[1]
+
+const BASE = NETWORK.orders[0]?.created ?? T0
+// The artifact stamps its start-up log with now(), so no seeded update may sit in the future.
+const SEED_O = SEED.o.map(([dt, msg, ref, d, tt]) => ({ t: Math.min(BASE + dt, T0), msg, ref, d: d === '{today}' ? `Today by ${hm(BASE + tt)}` : d === '{fT}' ? fT(BASE + tt) : d }))
+const OX = [] // updates sent from these screens
+// The artifact logs the six order messages for the 60 orders before its start-up migrations add the rest
+// (orders 17–76 of the sample, up to OMS-240176).
+const I_END = NETWORK.orders.findIndex((o) => o.id === 'OMS-240176') + 1 || NETWORK.orders.length
+const IXI = NETWORK.orders.slice(Math.max(0, I_END - 60), I_END).flatMap((o) => ['Order confirmed', 'Customer details', 'Delivery address', 'Service selection', 'Payment information', 'Promised delivery SLA'].map((msg) => ({ t: o.created, msg, ref: o.id, res: 'Accepted', ok: 1 }))).sort((a, b) => a.t - b.t)
+const IXW = [] // WMS events raised from these screens (handover, discrepancies, returns)
+export const oIn = (msg, ref, res, ok = 1) => IXI.push({ t: now(), msg, ref, res, ok: ok ? 1 : 0 })
+export const wLog = (ev, ref, act, ok = 1) => IXW.push({ t: now(), ev, ref, act, ok })
+export const oOut = (msg, ref, d) => OX.push({ t: now(), msg, ref, d })
+
+// Updates to OMS from status changes made after start-up (artifact omsPush).
+// Events already in an order's history at start-up are the sample's own (their updates are in ixSeed).
+const EVN = new Map(NETWORK.orders.map((o) => [o.id, o.ev.length]))
+const isLive = (o, i) => i >= (EVN.get(o.id) ?? 0)
+function liveOut() {
   const L = []
-  orders.forEach((o) => o.ev.forEach((e, i) => {
+  NETWORK.orders.forEach((o) => o.ev.forEach((e, i) => {
     const p = o.ev[i - 1]
-    if (!p || p.s === e.s || !OMAP[e.s]) return
-    L.push({ t: e.t, sys: 'oms', dir: 'Out', ev: OMAP[e.s], ref: ref(o), o, s: e.s, key: `oms:${o.id}:${e.s}` })
-    if (isMerchant(o) && MERW.includes(e.s)) L.push({ t: e.t + 2000, sys: 'mer', dir: 'Out', ev: `status.${e.s === 'DEL' ? 'delivered' : e.s === 'NDR' ? 'failed' : e.s === 'RTO' ? 'returning' : 'out_for_delivery'} webhook`, ref: ref(o), o, s: e.s, key: `mer:${o.id}:${e.s}`, mer: merOf(o) })
+    if (!p || !isLive(o, i) || p.s === e.s || !OMAP[e.s]) return
+    const s = e.s
+    if (s === 'NDR') L.push({ t: e.t, msg: 'Delivery attempted', ref: o.id, d: `Attempt ${o.att}${o.ndr ? ` · ${o.ndr.r}` : ''}` })
+    L.push({ t: e.t, msg: OMAP[s], ref: o.id, d: s === 'RTD' ? `AWB ${o.awb}` : s === 'CXL' ? 'Shipment cancelled' : s === 'DEL' ? `POD: OTP verified${o.pod?.rcv ? ` · ${o.pod.rcv}` : ''}` : ST[s][0] + (s === 'RTO' ? ' · return to origin' : '') })
+    if (s === 'LH') {
+      const t = o.trip && gt(o.trip)
+      if (t) L.push({ t: e.t, msg: 'Updated ETA', ref: o.id, d: fT((t.eta ?? e.t) + 12 * HOUR) })
+    } else if (s === 'OFD') L.push({ t: e.t, msg: 'Updated ETA', ref: o.id, d: `Today by ${hm(e.t + 3 * HOUR)}` })
   }))
   return L
 }
-const WMSSET = new Set(RDS.WMS)
-export const wmsEvents = (orders) => orders.flatMap((o) => (o.rdm === 'WMS' ? o.ev.filter((e) => WMSSET.has(e.note)).map((e) => ({ t: e.t, sys: 'wms', dir: 'In', ev: e.note, ref: ref(o), o, key: `wms:${o.id}:${e.note}` })) : []))
+// Readiness steps WMS applied to orders (from their history) after start-up.
+const WSTEP = new Map(WEV.slice(0, 5).map(([e], i) => [e.toLowerCase(), i]))
+function liveW() {
+  const L = []
+  NETWORK.orders.forEach((o) => o.ev.forEach((e, i) => {
+    if (!isLive(o, i) || !(e.note || '').startsWith('WMS: ')) return
+    const m = e.note.slice(5).split(' · ')
+    const k = WSTEP.get(m[0])
+    if (k != null) L.push({ t: e.t, ev: WEV[k][0], ref: o.id, act: m.slice(1).join(' · '), ok: 1 })
+  }))
+  return L
+}
+const byT = (a, b) => a.t - b.t
+export const IX = () => ({
+  o: [...SEED_O, ...liveOut(), ...OX, ...OUTBOX].sort(byT),
+  i: IXI,
+  w: [...IXW, ...liveW()].sort(byT),
+})
+// Updates sent to OMS (kept for Customer Experience › Communication centre, which adds its own outbox).
+export const outEvents = () => [...SEED_O, ...liveOut(), ...OX].map((e) => ({ ...e, sys: 'oms', ev: e.msg }))
 
-/* ---------- OMS inbound event log ---------- */
-export const OMSET = [
-  ['Order confirmed', 'Create a shipment and plan delivery'],
-  ['Order modified', 'Review the amendment and compare versions'],
-  ['Order cancelled', 'Cancel before pickup, or intercept and return'],
-  ['Customer address changed', 'Revalidate serviceability and update the route'],
-  ['Payment confirmed', 'Convert COD to prepaid'],
-  ['Return authorised', 'Create a reverse pickup'],
-]
-let oeSeq = 700100
-const mkEv = (ty, o, t, st, extra = {}) => ({ id: `OEV-${++oeSeq}`, ty, o: o?.id ?? '', ord: o?.ref ?? '—', t, ms: Math.round(40 + h01(`${o?.id}${ty}`) * 380), st, err: '', resp: '', rt: [], ...extra })
+// Every message in and out, newest first (artifact webhooks()).
+export function webhooks() {
+  const X = IX()
+  const out = X.o.slice(-60).reverse().map((e) => ({ t: e.t, sys: 'mer', dir: 'Out', ev: e.msg, ref: e.ref, code: h01(e.ref + e.t) < 0.05 ? 503 : 200, ms: Math.round(80 + h01(e.ref + e.msg) * 400) }))
+  const inn = [
+    ...X.i.slice(-30).map((e) => ({ t: e.t, sys: 'oms', dir: 'In', ev: e.msg, ref: e.ref, code: e.ok ? 200 : 422, ms: Math.round(40 + h01(e.ref) * 90) })),
+    ...X.w.slice(-30).map((e) => ({ t: e.t, sys: 'wms', dir: 'In', ev: e.ev, ref: e.ref, code: e.ok ? 200 : 409, ms: Math.round(40 + h01(e.ref) * 90) })),
+  ]
+  return [...out, ...inn].sort((a, b) => b.t - a.t)
+}
+export function evReplay(w, by) {
+  inLog(by, 'Event replayed', `${w.ev} · ${w.ref} → ${sysN(w.sys)}`)
+  bump()
+  return { msg: `${w.ev} replayed · acknowledged (idempotent)` }
+}
+
+/* ---------- control centre ---------- */
+export const ICC = [['oms', '🛒', 'Delivez OMS', 'Orders and commercial events', '/integrations/oms'], ['wms', '🏬', 'Delivez WMS', 'Packing, staging and warehouse handover', '/hub-operations/warehouse-handover'], ['app', '📱', 'Delivez Crew', 'Assignments, location, scanning and POD', '/integrations/crew'], ['pay', '👛', 'Delivez Vault', 'COD and accounting events', '/cod-finance/vault-integration'], ['mer', '🏪', 'Delivez Local', 'Merchant and branch readiness', '/delivez-local/merchant-pickup-board'], ['hrms', '👥', 'HRMS', 'Employment, attendance and payroll interface', '/crew-management/payroll-reconciliation'], ['gps', '📍', 'GPS gateway', 'Fleet location and telemetry', '/live-tracking/live-map'], ['sms', '🔔', 'Notification service', 'Customer and operational messages', '/customer-experience/sms']]
+// The GPS gateway always reads degraded here (artifact iccSt).
+export const iccSt = (k) => (INTST[k] === 'Disconnected' ? ['Disconnected', 'r'] : sysM(k).hs === 'Degraded' || k === 'gps' ? ['Degraded', 'y'] : ['Connected', 'g'])
+export function iccToggle(k, by) {
+  const off = INTST[k] !== 'Disconnected'
+  if (off) INTST[k] = 'Disconnected'
+  else delete INTST[k]
+  inLog(by, off ? 'Marked disconnected' : 'Reconnected', ICC.find((x) => x[0] === k)[2])
+  bump()
+  return { msg: off ? `${ICC.find((x) => x[0] === k)[2]} marked disconnected` : 'Reconnected' }
+}
+
+/* ---------- monitoring centre ---------- */
+export function intDown(k, by) {
+  if (INTDOWN[k]) delete INTDOWN[k]
+  else INTDOWN[k] = 1
+  inLog(by, INTDOWN[k] ? 'Outage simulated' : 'Marked recovered', sysN(k))
+  bump()
+}
+
+/* ---------- OMS event log ---------- */
+export const OMSET = [['Order confirmed', 'New shipment or delivery planning request'], ['Order modified', 'Amendment review and version comparison'], ['Order cancelled', 'Cancel, intercept or initiate return'], ['Split order', 'Create linked shipment records'], ['Customer address changed', 'Revalidate serviceability and route'], ['Payment confirmed', 'Update payment reference'], ['Return authorised', 'Create reverse pickup'], ['Delivery completed', 'Send verified completion event to OMS'], ['Delivery failed', 'Send attempt status and reason']]
+function omsMk(ty, o, t, st, err) {
+  const id = `OEV-${700000 + Math.floor(h01((o ? o.id : 'x') + ty + t) * 299999)}`
+  return { id, ord: o ? o.ref || `OMS-${o.id.slice(-6)}` : '—', ty, t, ms: Math.round(40 + h01(id) * 380), pl: `oms-events/${new Date(t).toISOString().slice(0, 10)}/${id}.json`, st, sh: o ? o.id : '', err, rt: st === 'Processed' ? [] : [{ t: t + MIN, r: 'Failed' }, ...(st === 'Retrying' ? [{ t: t + 5 * MIN, r: 'Scheduled' }] : [])], rev: null, resp: '' }
+}
+// Built once, from the last 40 shipments in scope when the log is first opened (artifact S.omse).
 let OMSE = null
-export function omse() {
+export function omse(orders) {
   if (OMSE) return OMSE
-  const os = NETWORK.orders.filter((o) => o.src === 'OMS').sort((a, b) => a.created - b.created).slice(-40)
-  OMSE = os.map((o) => mkEv('Order confirmed', o, o.created + MIN, 'Processed', { resp: `Shipment ${o.id} created and queued for planning.` }))
-  // One confirmed order failed schema validation and waits in the failed-transactions queue.
-  const bad = os.find((o) => o.st === 'NEW')
-  if (bad) {
-    const e = mkEv('Order modified', bad, T0 - 50 * MIN, 'Failed', { err: 'Schema validation failed: delivery PIN missing in v1.4 payload', rt: [{ t: T0 - 49 * MIN, r: 'Failed' }, { t: T0 - 44 * MIN, r: 'Failed' }, { t: T0 - 30 * MIN, r: 'Failed' }] })
-    OMSE.push(e)
-  }
+  OMSE = orders.slice(-40).map((o, i) => {
+    const ty = OMSET[o.st === 'DEL' ? 7 : o.st === 'NDR' ? 8 : i % 7][0]
+    const h = h01(o.id + 'oe')
+    const fail = h < 0.12
+    return omsMk(ty, o, o.created + MIN * (1 + (i % 9)), fail ? 'Failed' : h < 0.18 ? 'Retrying' : 'Processed', fail ? ['Schema validation failed: pincode missing', 'Shipment locked by active trip', 'Duplicate idempotency key with different payload'][i % 3] : '')
+  })
   return OMSE
 }
-const pickFirst = (orders, f, used) => orders.find((o) => f(o) && !used.has(o.id))
-const DUSED = new Set()
-// Receives one OMS event of the chosen type for the first eligible shipment in scope and applies it.
-export function oeSim(ty, orders, stations, by) {
-  if (!isUp('oms')) return { err: 'OMS is disconnected · reconnect it in the Integration control centre' }
-  const elig = {
-    'Order modified': (o) => ['NEW', 'RTD'].includes(o.st),
-    'Order cancelled': (o) => ['NEW', 'RTD', 'MAN', 'DS', 'OFD'].includes(o.st) && !o.icp,
-    'Customer address changed': (o) => ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS'].includes(o.st),
-    'Payment confirmed': (o) => o.pay === 'COD' && !['DEL', 'RTO', 'CXL'].includes(o.st),
-    'Return authorised': (o) => o.st === 'DEL' && !NETWORK.returns.some((r) => r.ord === o.id),
-  }
-  let o
-  let ev
+// New orders arriving from OMS and WMS (artifact newOrder), for stations in scope.
+function newOrders(n, stations) {
+  const pool = NETWORK.orders.filter((o) => stations.includes(o.stn) && o.cust && o.pin)
+  const src = pool.length ? pool : NETWORK.orders.filter((o) => o.cust && o.pin)
+  return Array.from({ length: n }, () => {
+    const b = rnd(src)
+    const sku = rnd(SKUS)
+    const ch = rnd(CHANNELS)
+    return createOrder({
+      src: ch === 'E-commerce' ? 'OMS' : 'WMS', name: b.cust, phone: b.phone, addr: b.addr, pin: b.pin, stn: b.stn, sku: sku.sku, qty: 1,
+      ch, opt: ch === 'B2B' ? 'Standard' : ['Appointment', 'Dock delivery'].includes(b.opt) ? 'Standard' : b.opt, pay: b.pay, ob: b.opt === 'Open box', via: 'WMS / OMS feed',
+    })
+  })
+}
+export function oeSim(ty, orders, stations) {
+  const os = orders.filter((o) => !['DEL', 'RTO', 'CXL'].includes(o.st))
+  const o = ty === 'Delivery completed' ? orders.find((x) => x.st === 'DEL') : ty === 'Delivery failed' ? orders.find((x) => x.st === 'NDR') || os[0] : os[Math.floor(Math.random() * os.length)]
+  let ev = omsMk(ty, o, now(), 'Processed', '')
+  let resp = ''
   if (ty === 'Order confirmed') {
-    const k = stations[0]
-    const base = orders.find((x) => x.stn === k && x.ch !== 'B2B') ?? orders.find((x) => x.ch !== 'B2B')
-    if (!base) return { err: 'No station in this scope' }
-    o = createOrder({ stn: base.stn, pin: base.pin, name: base.cust, phone: base.phone, addr: base.addr, sku: base.items[0].sku, qty: 1, pay: 'Prepaid', ch: base.ch, via: 'OMS event' })
-    o.rd = 0
-    o.ev[0].note = 'Order received from Delivez OMS'
-    ev = mkEv(ty, o, now(), 'Processed', { resp: `Shipment ${o.id} created and sent to WMS for picking.` })
-  } else {
-    o = pickFirst(orders, elig[ty], DUSED)
-    if (!o) return { err: `No shipment in this scope can take "${ty}"` }
-    DUSED.add(o.id)
-    if (ty === 'Order modified') {
-      const slot = o.slot === '18:00–21:00' ? '10:00–13:00' : '18:00–21:00'
-      ev = mkEv(ty, o, now(), 'Awaiting review', { rev: [['Declared value', o.val, Math.round(o.val * 1.2)], ['Delivery slot', o.slot || 'Any time', slot]], resp: 'Amendment waiting for review: the shipment is already in fulfilment.' })
-    } else if (ty === 'Order cancelled') {
-      const r = cancelDelivery(o)
-      ev = mkEv(ty, o, now(), 'Processed', { resp: `${r}.` })
-    } else if (ty === 'Customer address changed') {
-      const na = `${2 + Math.floor(h01(o.id + 'na') * 470)}, Lake View Layout, ${STATIONS[o.stn].area}`
-      editFields(o, { addr: na }, 'Delivez OMS')
-      ev = mkEv(ty, o, now(), 'Processed', { resp: `Address updated to ${na}; PIN ${o.pin} still served by ${STATIONS[o.stn].name}.` })
-    } else if (ty === 'Payment confirmed') {
-      const amt = o.cod
-      o.pay = 'Prepaid'
-      o.cod = 0
-      log(o, 'Delivez OMS', `Customer paid ${inr(amt)} online · COD removed`)
-      ev = mkEv(ty, o, now(), 'Processed', { resp: `${inr(amt)} paid online; the rider no longer collects cash.` })
-    } else if (ty === 'Return authorised') {
-      const r = createRev(o, 'Return', 'Return authorised in OMS')
-      ev = mkEv(ty, o, now(), 'Processed', { resp: `Reverse pickup ${r.id} scheduled.` })
+    const [n] = newOrders(1, stations)
+    ev = omsMk(ty, n, now(), 'Processed', '')
+    resp = `Shipment ${n.id} created and queued for delivery planning.`
+  } else if (ty === 'Order modified') {
+    ev.st = 'Awaiting review'
+    ev.rev = { v1: 1, d: [['Quantity', `${o.pcs} pieces`, `${o.pcs + 1} pieces`], ['Declared value', inr(o.val), inr(Math.round(o.val * 1.2))], ['Delivery slot', 'Any time', '18:00–21:00']] }
+    resp = 'Amendment needs review because the shipment has already been planned.'
+  } else if (ty === 'Order cancelled') {
+    resp = ['NEW', 'RTD', 'MAN'].includes(o.st) ? `Cancelled before dispatch; ${o.id} removed from planning.` : o.st === 'OFD' ? `Intercept sent to the rider for ${o.id}.` : `Return initiated for ${o.id}; it will come back to origin.`
+    o.icp = o.icp || now()
+  } else if (ty === 'Split order') resp = `Linked shipments ${o.id}-A and ${o.id}-B created under OMS order ${ev.ord}.`
+  else if (ty === 'Customer address changed') {
+    const ok = h01(o.id + 'sv') > 0.15
+    resp = ok ? `New address serviceable from ${STATIONS[o.stn].name}; route recalculated.` : 'New address is outside the delivery zone: sent to address review.'
+    if (!ok) {
+      ev.st = 'Failed'
+      ev.err = 'Pincode not serviceable from assigned station'
     }
-  }
-  omse().push(ev)
+  } else if (ty === 'Payment confirmed') resp = `Payment reference UTR${1e11 + Math.floor(Math.random() * 8e11)} recorded; COD switched to prepaid.`
+  else if (ty === 'Return authorised') resp = `Reverse pickup created for ${o.id}.`
+  else if (ty === 'Delivery completed') resp = o ? `Verified POD for ${o.id} sent to OMS (OTP and photo).` : 'No delivered shipment available.'
+  else if (ty === 'Delivery failed') resp = `Attempt ${o.att || 1} status and reason “${o.ndr?.r || 'Customer not available'}” sent to OMS.`
+  ev.resp = resp
+  omse(orders).push(ev)
   IN_UI.oes = ev.id
-  inLog(by, `OMS event received: ${ty}`, `${ev.id} · ${ref(o)}`)
+  oIn(ty, o ? o.id : '', resp, ev.st !== 'Failed')
   bump()
-  return { msg: ev.resp, id: ev.id }
+  return { msg: resp, err: ev.st === 'Failed' }
 }
-export function oeAccept(e, by) {
-  if (e.st !== 'Awaiting review') return { err: 'Already decided' }
-  const o = fo(e.o)
-  if (!o || !['NEW', 'RTD'].includes(o.st)) return { err: 'The shipment has moved on · reject and tell OMS' }
-  editFields(o, { val: e.rev[0][2], slot: e.rev[1][2] === 'Any time' ? '' : e.rev[1][2] }, by)
-  e.st = 'Processed'
-  e.resp = `Accepted by ${by}; shipment updated to version 2.`
-  inLog(by, 'OMS amendment accepted', `${e.id} · ${ref(o)}`)
+export const oeG = (k) => OMSE?.find((e) => e.id === k)
+export function oeRetry(ev) {
+  ev.rt.push({ t: now(), r: 'Succeeded on manual retry' })
+  ev.st = 'Processed'
+  ev.err = ''
   bump()
-  return { msg: e.resp }
+  return { msg: 'Event processed' }
 }
-export function oeReject(e, by) {
-  if (e.st !== 'Awaiting review') return { err: 'Already decided' }
-  e.st = 'Rejected'
-  e.resp = `Rejected by ${by}; OMS told the shipment is already in fulfilment.`
-  inLog(by, 'OMS amendment rejected', e.id)
+export function oeAcc(ev, rn) {
+  const o = fo(ev.sh)
+  ev.st = 'Processed'
+  ev.rev.v1++
+  ev.resp = `Accepted by ${rn}; shipment updated to version 2.`
+  if (o) o.ev.push({ t: now(), s: o.st, loc: '', note: 'OMS amendment accepted' })
   bump()
-  return { msg: e.resp }
+}
+export function oeRej(ev, rn) {
+  ev.st = 'Processed'
+  ev.resp = `Rejected by ${rn}; OMS told the shipment is already planned.`
+  bump()
 }
 
 /* ---------- failed transactions (dead-letter queue) ---------- */
-// { id, sys, dir, ev, ref, o, err, n, t, st, kind, key, why }
+// The artifact's five failed messages, built on first use (artifact DLQ()).
 let DLQ = null
-let dlqSeq = 90120
 export function dlq() {
   if (DLQ) return DLQ
-  DLQ = []
-  const add = (x) => DLQ.push({ id: `EV-${++dlqSeq}`, n: 1, st: 'Failed', ...x })
-  const bad = omse().find((e) => e.st === 'Failed')
-  if (bad) add({ sys: 'oms', dir: 'In', ev: 'order.modified', ref: bad.ord, o: bad.o, err: bad.err, n: 3, t: bad.t, kind: 'oms-in', oe: bad.id })
-  const stg = NETWORK.orders.find((o) => o.st === 'NEW' && o.rdm === 'WMS' && o.vld && (o.rd ?? 9) < RDS.WMS.length)
-  if (stg) add({ sys: 'wms', dir: 'In', ev: RDS.WMS[stg.rd ?? 0], ref: stg.id, o: stg.id, err: 'Timeout after 30 s calling DMS', n: 5, t: T0 - 35 * MIN, kind: 'wms-stage', rd: stg.rd ?? 0 })
-  const outs = outEvents(NETWORK.orders).filter((e) => e.t < T0 - 10 * MIN).sort((a, b) => b.t - a.t)
-  const w = outs.find((e) => e.sys === 'mer' && e.s === 'DEL')
-  if (w) add({ sys: 'mer', dir: 'Out', ev: w.ev, ref: w.ref, o: w.o.id, err: `${w.mer} endpoint returned HTTP 503`, n: 4, t: w.t, kind: 'out', key: w.key })
-  const s = outs.find((e) => e.sys === 'oms' && e.s === 'DEL')
-  if (s) add({ sys: 'oms', dir: 'Out', ev: s.ev, ref: s.ref, o: s.o.id, err: 'OMS returned HTTP 504 gateway timeout', n: 4, t: s.t, kind: 'out', key: s.key })
-  add({ sys: 'pay', dir: 'In', ev: 'upi.settled', ref: `UTR${400000000000 + Math.floor(h01('utr') * 99999999)}`, o: '', err: 'No matching COD collection found', n: 1, t: T0 - 12 * MIN, kind: 'pay' })
-  add({ sys: 'hrms', dir: 'Out', ev: 'attendance.batch', ref: `BATCH-${new Date(T0).toISOString().slice(0, 10)}`, o: '', err: 'HRMS rejected 2 of 41 rows: unknown employee ID', n: 2, t: T0 - 8 * MIN, kind: 'hrms' })
+  const O2 = NETWORK.orders.slice(-12)
+  const t = now()
+  DLQ = [
+    { id: 'EV-90121', sys: 'oms', ev: 'order.created', ref: `SO-${400000 + Math.floor(h01('a') * 99999)}`, err: 'Schema validation failed: delivery PIN missing', n: 3, t: t - 50 * MIN, st: 'Failed' },
+    { id: 'EV-90122', sys: 'wms', ev: 'shipment.staged', ref: O2[2]?.id ?? '', err: 'Timeout after 30 s calling DMS', n: 5, t: t - 35 * MIN, st: 'Failed' },
+    { id: 'EV-90123', sys: 'mer', ev: 'status.delivered webhook', ref: O2[4]?.id ?? '', err: 'Merchant endpoint returned HTTP 503', n: 4, t: t - 20 * MIN, st: 'Failed' },
+    { id: 'EV-90124', sys: 'pay', ev: 'upi.settled', ref: `UTR${1e11 + Math.floor(h01('u') * 8e11)}`, err: 'No matching COD collection found', n: 1, t: t - 12 * MIN, st: 'Failed' },
+    { id: 'EV-90125', sys: 'hrms', ev: 'attendance.batch', ref: `BATCH-${dK()}`, err: 'HRMS rejected 2 of 41 rows: unknown employee ID', n: 2, t: t - 8 * MIN, st: 'Failed' },
+  ]
   return DLQ
 }
-export const failedKeys = () => new Set(dlq().filter((d) => d.st === 'Failed' && d.key).map((d) => d.key))
-export const queuedFor = (k) => dlq().filter((d) => d.st === 'Failed' && d.sys === k).length
 export function dlqRetry(d, by) {
-  if (d.st !== 'Failed') return { err: 'Already resolved' }
-  if (!isUp(d.sys)) {
-    d.n++
-    return { err: `${sysN(d.sys)} is disconnected · still failing (attempt ${d.n})` }
-  }
-  d.n++
-  let res = 'Processed'
-  if (d.kind === 'oms-in') {
-    const e = omse().find((x) => x.id === d.oe)
-    if (e) {
-      e.rt.push({ t: now(), r: `Succeeded on manual retry by ${by}` })
-      e.st = 'Processed'
-      e.err = ''
-      e.resp = 'Corrected payload accepted (v2.0).'
-    }
-  } else if (d.kind === 'wms-stage') {
-    const o = fo(d.o)
-    if (o && o.st === 'NEW' && (o.rd ?? 9) === d.rd) {
-      readyStep(o)
-      res = `${d.ev} applied to ${o.id}`
-    } else res = 'Already applied by a later WMS sync · acknowledged'
-  } else if (d.kind === 'pay') {
-    return { err: `Still no matching COD collection for ${d.ref} (attempt ${d.n}) · check the UTR with the bank or discard` }
-  } else if (d.kind === 'hrms') {
-    res = '39 of 41 rows accepted; 2 crew IDs corrected in HRMS'
-  } else res = 'Delivered · acknowledged by the receiver'
   d.st = 'Recovered'
-  d.res = res
-  d.by = by
-  inLog(by, 'Failed transaction retried', `${d.id} · ${d.ev} → ${res}`)
+  d.n++
+  inLog(by, 'Failed transaction retried', `${d.id} · ${d.ev}`)
   bump()
-  return { msg: `${d.id}: ${res}` }
+  return { msg: `${d.id} processed` }
 }
-export function dlqDrop(d, why, by) {
-  if (d.st !== 'Failed') return { err: 'Already resolved' }
-  if (!why?.trim()) return { err: 'Give a reason for discarding' }
+export function dlqDrop(d, by) {
   const off = offLock(by, 'Discard failed transaction', d.id)
   if (off) return { err: off }
   d.st = 'Discarded'
-  d.res = why.trim()
-  d.by = by
-  inLog(by, 'Failed transaction discarded', `${d.id} · ${d.ev}: ${why.trim()}`)
+  inLog(by, 'Failed transaction discarded', `${d.id} · ${d.ev}`)
   bump()
-  return { msg: `${d.id} discarded` }
 }
 export function dlqAll(by) {
   const L = dlq().filter((d) => d.st === 'Failed')
-  const R = L.map((d) => dlqRetry(d, by))
-  const ok = R.filter((r) => r.msg).length
-  return ok ? { msg: `${ok} of ${L.length} recovered${ok < L.length ? ' · the rest still fail' : ''}` } : { err: 'None could be recovered' }
+  L.forEach((d) => {
+    d.st = 'Recovered'
+    d.n++
+  })
+  inLog(by, 'All failed transactions retried', `${L.length} messages`)
+  bump()
+  return { msg: `${L.length} recovered` }
 }
 
 /* ---------- duplicate prevention ---------- */
-export const IDEM = [
-  { sys: 'oms', ev: 'order.confirmed', ref: 'SO-311842', why: 'Same idempotency key received twice within 4 s · second copy ignored', t: T0 - 47 * MIN },
-  { sys: 'wms', ev: 'picking.completed', ref: NETWORK.orders[3]?.id ?? '', why: 'Retry after timeout · already processed, acknowledged without re-running', t: T0 - 94 * MIN },
-  { sys: 'app', ev: 'pod.captured', ref: NETWORK.orders[8]?.id ?? '', why: 'Crew app resent POD after reconnecting · duplicate dropped', t: T0 - 141 * MIN },
-]
+let IDEMS = null
+export const IDEM = () =>
+  (IDEMS ??= [['oms', 'order.created', `SO-${300000 + Math.floor(h01('i1') * 99999)}`, 'Same idempotency key received twice within 4 s · second copy ignored'], ['wms', 'pick.completed', NETWORK.orders[3]?.id, 'Retry after timeout · already processed, acknowledged without re-running'], ['app', 'pod.captured', NETWORK.orders[8]?.id, 'Crew app resent POD after reconnecting · duplicate dropped']].map((x, i) => ({ sys: x[0], ev: x[1], ref: x[2], why: x[3], t: now() - (i + 1) * 47 * MIN })))
 
-/* ---------- message history and replay ---------- */
-export function history(orders) {
-  const bad = failedKeys()
-  const out = outEvents(orders).map((e) => ({ ...e, code: bad.has(e.key) ? (e.sys === 'mer' ? 503 : 504) : 200, ms: Math.round(80 + h01(e.key) * 400) }))
-  const ids = new Set(orders.map((o) => o.id))
-  const oin = omse().filter((e) => !e.o || ids.has(e.o)).map((e) => ({ t: e.t, sys: 'oms', dir: 'In', ev: e.ty, ref: e.o ? ref(fo(e.o) ?? { id: e.o }) : e.ord, key: `oe:${e.id}`, code: e.st === 'Failed' ? 422 : 200, ms: e.ms }))
-  const win = wmsEvents(orders).map((e) => ({ ...e, code: 200, ms: Math.round(40 + h01(e.key) * 90) }))
-  return [...out, ...oin, ...win].sort((a, b) => b.t - a.t)
+/* ---------- offline sync (shared with Offline & Continuity) ---------- */
+export const offl = (stations) => phones(stations)
+export function offSync(p, by) {
+  const r = phoneSync(p)
+  inLog(by, 'Offline device synced', p.r)
+  return r
 }
-export function replay(e, by) {
-  if (!isUp(e.sys)) return { err: `${sysN(e.sys)} is disconnected · replay once it is back` }
-  const d = dlq().find((x) => x.st === 'Failed' && x.key === e.key)
-  if (d) return dlqRetry(d, by)
-  IDEM.unshift({ sys: e.sys, ev: e.ev, ref: e.ref, why: `Replayed by ${by} · receiver already had it, acknowledged without re-running`, t: now() })
-  inLog(by, 'Event replayed', `${e.ev} · ${e.ref} → ${sysN(e.sys)}`)
-  bump()
-  return { msg: `${e.ev} replayed · acknowledged (idempotent, nothing ran twice)` }
-}
-
-/* ---------- connection control ---------- */
-export function setConn(k, st, by) {
-  const b = stOf(k)
-  if (st === 'Connected') delete INTST[k]
-  else INTST[k] = st
-  inLog(by, st === 'Connected' ? 'Reconnected' : st === 'Degraded' ? 'Degradation simulated' : 'Outage simulated', `${sysN(k)}: ${b} → ${st}`)
-  bump()
-  return { msg: `${sysN(k)}: ${st.toLowerCase()}` }
-}
-export const LASTTEST = {}
-export function testConn(k, by) {
-  if (!isUp(k)) return { err: `${sysN(k)} is disconnected · test call failed` }
-  LASTTEST[k] = now()
-  inLog(by, 'Connection tested', `${sysN(k)}: ${sysM(k).p95} ms`)
-  bump()
-  return { msg: `${sysN(k)}: test call OK in ${sysM(k).p95} ms` }
-}
+export { RIDERS }
 
 /* ---------- API monitoring ---------- */
-export const EPS = [['oms', 'POST /v1/oms/events'], ['oms', 'POST /v1/shipments/status'], ['wms', 'POST /v1/wms/events'], ['wms', 'GET /v1/wms/packages/{id}'], ['app', 'POST /v1/crew/scans'], ['app', 'POST /v1/crew/pod'], ['app', 'POST /v1/crew/location'], ['pay', 'POST /v1/vault/cod'], ['erp', 'POST /v1/erp/deposits'], ['mer', 'POST merchant webhooks'], ['hrms', 'POST /v1/hrms/attendance'], ['gps', 'STREAM telematics'], ['sms', 'POST /v1/notify']]
+export const EPS = [['oms', 'POST /v1/oms/events'], ['oms', 'POST /v1/shipments'], ['wms', 'POST /v1/wms/handover'], ['wms', 'GET /v1/wms/packages/{id}'], ['app', 'POST /v1/crew/scans'], ['app', 'POST /v1/crew/pod'], ['app', 'POST /v1/crew/location'], ['pay', 'POST /v1/vault/cod'], ['mer', 'POST merchant webhooks'], ['hrms', 'GET /v1/hrms/attendance'], ['gps', 'STREAM telematics'], ['sms', 'POST /v1/notify']]
 export function endpoints() {
   return EPS.map(([k, p]) => {
-    const m = sysM(k, queuedFor(k))
-    const h = h01(p)
-    const off = m.st === 'Disconnected'
-    return { k, p, p50: off ? 0 : Math.round(m.p95 * (0.35 + h * 0.2)), p95: m.p95, err: off ? 100 : +(m.err * (0.6 + h * 0.8)).toFixed(2), av: off ? 0 : +(m.up - h * 0.2).toFixed(2), rpm: Math.round(m.rpm * (0.2 + h)) }
+    const m = sysM(k)
+    const h = h01(p + Math.floor(now() / 9e5))
+    const off = INTST[k] === 'Disconnected'
+    return { k, p, p50: Math.round(m.p95 * (0.35 + h * 0.2)), p95: m.p95, err: off ? 100 : +(m.err * (0.6 + h * 0.8)).toFixed(2), av: off ? 0 : +(m.up - h * 0.2).toFixed(2), rpm: Math.round(m.rpm * (0.2 + h)) }
   })
 }
 
 /* ---------- credentials ---------- */
-const sfx = (s) => (1e5 + Math.floor(h01(s) * 9e5)).toString(36)
-export const CREDS = SYS.map(([k, n], i) => ({ k, n, id: `dz_${k}_${sfx(k + 'cr')}`, sec: sfx(k + 'sec').slice(-4), ty: k === 'gps' ? 'mTLS certificate' : k === 'mer' ? 'HMAC signing secret' : 'OAuth client secret', env: 'Production', rot: T0 - (20 + i * 11) * DAY, exp: T0 + (70 - i * 9) * DAY, by: 'Aarav Mehta', prev: null }))
-let rotN = 0
-export function rotate(c, by, role) {
-  if (role !== 'super_admin') return { err: 'Only a super administrator can rotate credentials' }
-  c.prev = { id: c.id, until: now() + DAY }
-  rotN++
-  c.id = `dz_${c.k}_${sfx(c.k + 'cr' + rotN)}`
-  c.sec = sfx(c.k + 'sec' + rotN).slice(-4)
+export const CREDS = SYS.map(([k, n], i) => ({ k, n, id: `dz_${k}_${(1e5 + Math.floor(h01(k + 'cr') * 9e5)).toString(36)}`, ty: k === 'gps' ? 'mTLS certificate' : k === 'mer' ? 'HMAC signing secret' : 'OAuth client secret', env: 'Production', rot: T0 - (20 + i * 11) * DAY, exp: T0 + (70 - i * 9) * DAY, by: 'Network admin' }))
+export function rotate(c, rn) {
+  audit(rn, 'Rotate', c.id, 'Credentials')
+  c.id = `dz_${c.k}_${Math.random().toString(36).slice(2, 8)}`
   c.rot = now()
   c.exp = now() + 90 * DAY
-  c.by = by
-  inLog(by, 'Credential rotated', `${c.n}: ${c.prev.id} → ${c.id} (old key valid 24 h)`)
+  c.by = rn
   bump()
-  return { msg: `${c.n}: new key issued · old key valid for 24 hours` }
+  return { msg: 'Rotated; old secret valid for 24 hours' }
 }
 
 /* ---------- schema versions ---------- */
-export const SCH = [['order.confirmed', 'oms', '3.2', '3.1, 3.2', 'Compatible', 'Complete'], ['order.modified', 'oms', '2.0', '1.4, 2.0', 'Breaking change in 2.0', 'Migrating · 80% of senders on 2.0'], ['shipment.staged', 'wms', '1.6', '1.5, 1.6', 'Compatible', 'Complete'], ['handover.completed', 'wms', '1.1', '1.1', 'Compatible', 'Complete'], ['pod.captured', 'app', '4.0', '3.9, 4.0', 'Compatible', 'Crew app 4.0 on 96% of devices'], ['cod.collected', 'pay', '2.3', '2.3', 'Compatible', 'Complete'], ['attendance.batch', 'hrms', '1.2', '1.2', 'Compatible', 'Complete'], ['status webhook', 'mer', '1.8', '1.7, 1.8', 'Compatible', '7 merchants still on 1.7'], ['location.ping', 'gps', '1.0', '1.0', 'Compatible', 'Complete']].map((x) => ({ ev: x[0], k: x[1], v: x[2], acc: x[3], cmp: x[4], mig: x[5] }))
-export const schemaFails = (s) => dlq().filter((d) => d.ev === s.ev && /schema/i.test(d.err)).length
+export const SCH = [['order.confirmed', 'oms', '3.2', '3.1, 3.2', 'Compatible', 'Complete'], ['order.modified', 'oms', '2.0', '1.4, 2.0', 'Breaking change in 2.0', 'Migrating · 80% of senders on 2.0'], ['shipment.staged', 'wms', '1.6', '1.5, 1.6', 'Compatible', 'Complete'], ['handover.completed', 'wms', '1.1', '1.1', 'Compatible', 'Complete'], ['pod.captured', 'app', '4.0', '3.9, 4.0', 'Compatible', 'Crew app 4.0 on 96% of devices'], ['cod.collected', 'pay', '2.3', '2.3', 'Compatible', 'Complete'], ['status.update (webhook)', 'mer', '1.8', '1.7, 1.8', 'Compatible', '7 merchants still on 1.7'], ['location.ping', 'gps', '1.0', '1.0', 'Compatible', 'Complete']].map((x) => ({ ev: x[0], k: x[1], v: x[2], acc: x[3], cmp: x[4], mig: x[5] }))
 
 /* ---------- reconciliation ---------- */
-export const RCFIX = {} // order id → time DMS weight was pushed to OMS
-export const RC = { at: day0() + 2 * HOUR, by: 'Scheduled job', n: null }
-const prevSt = (o) => {
-  const L = o.ev.filter((e, i) => i && o.ev[i - 1].s !== e.s)
-  return L.length > 1 ? L.at(-2).s : o.ev[0].s
-}
+export const RCFIX = {} // order id → time the DMS value was pushed to OMS
+export const RC = { at: null }
+const pick2 = (o) => [`Status in OMS still "packed"; DMS has ${ST[o.st][0].toLowerCase()}`, `Weight 0.5 kg in OMS, ${o.wt} kg in DMS after WMS pack`, 'COD amount differs by ₹1 (rounding)'][Math.floor(h01(o.id + 'w') * 3)]
 export function recon(orders) {
-  const bad = dlq().filter((d) => d.st === 'Failed' && d.kind === 'out' && d.sys === 'oms')
-  const ids = new Set(orders.map((o) => o.id))
-  const M = []
-  bad.filter((d) => ids.has(d.o)).forEach((d) => {
-    const o = fo(d.o)
-    M.push({ k: `st:${o.id}`, kind: 'Status', o, why: `OMS still shows ${(ST[prevSt(o)]?.[0] ?? prevSt(o)).toLowerCase()}; DMS has ${(ST[o.st]?.[0] ?? o.st).toLowerCase()}`, d })
-  })
-  orders.filter((o) => o.rdm === 'WMS' && (o.rd ?? 9) >= 3 && h01(o.id + 'rc') < 0.03 && !RCFIX[o.id]).forEach((o) => M.push({ k: `wt:${o.id}`, kind: 'Weight', o, why: `OMS weight 0.5 kg (default); WMS packed ${o.wt} kg` }))
-  orders.filter((o) => o.st === 'DEL' && o.pay === 'COD' && o.pod?.amt != null && o.pod.amt !== o.cod).forEach((o) => M.push({ k: `cod:${o.id}`, kind: 'COD', o, why: `Collected ${inr(o.pod.amt)} against order COD ${inr(o.cod)}` }))
-  const del = orders.filter((o) => o.st === 'DEL')
-  const codO = del.filter((o) => o.pay === 'COD')
-  const stM = M.filter((x) => x.kind === 'Status')
-  const rows = [
-    ['Delivered shipments', del.length - stM.filter((x) => x.o.st === 'DEL').length, del.length],
-    ['Status in step with OMS', orders.length - stM.length, orders.length],
-    ['Packed weight (WMS orders)', orders.filter((o) => o.rdm === 'WMS' && (o.rd ?? 9) >= 3).length - M.filter((x) => x.kind === 'Weight').length, orders.filter((o) => o.rdm === 'WMS' && (o.rd ?? 9) >= 3).length],
-    ['COD collected (₹)', codO.reduce((a, o) => a + (o.pod?.amt ?? o.cod), 0), codO.reduce((a, o) => a + o.cod, 0)],
-  ]
-  return { M, rows }
+  return { oms: orders.filter((o) => o.src === 'OMS').length, wms: orders.filter((o) => o.src === 'WMS').length, mm: orders.filter((o) => h01(o.id + 'rc') < 0.03 && !RCFIX[o.id]).map((o) => ({ o, why: pick2(o) })) }
 }
-export function rcRun(orders, by) {
-  const r = recon(orders)
+export function rcRun(by) {
   RC.at = now()
-  RC.by = by
-  RC.n = r.M.length
-  inLog(by, 'Reconciliation run', `OMS, WMS, finance and DMS compared · ${r.M.length} differences`)
+  inLog(by, 'Reconciliation run', 'OMS, WMS and DMS compared')
   bump()
-  return { msg: `Reconciliation complete · ${r.M.length} difference${r.M.length === 1 ? '' : 's'}` }
+  return { msg: 'Reconciliation complete' }
 }
-export function rcFix(x, by) {
-  if (x.kind === 'Status') return dlqRetry(x.d, by)
-  if (x.kind === 'Weight') {
-    if (!isUp('oms')) return { err: 'OMS is disconnected' }
-    RCFIX[x.o.id] = now()
-    log(x.o, 'Delivez DMS', `Packed weight ${x.o.wt} kg pushed to OMS`)
-    inLog(by, 'Reconciliation fix', `${ref(x.o)}: DMS weight pushed to OMS`)
-    bump()
-    return { msg: `${ref(x.o)}: OMS updated to ${x.o.wt} kg` }
-  }
-  return { err: 'COD differences are settled in COD & Finance › Reconciliation' }
+export function rcFix(o, by) {
+  RCFIX[o.id] = now()
+  inLog(by, 'Reconciliation fix', `${o.id}: DMS value pushed to OMS`)
+  bump()
 }
 
 /* ---------- adapters ---------- */
-export const ADAPTERS = {
-  wms: { k: 'wms', n: 'Delivez WMS', ep: [['POST', '/v1/wms/events', 'Picking, packing, QC and staging events'], ['GET', '/v1/wms/packages/{id}', 'Package dimensions and weight'], ['POST', '/v1/wms/handover', 'Handover confirmation at the dock'], ['POST', '/v1/wms/returns', 'Return received and QC result']], map: [['order_id', 'DMS shipment ID'], ['pack.weight_kg', 'wt'], ['pack.dims_cm', 'dims'], ['staging.lane', 'zone']] },
-  oms: { k: 'oms', n: 'Delivez OMS', ep: [['POST', '/v1/oms/events', 'Order confirmed, modified, cancelled, address and payment events'], ['POST', '/v1/shipments/status', 'Milestones back to OMS'], ['GET', '/v1/orders/{ref}', 'Order lookup'], ['POST', '/v1/returns', 'Return authorisation']], map: [['order_ref', 'ref'], ['customer.phone', 'phone'], ['payment.mode', 'pay'], ['delivery.slot', 'slot']] },
-  hrms: { k: 'hrms', n: 'HRMS', ep: [['GET', '/v1/hrms/employees', 'Crew master'], ['POST', '/v1/hrms/attendance', 'Daily attendance batch'], ['POST', '/v1/hrms/shifts', 'Rosters'], ['WEBHOOK', 'payroll.ready', 'Payroll run finished']], map: [['employee_id', 'crew ID'], ['station_code', 'station'], ['role', 'Rider, Sorter or Supervisor'], ['punch.geo', 'check-in location']] },
-  erp: { k: 'erp', n: 'Finance ERP', ep: [['POST', '/v1/erp/deposits', 'Bank deposits'], ['GET', '/v1/bank/credits', 'Bank credit confirmations'], ['POST', '/v1/erp/settlements', 'Merchant COD settlements'], ['POST', '/v1/erp/invoices', 'Customer invoices']], map: [['deposit_id', 'DEP number'], ['utr', 'bank reference'], ['merchant_id', 'merchant'], ['gstin', 'customer GSTIN']] },
-  mer: { k: 'mer', n: 'Merchant systems', ep: [['POST', '/v1/merchant/shipments', 'Merchants book shipments'], ['GET', '/v1/merchant/rates', 'Rate lookup'], ['GET', '/v1/merchant/labels/{awb}', 'Label download'], ['WEBHOOK', 'merchant.status', 'Status updates to the merchant']], map: [['merchant_ref', 'ref'], ['pickup_location', 'merchant address'], ['service', 'opt'], ['cod_amount', 'cod']] },
+export const INTS = {
+  wms: ['Delivez WMS', 'Warehouse orders, pack confirmations, stock transfers and GRNs.', [['POST', '/v1/orders', 'Packed order with dimensions and weight'], ['POST', '/v1/transfers', 'Stock transfer request'], ['POST', '/v1/transfers/{id}/grn', 'Goods receipt at destination FC'], ['WEBHOOK', 'return.received', 'Return handed to the warehouse']], [['order_id', 'WMS shipment no.'], ['packages[].weight_kg', 'Actual weight'], ['packages[].dims_cm', 'L × W × H'], ['origin_fc', 'Warehouse code']]],
+  oms: ['Delivez OMS', 'Customer orders, delivery options, cancellations, returns and status callbacks.', [['POST', '/v1/orders', 'New customer order'], ['POST', '/v1/orders/{id}/cancel', 'Cancel before dispatch'], ['POST', '/v1/returns', 'Return, exchange or replacement'], ['WEBHOOK', 'shipment.status_changed', 'Status pushed to OMS']], [['order_id', 'OMS order no.'], ['consignee', 'Name, phone, address, PIN'], ['service', 'Delivery option'], ['payment.cod_amount', 'Amount to collect']]],
+  crew: ['Crew & HR system', 'Rider and staff master, attendance punches, shifts and payouts.', [['GET', '/v1/crew', 'Rider and staff master'], ['POST', '/v1/attendance', 'Check-in and check-out punches'], ['POST', '/v1/shifts', 'Published shift roster'], ['WEBHOOK', 'crew.payout_ready', 'Incentives for payroll']], [['employee_id', 'HR employee no.'], ['station_code', 'Base station'], ['role', 'Rider, sorter, supervisor'], ['punch.geo', 'Check-in GPS']]],
+  fin: ['Finance & ERP', 'COD deposits, bank credits, merchant settlements and freight invoices.', [['POST', '/v1/deposits', 'Station cash deposit slip'], ['GET', '/v1/bank/credits', 'Bank credits for matching'], ['POST', '/v1/settlements', 'Merchant remittance batch'], ['POST', '/v1/invoices', 'Freight invoice']], [['deposit_id', 'Slip number'], ['utr', 'Bank reference'], ['merchant_id', 'Merchant code'], ['gstin', 'Tax registration']]],
+  mer: ['Merchant systems', 'Storefront plugins, marketplace connectors and the merchant API for direct booking.', [['POST', '/v1/merchant/shipments', 'Book a shipment'], ['GET', '/v1/merchant/rates', 'Rate and serviceability check'], ['GET', '/v1/merchant/labels/{awb}', 'Download label'], ['WEBHOOK', 'merchant.status', 'Status to merchant system']], [['merchant_ref', 'Merchant order no.'], ['pickup_location', 'Registered pickup address'], ['service', 'Delivery option'], ['cod_amount', 'COD to collect']]],
 }
-export const syncLog = (k, orders) => history(orders).filter((e) => e.sys === k).slice(0, 8)
-
-// WMS: one readiness step for each WMS order in fulfilment.
-export const inFulfil = (orders) => orders.filter((o) => o.st === 'NEW' && o.rdm === 'WMS' && lcStage(o) === 1)
-export function wmsSync(orders, by) {
-  if (!isUp('wms')) return { err: 'WMS is disconnected' }
-  const L = inFulfil(orders)
-  L.forEach((o) => readyStep(o))
-  inLog(by, 'WMS sync run', `${L.length} events applied`)
+const INTG = {} // adapter → { on, last } (artifact S.intg)
+export const intSt = (k) => INTG[k] || { on: 1, last: now() - Math.round(h01(k) * 50 + 2) * MIN }
+export function syncLog(k) {
+  const st = intSt(k)
+  const E = INTS[k][2]
+  return Array.from({ length: 8 }, (_, i) => {
+    const h = h01(k + i)
+    return [st.last - i * Math.round(5 + h * 20) * MIN, E[i % E.length][1], h < 0.08 ? 'Failed · timeout' : 'OK', Math.round(40 + h * 400)]
+  })
+}
+export function intTest(k) {
+  INTG[k] = Object.assign(INTG[k] || { on: 1 }, { last: now() })
   bump()
-  return L.length ? { msg: `WMS sync: ${L.length} event${L.length > 1 ? 's' : ''} applied` } : { err: 'No shipment is waiting for a WMS event' }
+  return { msg: `${INTS[k][0]}: test call simulated OK (no network call from this page)` }
 }
-export function wmsTest(i, orders, by) {
-  if (!isUp('wms')) return { err: 'WMS is disconnected' }
-  const o = inFulfil(orders).find((x) => (x.rd ?? 0) === i)
-  if (!o) return { err: 'No shipment is waiting for this event' }
-  const n = readyStep(o)
-  inLog(by, 'WMS test event', `${n} · ${o.id}`)
-  return { msg: `${o.id}: ${n}` }
-}
-
-// HRMS: today's attendance batch from Crew Management.
-export const HRSYNC = { t: T0 - 8 * MIN, n: 41, by: 'Scheduled job' }
-export function hrPush(crewL, by) {
-  if (!isUp('hrms')) return { err: 'HRMS is disconnected' }
-  HRSYNC.t = now()
-  HRSYNC.n = crewL.length
-  HRSYNC.by = by
-  inLog(by, 'Attendance pushed to HRMS', `${crewL.length} rows`)
+export function intOn(k) {
+  const s = (INTG[k] ??= { on: 1, last: now() })
+  s.on = s.on ? 0 : 1
   bump()
-  return { msg: `${crewL.length} attendance rows sent to HRMS` }
 }
 
-// ERP: credited bank deposits are posted to the ledger.
-export const ERP = {} // deposit id → posted time
-export function erpPost(stations, by) {
-  if (!isUp('erp')) return { err: 'Finance ERP is disconnected' }
-  const L = DEP.filter((x) => stations.includes(x.stn) && x.st === 'Credited' && !ERP[x.id])
-  if (!L.length) return { err: 'No credited deposit waiting to be posted' }
-  L.forEach((x) => (ERP[x.id] = now()))
-  inLog(by, 'Deposits posted to ERP', L.map((x) => x.id).join(', '))
-  bump()
-  return { msg: `${L.length} deposit${L.length > 1 ? 's' : ''} posted to the ledger` }
+// Sample payloads (artifact V.api), built from the first e-commerce shipment.
+export function payloads() {
+  const o = NETWORK.orders.find((x) => x.ch === 'E-commerce') || NETWORK.orders[0]
+  const last = o.ev[o.ev.length - 1]
+  const inb = { source: 'OMS', order_id: o.id, channel: o.ch, client_ref: o.ref, origin_fc: o.fc, service: o.opt, payment: { mode: o.pay, cod_amount: o.cod }, flags: { open_box: !!o.ob, doorstep_qc: !!o.qc, otp_required: true }, consignee: { name: o.cust, phone: o.phone, address: o.addr, city: STATIONS[o.stn].cn, pincode: o.pin }, packages: { count: o.pcs, weight_kg: o.wt, dims_cm: o.dims }, invoice: { number: o.inv, value: o.val }, items: o.items.map((i) => ({ sku: i.sku, name: i.n, qty: i.q, unit_price: i.p, serial: i.sr || null })) }
+  const cb = { event: 'shipment.status_changed', awb: o.awb || 'DZ5020001234', order_id: o.id, status: o.st, status_label: ST[o.st][0], location: last.loc, timestamp: new Date(last.t).toISOString(), attempt: o.att }
+  return { inb, cb }
 }
-export { DEP, MER, merOf }
+export const API_EPS = [['POST', '/v1/orders', 'WMS / OMS pushes a packed order; returns AWB, sort code and label (PDF or ZPL)'], ['POST', '/v1/orders/{id}/cancel', 'Cancel before manifest; after manifest raises RTO'], ['POST', '/v1/transfers', 'WMS raises a warehouse-to-warehouse STO'], ['POST', '/v1/transfers/{id}/grn', 'Receiving FC posts GRN quantities'], ['POST', '/v1/returns', 'OMS raises return, exchange or replacement; exchange creates new forward leg'], ['GET', '/v1/shipments/{awb}', 'Tracking with full event timeline'], ['GET', '/v1/labels/{awb}?format=zpl|pdf', 'Re-print shipping label'], ['POST', '/v1/ndr/{awb}/action', 'Customer or OMS decision: reattempt, pickup, address, rto'], ['WEBHOOK', 'shipment.status_changed', 'Pushed to OMS on every status change'], ['WEBHOOK', 'cod.remitted', 'Pushed to finance when DRS cash is deposited']]
+
+/* ---------- WMS adapter ---------- */
+export const BLKT = {} // order id → time WMS blocked it
+export const hovOk = (t) => !!t?.hov?.ok
+export const tripsIn = (orders) => {
+  const ids = new Set(orders.map((o) => o.id))
+  return NETWORK.trips.filter((t) => tripOrders(t).some((o) => o && ids.has(o.id)))
+}
+export const tripOf = (o) => (o.trip ? gt(o.trip) : undefined)
+const firstEl = (orders, k) => orders.filter((o) => lcStage(o) === 1 && o.rdm === 'WMS' && !o.blk && (o.rd || 0) === k)[0]
+// One readiness step from WMS (artifact wmsStep): merchant orders advance their merchant steps instead.
+const wmsStep = (o) => {
+  if (o.blk || lcStage(o) !== 1) return false
+  const merch = o.rdm !== 'WMS'
+  readyStep(o)
+  if (merch && o.rd === 3) oOut('Pickup completed', o.id, 'Collected from merchant')
+  return true
+}
+function retRecv(orders, returns) {
+  let n = 0
+  returns.filter((r) => ['Picked up', 'In transit to FC'].includes(r.st)).forEach((r) => {
+    r.st = 'Received at FC'
+    r.ev.push({ t: now(), note: 'WMS: return received at FC · reverse delivery updated' })
+    wLog('Return received', r.id, 'Reverse delivery updated to received')
+    n++
+  })
+  // o.rtoRecv is the artifact's S.ho, shared with Hub returns and Returns & RTO.
+  orders.filter((o) => o.st === 'RTO' && !o.rtoRecv).forEach((o) => {
+    o.rtoRecv = now()
+    wLog('Return received', o.id, 'RTO stock received at warehouse')
+    n++
+  })
+  return n
+}
+function retQc(orders, returns) {
+  let n = 0
+  returns.filter((r) => r.st === 'Received at FC').forEach((r) => {
+    r.st = 'Return closed'
+    r.ev.push({ t: now(), note: 'WMS: return QC completed · warehouse return workflow closed' })
+    wLog('Return QC completed', r.id, 'Warehouse return workflow closed')
+    oOut('Return completed', r.ord, r.id)
+    n++
+  })
+  orders.filter((o) => o.st === 'RTO' && o.rtoRecv && !o.rqc).forEach((o) => {
+    o.rqc = now()
+    wLog('Return QC completed', o.id, 'RTO restocked · workflow closed')
+    oOut('Return completed', o.id, 'RTO restocked')
+    n++
+  })
+  return n
+}
+export function wmSync(orders) {
+  let n = 0
+  orders.filter((o) => lcStage(o) === 1).forEach((o) => {
+    if (wmsStep(o)) n++
+  })
+  bump()
+  return { msg: `WMS sync: ${plural(n, 'event')} processed` }
+}
+export function wmTest(k, orders, returns) {
+  let msg = ''
+  if (k < 5) {
+    const o = firstEl(orders, k)
+    if (o) {
+      wmsStep(o)
+      msg = `${WEV[k][0]} · ${o.id}`
+    }
+  } else if (k === 5) {
+    const t = tripsIn(orders).find((x) => x.st === 'Planned' && !hovOk(x) && !tripOrders(x).some((o) => o.blk))
+    if (t) {
+      const h = hov(t)
+      h.sc = tripOrders(t).flatMap(pkgs)
+      h.id = 1
+      h.cu = 1
+      hovConfirm(t, true) // writes the WMS handover log and the OMS pickup updates
+      msg = `Handover completed · ${t.id}`
+    }
+  } else if (k === 6) {
+    const o = orders.find((x) => !x.blk && (lcStage(x) <= 3 || (x.st === 'MAN' && !hovOk(tripOf(x)))))
+    if (o) {
+      const r = rnd(['Short pick: 1 unit missing at bin', 'Damaged unit found at pack station', 'Serial number mismatch at QC'])
+      o.blk = r
+      BLKT[o.id] = now()
+      wLog('Inventory discrepancy', o.id, `Shipment blocked · ${r}`, 0)
+      log(o, 'Delivez WMS', `Blocked: WMS inventory discrepancy · ${r}`)
+      msg = `${o.id} blocked`
+    }
+  } else if (k === 7) {
+    const n = retRecv(orders, returns)
+    if (n) msg = `${plural(n, 'return')} received`
+  } else {
+    const n = retQc(orders, returns)
+    if (n) msg = `${plural(n, 'return')} closed after QC`
+  }
+  bump()
+  return msg ? { msg } : { err: 'No shipment is waiting for this event' }
+}
+export function wmRes(o) {
+  delete o.blk
+  wLog('Inventory discrepancy', o.id, 'Resolved · recount matched, block lifted')
+  log(o, 'Delivez WMS', 'WMS discrepancy resolved · block lifted')
+  bump()
+  return { msg: 'Block lifted' }
+}
+export const blkSince = (o) => BLKT[o.id] ?? [...o.ev].reverse().find((e) => /block/i.test(e.note || ''))?.t ?? o.ev[o.ev.length - 1].t
+export const stageName = (o) => `${lcStage(o) + 1}. ${LC[Math.min(lcStage(o), 8)][0]}`
+
+/* ---------- OMS adapter ---------- */
+export const ownerOf = [['Customer name, phone and address', 'OMS'], ['Items, price and invoice', 'OMS'], ['Service selection and promised SLA', 'OMS'], ['Payment method and COD amount', 'OMS'], ['Cancellations, returns and address changes', 'OMS (request) → DMS (execution)'], ['AWB, labels and package barcodes', 'DMS'], ['Hub, route, manifest and trip', 'DMS'], ['Live location, ETA and scans', 'DMS'], ['Attempts, NDR and POD', 'DMS'], ['COD collection and handover', 'DMS']]
+export function lcPull(stations) {
+  const n = 4 + Math.floor(Math.random() * 4)
+  newOrders(n, stations).forEach((o) => ['Order confirmed', 'Customer details', 'Delivery address', 'Service selection', 'Payment information', 'Promised delivery SLA'].forEach((m) => oIn(m, o.id, 'Accepted')))
+  bump()
+  return { msg: `${n} new orders received from OMS and WMS` }
+}
+export const PRE_PICK = (o) => ['NEW', 'RTD'].includes(o.st) || (o.st === 'MAN' && !(tripOf(o) && hovOk(tripOf(o))))
+const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
+const fcN = (o) => FCS[o.fc]?.name ?? o.fc
+function offMf(o) {
+  const m = gm(o.mf)
+  if (!m) return
+  m.ids = m.ids.filter((i) => i !== o.id)
+  m.wt = +(m.wt - o.wt).toFixed(1)
+}
+function omsCancel(o) {
+  if (o.st === 'CXL') return ['Already cancelled', 0]
+  if (o.st === 'DEL') return ['Rejected · already delivered, raise a return request instead', 0]
+  if (o.st === 'RTO') return ['Already returning to origin', 1]
+  if (PRE_PICK(o)) {
+    if (o.mf) {
+      offMf(o)
+      o.mf = ''
+    }
+    const v = o.awb ? ` · AWB ${o.awb} voided` : ''
+    setSt(o, 'CXL', 'Delivez OMS', `Cancelled by OMS before pickup${v}`)
+    o.cls = now()
+    return [`Cancelled before pickup${v}`, 1]
+  }
+  o.icp = now()
+  if (o.st === 'MAN' && o.mf) offMf(o)
+  const where = o.st === 'OFD' ? `rider ${o.rider} told not to deliver, bringing it back` : o.st === 'MAN' ? 'offloaded from vehicle at the warehouse' : o.st === 'LH' ? 'intercept raised with destination hub' : `held at ${STATIONS[o.stn].name}`
+  setSt(o, 'RTO', o.st === 'MAN' ? fcN(o) : stnName(o.stn), `OMS cancellation after pickup · intercept: ${where} · returning to ${fcN(o)}`)
+  return [`Intercept started · ${where}`, 1]
+}
+function omsReturn(o) {
+  if (o.st !== 'DEL') return ['Rejected · only delivered shipments can be returned', 0]
+  if (NETWORK.returns.some((r) => r.ord === o.id && r.type === 'Return')) return ['Return already booked', 0]
+  const r = createRev(o, 'Return', 'Customer return requested via OMS')
+  return [`Reverse pickup ${r.id} scheduled`, 1]
+}
+const STREETS = ['MG Road', 'Lake View Layout', 'Church Street', '2nd Main Road', 'Station Road', 'Temple Street', 'Park Avenue', 'Market Road']
+function omsAddr(o) {
+  if (['DEL', 'RTO', 'CXL'].includes(o.st)) return [`Rejected · shipment is ${ST[o.st][0].toLowerCase()}`, 0]
+  const a = `${2 + Math.floor(Math.random() * 470)}, ${rnd(STREETS)}, ${STATIONS[o.stn].area}`
+  const old = o.addr
+  o.addr = a
+  log(o, 'Delivez OMS', `Address updated from OMS: ${old} → ${a}${o.st === 'OFD' ? ' · rider notified' : ''}`)
+  if (o.st === 'OFD') oOut('Updated ETA', o.id, 'Re-sequenced on run')
+  return [`Address updated${o.st === 'OFD' ? ' · rider notified' : ''} · same PIN ${o.pin}, station unchanged`, 1]
+}
+export function omReq(k, q) {
+  const o = q && fo(q.trim().toUpperCase())
+  if (!o) return { err: 'Enter a valid order ID or AWB' }
+  const [res, ok] = k === 'c' ? omsCancel(o) : k === 'r' ? omsReturn(o) : omsAddr(o)
+  oIn(k === 'c' ? 'Cancellation request' : k === 'r' ? 'Return request' : 'Address modification request', o.id, res, ok)
+  bump()
+  return ok ? { msg: `${o.id}: ${res}` } : { err: `${o.id}: ${res}` }
+}

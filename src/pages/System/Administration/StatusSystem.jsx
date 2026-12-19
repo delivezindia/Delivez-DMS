@@ -1,34 +1,30 @@
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { ST } from '@/data/network.js'
-import { Badge, Card, Grid, PageHead, Table, Td } from '@/components/ui'
-import { PST, SMACH, ST2P } from './services/admin.js'
-import { PB } from './components/shared.jsx'
+import { Card, Grid, PageHead, Table, Td } from '@/components/ui'
+import { PST, SMACH } from './services/admin.js'
+import { PB, PDOT } from './components/shared.jsx'
 
-/* ---------- Status system ---------- */
+/* ---------- Universal status system (artifact pf-status) ---------- */
 export default function StatusSystem() {
-  const { orders } = useNetwork()
-  const n = (p) => orders.filter((o) => ST2P[o.st] === p).length
+  useNetwork()
   return (
     <>
-      <PageHead title="Universal status system" sub="Shared presentation states used for badges and colours everywhere. Shipments, trips, bags, returns and COD keep their own state machines and map onto these." />
-      <Grid cols="g21">
-        <Card title="Shipment state machine">
-          <Table cols={['Own state', 'Shown as', 'Shipments now#']}>
-            {Object.keys(ST).map((k) => <tr key={k}><Td><Badge tone={ST[k][1]}>{ST[k][0]}</Badge> <small className="font-mono text-muted">{k}</small></Td><Td><PB p={ST2P[k]} /></Td><Td num>{orders.filter((o) => o.st === k).length}</Td></tr>)}
-          </Table>
-        </Card>
-        <Card title="Shared states">
-          <Table cols={['State', 'Shipments#']}>
-            {PST.map(([p]) => <tr key={p}><Td><PB p={p} /></Td><Td num>{n(p) || '—'}</Td></tr>)}
-          </Table>
-        </Card>
-      </Grid>
+      <PageHead title="Universal status system" sub="Shared presentation states, used for badges and colours everywhere. Orders, shipments, packages, trips, bags, returns and financial transactions keep their own state machines and map onto these." />
       <Grid>
-        {SMACH.map(([nm, L]) => (
-          <Card key={nm} title={`${nm} state machine`}>
-            <Table cols={['Own state', 'Shown as']}>{L.map(([a, b]) => <tr key={a}><Td>{a}</Td><Td><PB p={b} /></Td></tr>)}</Table>
-          </Card>
-        ))}
+        <div className="self-start rounded-2xl bg-[#111214] p-4 text-[#f1f1ee]">
+          {PST.map(([n, c]) => (
+            <div key={n} className="flex items-center justify-between gap-3 border-b border-white/10 py-2 last:border-0">
+              <span><i className={`mr-2.5 inline-block size-2 rounded-full align-middle ${PDOT[c]}`} />{n}</span>
+              <PB p={n} dark />
+            </div>
+          ))}
+        </div>
+        <div>
+          {SMACH.map(([n, f]) => (
+            <Card key={n} title={`${n} state machine`}>
+              <Table cols={['Own state', 'Shown as']}>{f().map(([a, b]) => <tr key={a}><Td>{a}</Td><Td><PB p={b} /></Td></tr>)}</Table>
+            </Card>
+          ))}
+        </div>
       </Grid>
     </>
   )

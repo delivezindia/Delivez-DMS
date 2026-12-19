@@ -112,6 +112,10 @@ export function inPoly(pt, P) {
 export const slotCap = (k, s) => UI_STATE.slotCap[`${k}|${s}`] ?? (RIDERS[k] || []).length * 5
 export const slotClosed = (k, s, d) => !!UI_STATE.slotOff[`${k}|${s}|${d}`] || UI_STATE.blackouts.some((b) => b.k === k && b.d === ymd(d))
 export const slotUsed = (k, s, d) => NETWORK.orders.filter((o) => o.stn === k && o.slot === s && dayOf(o.sla) === d && !['DEL', 'RTO', 'CXL'].includes(o.st)).length
+// Live checkout holds (Slot management › Reserve, 15 minutes each).
+export const slotHolds = (k, s, d) => UI_STATE.slotRes.filter((r) => r.exp > Date.now() && r.k === k && r.s === s && r.d === d).length
+// Booked shipments plus live holds: what a slot has left to offer.
+export const slotTaken = (k, s, d) => slotUsed(k, s, d) + slotHolds(k, s, d)
 export const slotsOf = (k) => SLOTS.concat(UI_STATE.slotExtra[k] || [])
 
 /* ---------- capacity ---------- */
@@ -168,12 +172,16 @@ export function reserveCap(k, d, n, what) {
   CAPX.res.push({ k, d: ymd(d), n, for: what })
   bump()
 }
+// Riders on the roster of station k (the most that can be shifted out of it).
+export const ridersAt = (k) => (RIDERS[k] || []).length
 // Adds n riders from station `from` to k's roster for day d (Crew roster cover, artifact capShift).
 export function shiftRiders(k, from, d, n) {
   const R = RIDERS[from] || []
+  if (!Number.isInteger(n) || n < 1 || n > R.length) return false
   const L = (REPS[`${k}|${ymd(d)}`] ??= [])
   for (let i = 0; i < n; i++) L.push(`${R[i % R.length]} (from ${STATIONS[from].name})`)
   bump()
+  return true
 }
 
 /* ---------- delivery promise ---------- */
@@ -230,10 +238,10 @@ export function promise(fc, k, opt, t0 = Date.now(), pin) {
   if (moved) steps.push(['Capacity', `Station over capacity · moved ${plural(moved, 'day')}`, 0])
   let win
   if (opt === 'Scheduled slot') {
-    let sl = SLOTS.find((x) => +x.slice(0, 2) >= w && !slotClosed(k, x, d) && slotUsed(k, x, d) < slotCap(k, x))
+    let sl = SLOTS.find((x) => +x.slice(0, 2) >= w && !slotClosed(k, x, d) && slotTaken(k, x, d) < slotCap(k, x))
     if (!sl) {
       d += DAY
-      sl = SLOTS.find((x) => !slotClosed(k, x, d) && slotUsed(k, x, d) < slotCap(k, x)) || SLOTS[0]
+      sl = SLOTS.find((x) => !slotClosed(k, x, d) && slotTaken(k, x, d) < slotCap(k, x)) || SLOTS[0]
     }
     win = sl
   } else win = `${pad(w + 1)}:00–${pad(Math.min(21, w + 8))}:00`

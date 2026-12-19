@@ -6,7 +6,7 @@ import { RED, say, useFin } from './components/parts.jsx'
 
 /* ---------- Merchant settlements ---------- */
 export default function MerchantSettlements({ readOnly }) {
-  const { orders } = useFin()
+  const { orders, user } = useFin()
   const toast = useToast()
   const done = new Set(SET.flatMap((s) => s.ids))
   const sum = (L) => L.reduce((a, o) => a + o.cod, 0)
@@ -43,7 +43,7 @@ export default function MerchantSettlements({ readOnly }) {
       </Card>
       <Card title="Settlements">
         <Table empty cols={['Batch', 'Merchant', 'Amount#', 'Created', 'Status', 'UTR']}>
-          {SET.slice().reverse().map((s) => <tr key={s.id}><Td className="font-mono">{s.id}</Td><Td>{s.m}</Td><Td num>{inr(s.amt)}</Td><Td>{fT(s.t)}</Td><Td><Badge tone={s.st === 'Paid' ? 'g' : 'y'}>{s.st}</Badge></Td><Td>{s.utr ? s.utr : !readOnly && <Button small onClick={() => setPay(s)}>Mark paid</Button>}</Td></tr>)}
+          {SET.slice().reverse().map((s) => <tr key={s.id}><Td className="font-mono">{s.id}</Td><Td>{s.m}</Td><Td num>{inr(s.amt)}</Td><Td>{fT(s.t)}</Td><Td><Badge tone={s.st === 'Paid' ? 'g' : 'y'}>{s.st}</Badge></Td><Td>{s.utr ? s.utr : !readOnly && <Button small onClick={() => say(toast, setPay(s, user.name))}>Mark paid</Button>}</Td></tr>)}
         </Table>
       </Card>
     </>

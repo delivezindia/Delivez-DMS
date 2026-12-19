@@ -1,33 +1,30 @@
 import { useState } from 'react'
-import { useAuth } from '@/context/AuthContext.jsx'
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { Badge, Button, Card, Grid, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { fT } from '@/utils/format.js'
-import { DOCS, DSAMP, docCreate, extract } from './services/ai.js'
-import { say } from './components/shared.jsx'
+import { Badge, Button, Card, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
+import { DSAMP, docCreate, docPin, extract } from './services/ai.js'
+import { say, useRn } from './components/shared.jsx'
 
 /* ---------- AI Document Processing ---------- */
 export default function AiDocs({ readOnly }) {
   useNetwork()
-  const { user } = useAuth()
+  const rn = useRn()
   const toast = useToast()
-  const [t, setT] = useState(DSAMP.inv)
-  const F = extract(t)
-  const pin = F.find((f) => f[0] === 'Delivery PIN')[1]
+  const [t, setT] = useState('')
+  const F = t ? extract(t) : []
+  const pin = t && docPin(Object.fromEntries(F))
   return (
     <>
-      <PageHead title="AI Document Processing" sub="Reads invoices, e-way bills and lorry receipts and pulls out the shipment and transport details. Fields it cannot find are left for a person to check." />
-      <Grid>
-        <Card title="Document text">
-          <div className="mb-2 flex flex-wrap gap-2">{[['inv', 'Invoice'], ['ewb', 'E-way bill'], ['lr', 'Lorry receipt']].map(([k, n]) => <Button key={k} small onClick={() => setT(DSAMP[k])}>Load sample {n.toLowerCase()}</Button>)}</div>
-          <textarea className={`${inputCls} min-h-[260px] w-full font-mono text-[13px]`} value={t} onChange={(e) => setT(e.target.value)} aria-label="Document text" />
-        </Card>
+      <PageHead title="AI Document Processing" sub="Reads invoices, e-way bills and lorry receipts and pulls out the shipment and transport details. Low-confidence fields are left for a person to check." />
+      <Card title="Document text">
+        <p className="mb-1.5 text-[13.5px] text-muted">Paste text from a scanned document, or load a sample: {[['inv', 'invoice'], ['ewb', 'e-way bill'], ['lr', 'lorry receipt']].map(([k, n], i) => <span key={k}>{i > 0 && ' · '}<button className="font-semibold text-info hover:underline" onClick={() => setT(DSAMP[k])}>{n}</button></span>)}</p>
+        <textarea rows={8} className={`${inputCls} w-full py-2 font-mono text-[13px]`} value={t} onChange={(e) => setT(e.target.value)} aria-label="Document text" />
+      </Card>
+      {t && (
         <Card title="Extracted fields">
-          <Table cols={['Field', 'Value', 'Confidence']}>{F.map(([k, v]) => <tr key={k}><Td>{k}</Td><Td className="font-mono text-[13.5px]">{v || '—'}</Td><Td>{v ? <Badge tone="g">Found</Badge> : <Badge tone="y">Check by hand</Badge>}</Td></tr>)}</Table>
-          {!readOnly && <div className="mt-3">{pin ? <Button variant="primary" onClick={() => say(toast, docCreate(t, user?.name ?? 'Unknown'))}>Create shipment to PIN {pin}</Button> : <p className="font-semibold text-accent">No serviceable delivery PIN found</p>}</div>}
+          <Table cols={['Field', 'Value', 'Confidence']}>{F.map(([k, v]) => <tr key={k}><Td>{k}</Td><Td className="font-mono text-[13.5px]">{v || <span className="font-sans text-muted">Not found</span>}</Td><Td>{v ? <Badge tone="g">High</Badge> : <Badge tone="n">Check by hand</Badge>}</Td></tr>)}</Table>
+          <div className="mt-2.5">{pin ? !readOnly && <Button variant="yellow" onClick={() => say(toast, docCreate(t, rn))}>Create shipment from this document</Button> : <span className="text-[13.5px] text-muted">No serviceable delivery PIN found</span>}</div>
         </Card>
-      </Grid>
-      {DOCS.length > 0 && <Card title="Shipments created from documents"><Table cols={['Created', 'Shipment', 'Document', 'By']}>{DOCS.slice().reverse().map((d) => <tr key={d.o}><Td>{fT(d.t)}</Td><Td className="font-mono">{d.o}</Td><Td className="font-mono text-[13px]">{d.key.slice(0, 40)}</Td><Td>{d.by}</Td></tr>)}</Table></Card>}
+      )}
     </>
   )
 }

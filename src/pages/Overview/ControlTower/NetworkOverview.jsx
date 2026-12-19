@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { DATE_RANGES } from '@/config/scope.js'
 import { STATIONS, FULFILMENT_CENTRES } from '@/config/scope.js'
-import { CHANNELS, HOUR, HUBS, NETWORK, PIPELINE, SKUS, ST, stationCity } from '@/data/network.js'
+import { HOUR, HUBS, NETWORK, PIPELINE, SKUS, ST, stationCity } from '@/data/network.js'
 import { createOrder } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { Bars, Button, Card, Empty, Grid, Kpis, Note, PageHead, StatusBadge, Table, Td, useToast } from '@/components/ui'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
@@ -14,7 +14,7 @@ const KPI = [
   ['NEW', 'New from WMS/OMS', '/delivery-management/all-deliveries'],
   ['RTD', 'Ready to dispatch', '/outbound-dispatch/dispatch-planning'],
   ['LH', 'On line-haul', '/transport-management/line-haul-and-feeder-trips'],
-  ['INB', 'Inbound due', '/hub-operations/inbound-receiving'],
+  ['INB', 'Inbound due', '/lastmile-dispatch/manual-dispatch'],
   ['DS', 'At stations', '/lastmile-dispatch/manual-dispatch'],
   ['OFD', 'Out for delivery', '/lastmile-dispatch/riders-on-run'],
   ['DEL', 'Delivered', '/lastmile-dispatch/riders-on-run', 'k'],
@@ -28,18 +28,25 @@ const Row = ({ label, children }) => (
   </div>
 )
 
-// "Pull 5 new orders from WMS/OMS": five sample orders arrive at order intake, for stations in the current scope.
+// "Pull 5 new orders from WMS/OMS": five sample orders arrive at "Order received" (not yet validated,
+// readiness not started), for stations in the current scope. Channel, source, service and payment as OMS / WMS push them.
 function pullOrders(stations) {
   const pool = NETWORK.orders.filter((o) => stations.includes(o.stn) && o.cust && o.pin)
   const src = pool.length ? pool : NETWORK.orders.filter((o) => o.cust && o.pin)
+  const pick = (L) => L[Math.floor(Math.random() * L.length)]
   for (let i = 0; i < 5; i++) {
-    const b = src[Math.floor(Math.random() * src.length)]
-    const sku = SKUS[Math.floor(Math.random() * SKUS.length)]
-    const ch = CHANNELS[Math.floor(Math.random() * CHANNELS.length)]
-    createOrder({
-      src: ch === 'E-commerce' ? 'OMS' : 'WMS', name: b.cust, phone: b.phone, addr: b.addr, pin: b.pin, stn: b.stn, sku: sku.sku, qty: 1,
-      ch, opt: ch === 'B2B' ? 'Standard' : b.opt === 'Appointment' || b.opt === 'Dock delivery' ? 'Standard' : b.opt, pay: b.pay, ob: b.opt === 'Open box', via: 'WMS / OMS feed',
+    const b = pick(src)
+    const ch = pick(['E-commerce', 'E-commerce', 'E-commerce', 'D2C', 'D2C', 'B2B'])
+    const b2b = ch === 'B2B'
+    const sku = pick(SKUS)
+    const opt = b2b ? pick(['Appointment', 'Dock delivery']) : pick(['Standard', 'Standard', 'Standard', 'Express', 'Same day', 'Scheduled slot', 'Pickup point', 'Open box'])
+    const o = createOrder({
+      src: b2b ? 'WMS' : pick(['OMS', 'OMS', 'WMS']), name: b.cust, phone: b.phone, addr: b.addr, pin: b.pin, stn: b.stn, sku: sku.sku, qty: b2b ? 6 : 1,
+      ch, opt, pay: b2b ? 'Credit' : Math.random() < 0.4 ? 'COD' : 'Prepaid', ob: opt === 'Open box', gst: b2b ? `29AABKC${1000 + Math.floor(Math.random() * 9000)}F1Z${1 + Math.floor(Math.random() * 9)}` : '',
+      slot: opt === 'Scheduled slot' ? pick(['10:00–13:00', '13:00–16:00', '16:00–19:00', '19:00–21:00']) : opt === 'Appointment' ? pick(['10:30 dock slot', '14:00 dock slot']) : '',
+      via: 'WMS / OMS feed', validate: false,
     })
+    o.ev[0].note = `Order pushed from ${o.src} (${o.ch})`
   }
 }
 

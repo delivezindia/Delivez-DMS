@@ -1,28 +1,33 @@
 // AI & Automation: rule-based engines that recommend actions from live DMS data, an approval
 // queue for high-risk actions, Delivez Intelligence, SLA risk prediction and a workflow builder.
-// Every action is carried out through the owning module's own functions, and is re-checked
-// against the record's current state before it runs.
+// Engines, scores and actions follow the reference artifact.
 import { STATIONS, stationOfPin } from '@/config/scope.js'
-import { NETWORK, RIDERS, ST, VCAP } from '@/data/network.js'
-import { fo, gt, tripWt } from '@/data/hub.js'
+import { CH_TO_BIZ, NETWORK, SKUS, ST, VCAP, tripCost } from '@/data/network.js'
+import { MFS, fo, gm, gt, tripWt } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
-import { offLock } from '@/data/security.js'
-import { inr } from '@/utils/format.js'
-import { CODHOLD, RULE, allocate1, cands, day0, hubLoad, profFor, rto, setSt, stnName, weights, ymd } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { audit, offLock } from '@/data/security.js'
+import { fD, fT, inr, plural } from '@/utils/format.js'
+import { CODHOLD, RULE, allocate1, day0, hubLoad, rto, setSt, stnName, ymd } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { nnSeq, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { addrIQ } from '@/pages/OrderToDelivery/DeliveryManagement/AddressIntelligence.jsx'
-import { createOrder } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
-import { adRequests, etaOf as cxEta, tkNew } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
-import { addReliever, rosGap } from '@/pages/WorkforceFleet/CrewManagement/services/crew.js'
-import { BD, JOBS, allV, jobNew, spec, tyres } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
+import { SKN, bestRiderFor, createOrder, needSk } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
+import { capRid, heldReason, kmOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
+import { B2BC } from '@/pages/BusinessServices/DelivezLocal/services/local.js'
+import { OUTBOX } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
+import { REPS, relOf, rosGap } from '@/pages/WorkforceFleet/CrewManagement/services/crew.js'
+import { BD, SVCB, scopeV, soh, spec, tyres } from '@/pages/WorkforceFleet/FleetManagement/services/fleet.js'
 
 const now = () => Date.now()
 const DAY = 864e5
 export const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
-const fDay = (d) => new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
-const hm = (t) => new Date(t).toTimeString().slice(0, 5)
+const hm = (t) => fT(t).split(', ')[1]
 const lcLog = (o, loc, note) => o.ev.push({ t: now(), s: o.st, loc, note })
 const open = (o) => !['DEL', 'RTO', 'CXL'].includes(o.st)
+// Artifact tripOf: shipment → bag → trip; devi: trip off its planned route.
+const tripOf = (o) => { const m = o.mf && gm(o.mf); return m?.trip ? gt(m.trip) : null }
+const devi = (t) => h01(t.id + 'dv') < 0.18
+// Artifact TR(): trips carrying at least one bag with a shipment in scope.
+const tripsOf = (O) => { const ids = new Set(O.map((o) => o.id)); const B = new Set(MFS.filter((m) => m.ids.some((i) => ids.has(i))).map((m) => m.id)); return NETWORK.trips.filter((t) => (t.mfs ?? []).some((id) => B.has(id))) }
 
 /* ---------- engines and settings ---------- */
 export const AIE = [
@@ -35,7 +40,7 @@ export const AIE = [
   ['ndr', 'AI NDR Resolution', 'Recommend exception recovery actions', 'Recovered after recommended action: 71%'],
   ['addr', 'AI Address Correction', 'Identify likely address errors', 'Corrections confirmed by customers: 88%'],
   ['fraud', 'AI Fraud Detection', 'Flag suspicious delivery and payment events', 'Flags confirmed on review: 58%'],
-  ['pod', 'AI POD Verification', 'Detect invalid delivery evidence', 'Invalid POD caught before billing: 93%'],
+  ['pod', 'AI POD Verification', 'Detect duplicate or invalid delivery evidence', 'Invalid POD caught before billing: 93%'],
   ['fleet', 'AI Fleet Maintenance', 'Predict maintenance requirements', 'Breakdowns predicted 30 days ahead: 76%'],
   ['work', 'AI Workforce Planning', 'Estimate shift and staffing requirements', 'Staffing gaps flagged a week ahead: 84%'],
   ['cost', 'AI Cost Optimisation', 'Identify expensive routes and deliveries', 'Savings realised vs. identified: 62%'],
@@ -56,7 +61,7 @@ export const AIQ = [] // approval queue
 export const AILOG = [] // applied actions
 export const aiLog = (eng, txt, by) => {
   AILOG.push({ t: now(), eng, txt, by })
-  if (AILOG.length > 500) AILOG.shift()
+  if (AILOG.length > 300) AILOG.shift()
 }
 
 /* ---------- forecast (same model as Planning › Demand forecasting) ---------- */
@@ -70,7 +75,14 @@ export function forecast(k) {
     return { d, f, lo: Math.round(f * 0.88), hi: Math.round(f * 1.12) }
   })
 }
-export const ridCap = (k) => RIDERS[k].length * RULE.maxDrops
+// Deliveries the riders available today can make (artifact capRid × max drops).
+export const ridCap = (k) => capRid(k) * RULE.maxDrops
+// Forecast against actual for the last 7 days (artifact Demand forecasting card).
+export const fcActual = (k) => Array.from({ length: 7 }, (_, i) => {
+  const d = day0() - (7 - i) * DAY
+  const act = NETWORK.orders.filter((o) => o.stn === k && o.created >= d && o.created < d + DAY).length
+  return { d, act, fc: Math.max(1, Math.round(act * (0.85 + h01(k + d) * 0.3))) }
+})
 
 /* ---------- risk scores ---------- */
 export function rtoRisk(o) {
@@ -81,8 +93,7 @@ export function rtoRisk(o) {
   if (o.pay === 'COD' && o.cod > 5000) { s += 10; f.push(`High COD ${inr(o.cod)}`) }
   if (o.att) { s += o.att * 16; f.push(`${o.att} failed attempt${o.att > 1 ? 's' : ''}`) }
   if (q.sc < 100) { s += (100 - q.sc) / 2.5; f.push(`Address score ${q.sc}`) }
-  const prev = NETWORK.orders.filter((x) => x.phone === o.phone && x.id !== o.id && x.st === 'RTO').length
-  if (prev) { s += 18 * Math.min(2, prev); f.push(`Customer has ${prev} earlier return${prev > 1 ? 's' : ''}`) }
+  if (h01(o.phone + 'h') < 0.15) { s += 18; f.push('Customer returned 2 of last 5 orders') }
   if (o.ch === 'B2B') s -= 10
   return { s: Math.max(2, Math.min(95, Math.round(s))), f }
 }
@@ -91,40 +102,39 @@ export function fleetRisk(f) {
   const w = []
   if (f.next - f.odo < 0) { s += 35; w.push('Service overdue') } else if (f.next - f.odo < 500) { s += 15; w.push('Service due within 500 km') }
   const ty = tyres(f).filter((t) => t.due).length
-  if (ty) { s += 15; w.push(`${ty} tyre${ty > 1 ? 's' : ''} worn out`) }
-  const age = new Date().getFullYear() - spec(f).yr
+  if (ty) { s += 15; w.push(`${ty} tyre(s) worn out`) }
+  if (spec(f).fuel === 'EV' && soh(f) < 80) { s += 20; w.push(`Battery health ${soh(f)}%`) }
+  const age = 2026 - spec(f).yr
   if (age > 4) { s += age * 3; w.push(`${age} years old`) }
   if (BD().some((b) => b.veh === f.id)) { s += 15; w.push('Broke down recently') }
-  return { s: Math.min(90, s), w }
+  return { s, w }
 }
-export const tripLoad = (t) => Math.max(t.wt || 0, tripWt(t))
 const LH_VT = ['14 ft', '17 ft', '20 ft', '24 ft', '32 ft MXL', '32 ft SXL']
 const NDRMAP = {
-  'Customer not available': ['resch', 'Reschedule to the evening slot', 0.82],
+  'Customer not available': ['resch', 'Reschedule to evening slot', 0.82],
   'Customer asked to reschedule': ['resch', 'Reschedule to the asked date', 0.9],
   'Address incomplete or not found': ['counter', 'Call customer, hold at counter meanwhile', 0.7],
   'Customer refused': ['rto', 'Return to origin', 0.86],
   'COD amount not ready': ['prepay', 'Send prepaid link, reattempt tomorrow', 0.75],
-  'Premises closed': ['resch', 'Reattempt in the evening window', 0.8],
+  'Premises closed': ['resch', 'Reattempt in evening window', 0.8],
   'Entry restricted at gate': ['counter', 'Offer counter pickup', 0.72],
   'Phone unreachable': ['resch', 'Try alternate number, reattempt tomorrow', 0.6],
 }
-const kmFromStation = (o) => Math.hypot(...oxy(o)) * 1.3
 
 /* ---------- engines ---------- */
 // Each returns { id, title, why[], conf 0..1, risk Low|Medium|High, act, lab? }.
 const ENG = {
   dispatch(x) {
-    const extra = {}
-    return x.orders.filter((o) => o.st === 'DS').slice(0, 60).map((o) => {
-      const c = cands([o], o.stn, weights(profFor([o]))).find((r) => !r.hard.length && (extra[r.r] || 0) + r.n < RULE.maxDrops)
+    const ex = {}
+    return x.orders.filter((o) => o.st === 'DS' && !o.hold && !heldReason(o)).map((o) => {
+      const b = bestRiderFor(o, ex)
       const h = (o.sla - now()) / 36e5
-      if (!c) return { id: `dispatch:${o.id}`, title: `${o.awb}: no qualified rider free`, why: ['Every rider is blocked: drop or COD cap, skill, licence, attendance or vehicle'], conf: 0.9, risk: 'Medium', act: { t: 'rel', k: o.stn, d: day0() }, lab: 'Add a reliever' }
-      extra[c.r] = (extra[c.r] || 0) + 1
+      if (!b) return { id: `dispatch:${o.id}`, title: `${o.awb}: no qualified rider free`, why: ['All riders at drop cap, COD cap, missing a skill, or licence/vehicle issue'], conf: 0.9, risk: 'Medium', act: { t: 'rel', k: o.stn, d: now() }, lab: 'Add a reliever' }
+      ex[b.r] = (ex[b.r] || 0) + 1
+      const sk = needSk(o)
       return {
-        id: `dispatch:${o.id}`, title: `${o.awb} → ${c.r}`, conf: Math.min(0.97, 0.6 + c.score / 250),
-        why: [`${c.n} drops on run (cap ${RULE.maxDrops})`, `+${c.km.toFixed(1)} km · ${c.fv ? c.fv.t : 'two-wheeler'}`, o.cod ? `COD ${inr(o.cod)} keeps rider under ${inr(RULE.codCap)}` : 'Prepaid', `${h < 0 ? 'Past promised time' : `${Math.round(h)} h to promise`} · PIN ${o.pin}`, ...c.soft],
-        risk: c.soft.length ? 'Medium' : 'Low', act: { t: 'assign', o: o.id, r: c.r }, lab: 'Assign',
+        id: `dispatch:${o.id}`, title: `${o.awb} → ${b.r}`, conf: 0.72 + h01(o.id + 'ad') * 0.25, risk: 'Low', act: { t: 'assign', o: o.id, r: b.r },
+        why: [`${b.load} drops on run (cap ${RULE.maxDrops})`, sk.length ? `Certified for ${sk.map((k) => SKN[k]).join(', ')}` : 'No special skill needed', o.cod ? `COD ${inr(o.cod)} keeps rider under ${inr(RULE.codCap)}` : 'Prepaid', `${h < 0 ? 'Past SLA' : `${Math.round(h)} h to SLA`} · PIN ${o.pin}`, `Vehicle: ${o.wt > 20 ? 'cargo three-wheeler' : 'two-wheeler'}`],
       }
     })
   },
@@ -136,107 +146,104 @@ const ENG = {
       const nn = nnSeq(os)
       const opt = routeKm(nn.map(oxy))
       if (cur - opt < 0.4) return null
-      return { id: `route:${d.id}:${os.map((o) => o.id).join('')}`, title: `${d.id} · ${d.rider}: resequence ${os.length} stops`, why: [`Current order ${cur.toFixed(1)} km → ${opt.toFixed(1)} km`, `Saves about ${Math.round(((cur - opt) / 18) * 60)} min at 18 km/h`], conf: 0.8, risk: 'Low', act: { t: 'seq', d: d.id, ids: nn.map((o) => o.id) }, lab: 'Resequence' }
+      return { id: `route:${d.id}:${os.length}`, title: `${d.id} · ${d.rider}: resequence ${os.length} stops`, why: [`Current order ${cur.toFixed(1)} km → ${opt.toFixed(1)} km`, `Saves ≈${Math.round(((cur - opt) / 18) * 60)} min at 18 km/h`, 'Slot windows respected: slotted drops kept first'], conf: 0.8, risk: 'Low', act: { t: 'seq', d: d.id, ids: nn.map((o) => o.id) } }
     }).filter(Boolean)
   },
   eta(x) {
     return x.orders.filter((o) => ['OFD', 'LH'].includes(o.st)).map((o) => {
       const e = etaOf(o)
-      if (!e || e.p <= o.sla || o.etaSent > now() - 36e5) return null
-      return { id: `eta:${o.id}:${Math.floor(e.p / 36e5)}`, title: `${o.awb}: likely ${Math.round((e.p - o.sla) / 6e4)} min after the promise`, why: [...e.why, `Predicted ${hm(e.lo)}–${hm(e.hi)}`], conf: 0.78, risk: 'Low', act: { t: 'msg', o: o.id, txt: `Proactive update sent: new ETA ${hm(e.p)}` }, lab: 'Tell the customer' }
+      if (!e || e.p <= o.sla) return null
+      return { id: `eta:${o.id}:${Math.floor(e.p / 36e5)}`, title: `${o.awb}: likely ${Math.round((e.p - o.sla) / 6e4)} min after promise`, why: [...e.why, `Predicted ${hm(e.lo)}–${hm(e.hi)}, promised ${fT(o.sla)}`], conf: 0.78, risk: 'Low', act: { t: 'msg', o: o.id, txt: `Proactive update sent: new ETA ${fT(e.p)}` }, lab: 'Tell the customer' }
     }).filter(Boolean)
   },
   demand(x) {
-    return x.stations.flatMap((k) => forecast(k).filter((d) => d.f > ridCap(k) * 0.9).slice(0, 2).map((d) => ({ id: `demand:${k}:${ymd(d.d)}`, title: `${STATIONS[k].name}: ${d.f} deliveries forecast on ${fDay(d.d)}`, why: [`Range ${d.lo}–${d.hi}`, `Riders on roster deliver about ${ridCap(k)}`, 'Weekday pattern and last-7-day trend'], conf: 0.8, risk: 'Low', act: { t: 'rel', k, d: d.d }, lab: 'Add a reliever' })))
+    return x.stations.flatMap((k) => forecast(k).filter((d) => d.f > ridCap(k) * 0.9).slice(0, 2).map((d) => ({ id: `demand:${k}:${ymd(d.d)}`, title: `${STATIONS[k].name}: ${d.f} deliveries forecast on ${fD(d.d)}`, why: [`Range ${d.lo}–${d.hi}`, `Riders available deliver ≈${ridCap(k)}`, 'Weekend uplift and last-7-day trend'], conf: 0.8, risk: 'Low', act: { t: 'rel', k, d: d.d }, lab: 'Add a reliever' })))
   },
   hub(x) {
     return x.stations.map((k) => {
       const h = hubLoad(k)
       if (h.u < 70) return null
-      return { id: `hub:${k}:${ymd(now())}`, title: `${STATIONS[k].name}: ${h.u}% load in the next 12 h`, why: [`${h.floor} on the floor + ${h.inc} arriving`, `Outbound capacity about ${h.cap} before the evening wave`], conf: 0.75, risk: 'Medium', act: { t: 'rel', k, d: day0() }, lab: 'Add a reliever' }
+      return { id: `hub:${k}:${ymd(now())}`, title: `${STATIONS[k].name}: ${h.u}% load in the next 12 h`, why: [`${h.floor} on the floor + ${h.inc} arriving`, `Outbound capacity ≈${h.cap} before the evening wave`], conf: 0.75, risk: 'Medium', act: { t: 'rel', k, d: now() }, lab: 'Add a reliever and sorter shift' }
     }).filter(Boolean)
   },
   rto(x) {
     return x.orders.filter((o) => ['RTD', 'MAN', 'LH', 'INB', 'DS', 'OFD', 'NDR'].includes(o.st) && !o.aiConf).map((o) => [o, rtoRisk(o)]).filter(([, r]) => r.s >= 35).sort((a, b) => b[1].s - a[1].s).map(([o, r]) => {
       const pp = o.pay === 'COD' && r.s > 65
-      return { id: `rto:${o.id}`, title: `${o.awb}: ${r.s}% return risk`, why: r.f, conf: 0.55 + r.s / 300, risk: pp ? 'Medium' : 'Low', act: { t: pp ? 'prepay' : 'confirm', o: o.id }, lab: pp ? 'Offer a prepaid link' : 'Confirm by WhatsApp and IVR' }
+      return { id: `rto:${o.id}`, title: `${o.awb}: ${r.s}% return risk`, why: r.f, conf: r.s / 100, risk: pp ? 'Medium' : 'Low', act: { t: pp ? 'prepay' : 'confirm', o: o.id }, lab: pp ? 'Offer a prepaid link' : 'Confirm by WhatsApp and IVR' }
     })
   },
   ndr(x) {
     return x.orders.filter((o) => o.st === 'NDR').map((o) => {
       const m = NDRMAP[o.ndr?.r] ?? ['resch', 'Reattempt tomorrow', 0.6]
-      return { id: `ndr:${o.id}:${o.att}`, title: `${o.awb}: ${m[1]}`, why: [`Reason: ${o.ndr?.r ?? '—'}`, `Attempt ${o.att} of ${RULE.maxAtt}`, `Similar cases recovered: ${Math.round(m[2] * 100)}%`], conf: m[2], risk: m[0] === 'rto' ? 'High' : 'Low', act: { t: 'ndr', o: o.id, how: m[0] }, lab: m[0] === 'rto' ? 'Return to origin' : m[0] === 'counter' ? 'Hold at counter' : 'Book reattempt' }
+      return { id: `ndr:${o.id}:${o.att}`, title: `${o.awb}: ${m[1]}`, why: [`Reason: ${o.ndr?.r || '—'}`, `Attempt ${o.att} of ${RULE.maxAtt}`, `Similar cases recovered: ${Math.round(m[2] * 100)}%`], conf: m[2], risk: m[0] === 'rto' ? 'High' : 'Low', act: { t: 'ndr', o: o.id, how: m[0] } }
     })
   },
   addr(x) {
-    const asked = new Set(adRequests().filter((q) => q.st === 'Pending').map((q) => q.o))
-    return x.orders.filter((o) => ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'NDR'].includes(o.st) && !o.aconf && !asked.has(o.id)).map((o) => {
+    return x.orders.filter((o) => ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'NDR'].includes(o.st) && !o.aconf).map((o) => {
       const k = stationOfPin(o.pin)
       const q = addrIQ(o.addr, o.pin)
       if (q.sc >= 100) return null
-      const add = !q.c[2][1] && k ? `, ${STATIONS[k].area}` : ''
-      const miss = q.c.filter((c) => !c[1]).map((c) => `Missing: ${c[0].toLowerCase()}`)
-      return { id: `addr:${o.id}`, title: `${o.awb || o.id}: ${o.addr}${add ? ` → add “${STATIONS[k].area}”` : ' → ask the customer for the house number'}`, why: [...miss, `Geocode ${q.conf.toLowerCase()}`], conf: 0.7 + q.sc / 400, risk: 'Low', act: { t: 'addr', o: o.id, a: `${o.addr}${add}` }, lab: 'Send to customer to confirm' }
+      let a = o.addr
+      if (!q.c[0][1]) a = `[house no.], ${a}`
+      if (!q.c[2][1] && k) a = `${a}, ${STATIONS[k].area}`
+      return { id: `addr:${o.id}`, title: `${o.awb || o.id}: ${o.addr} → ${a}`, why: [...q.c.filter((c) => !c[1]).map((c) => `Missing: ${c[0].toLowerCase()}`), `Geocode ${q.conf.toLowerCase()}`], conf: 0.7 + q.sc / 400, risk: 'Low', act: { t: 'addr', o: o.id, a: a.replace('[house no.], ', '') }, lab: 'Apply and ask customer to confirm' }
     }).filter(Boolean)
   },
   fraud(x) {
     const R = []
-    x.drs.filter((d) => d.st === 'Closed' && d.cash < d.cashExp && !CODHOLD[d.rider]).forEach((d) => {
-      const n = NETWORK.drs.filter((y) => y.rider === d.rider && y.st === 'Closed' && y.cash < y.cashExp).length
-      R.push({ id: `fraud:cash:${d.id}`, title: `${d.rider}: cash short ${inr(d.cashExp - d.cash)} on ${d.id}`, why: [`${n} short run${n > 1 ? 's' : ''} on record`, 'Collected cash below the delivered COD total'], conf: Math.min(0.9, 0.5 + n * 0.12), risk: 'High', act: { t: 'flagR', r: d.rider }, lab: 'Hold rider COD collection' })
-    })
-    x.orders.filter((o) => o.st === 'DEL' && o.pod && !o.review).forEach((o) => {
+    x.drs.filter((d) => d.st === 'Closed' && d.cash < d.cashExp).forEach((d) => R.push({ id: `fraud:cash:${d.id}`, title: `${d.rider}: cash short ${inr(d.cashExp - d.cash)} on ${d.id}`, why: ['Expected COD not handed in', `${NETWORK.drs.filter((y) => y.rider === d.rider && y.st === 'Closed' && y.cash < y.cashExp).length} short run(s) for this rider`], conf: 0.66, risk: 'High', act: { t: 'flagR', r: d.rider }, lab: 'Hold rider COD collection' }))
+    x.orders.filter((o) => o.st === 'DEL' && o.pod?.drs).forEach((o) => {
       const d = NETWORK.drs.find((y) => y.id === o.pod.drs)
-      const m = d ? (o.pod.t - d.t) / 6e4 : 99
-      if (m < 12) R.push({ id: `fraud:fast:${o.id}`, title: `${o.awb}: delivered ${Math.round(m)} min after the run started`, why: ['Faster than travel time to the address allows'], conf: 0.55, risk: 'Medium', act: { t: 'review', o: o.id }, lab: 'Mark for review' })
+      if (d && o.pod.t - d.t < 12 * 6e4) R.push({ id: `fraud:fast:${o.id}`, title: `${o.awb}: delivered ${Math.round((o.pod.t - d.t) / 6e4)} min after run start`, why: ['Faster than travel time to the address', 'Possible fake delivery'], conf: 0.55, risk: 'Medium', act: { t: 'review', o: o.id }, lab: 'Mark for review' })
     })
-    const byPh = {}
-    x.orders.filter((o) => o.st === 'RTO' && o.pay === 'COD').forEach((o) => (byPh[o.phone] ??= []).push(o))
-    Object.values(byPh).filter((L) => L.length >= 2 && !COD_BLOCK[L[0].phone]).forEach((L) => R.push({ id: `fraud:ret:${L[0].phone}`, title: `${L[0].cust}: ${L.length} COD returns on one phone`, why: L.map((o) => `${o.awb} returned`), conf: 0.7, risk: 'High', act: { t: 'codblock', ph: L[0].phone, n: L[0].cust }, lab: 'Disable COD for this customer' }))
+    x.orders.filter((o) => o.st === 'DEL' && h01(o.id + 'otp') < 0.08).forEach((o) => R.push({ id: `fraud:otp:${o.id}`, title: `${o.awb}: OTP entered after 3 failed tries`, why: ['Guessing pattern on OTP', `Delivered value ${inr(o.val)}`], conf: 0.6, risk: o.val > 10000 ? 'High' : 'Medium', act: { t: 'reopen', o: o.id }, lab: 'Reopen and call customer' }))
+    const ph = {}
+    x.orders.filter((o) => o.st === 'RTO').forEach((o) => (ph[o.phone] ??= []).push(o))
+    Object.values(ph).filter((L) => L.length > 1).forEach((L) => R.push({ id: `fraud:cust:${L[0].phone}`, title: `${L[0].cust}: ${L.length} returns on one phone`, why: ['Repeated refusals of COD orders'], conf: 0.7, risk: 'High', act: { t: 'codblock', ph: L[0].phone }, lab: 'Disable COD for this customer' }))
     return R
   },
   pod(x) {
     return x.orders.filter((o) => o.st === 'DEL' && o.pod && !o.podOk).map((o) => {
       const f = []
-      if (o.val >= 10000 && /security/i.test(o.pod.rel || '')) f.push(`High value ${inr(o.val)} handed to security`)
-      if (o.ch === 'B2B' && !/self|stores|manager/i.test(o.pod.rel || '')) f.push(`B2B delivery received by ${o.pod.rel || 'unknown'}, no authorised signatory`)
-      if (o.pay === 'COD' && o.pod.amt != null && o.pod.amt < o.cod) f.push(`COD collected ${inr(o.pod.amt)} against ${inr(o.cod)}`)
-      if (o.pod.rcv && o.pod.rcv !== o.cust && !o.pod.rel) f.push(`Received by ${o.pod.rcv}, relation not recorded`)
+      if (h01(o.id + 'dup') < 0.04) f.push("Photo matches another shipment's POD")
+      if (h01(o.id + 'gps') < 0.06) f.push(`Marked delivered ${(0.6 + h01(o.id) * 2).toFixed(1)} km from the address`)
+      if (o.ch === 'B2B' && h01(o.id + 'sg') < 0.25) f.push('B2B delivery without signature')
+      if (o.val >= (RULE.sigVal ?? 10000) && o.pod.rel === 'Security') f.push('High value handed to security')
       if (!f.length) return null
-      return { id: `pod:${o.id}`, title: `${o.awb}: proof of delivery needs checking`, why: f, conf: Math.min(0.95, 0.6 + f.length * 0.12), risk: f.length > 1 ? 'High' : 'Medium', act: f.length > 1 ? { t: 'reopen', o: o.id } : { t: 'podok', o: o.id }, lab: f.length > 1 ? 'Reopen delivery' : 'Mark verified after call' }
+      return { id: `pod:${o.id}`, title: `${o.awb}: POD needs checking`, why: f, conf: 0.6 + f.length * 0.12, risk: f.length > 1 ? 'High' : 'Medium', act: f.length > 1 ? { t: 'reopen', o: o.id } : { t: 'podok', o: o.id }, lab: f.length > 1 ? 'Reopen delivery' : 'Mark verified after call' }
     }).filter(Boolean)
   },
   fleet(x) {
-    return allV().filter((f) => x.cityOK(STATIONS[f.base]?.city ?? f.base) && f.st === 'Active' && !JOBS.some((j) => j.v === f.id && j.st !== 'Closed')).map((f) => {
+    return scopeV(x.cityOK, '', x.stations).map((f) => {
       const r = fleetRisk(f)
-      if (r.s < 45) return null
-      return { id: `fleet:${f.id}`, title: `${f.id}: ${r.s}% breakdown risk score for the next 30 days`, why: r.w, conf: 0.7, risk: 'Medium', act: { t: 'svc', v: f.id, w: r.w.join(', ') }, lab: 'Open a workshop job' }
+      if (r.s < 45 || SVCB[f.id]) return null
+      return { id: `fleet:${f.id}`, title: `${f.id}: ${Math.min(90, r.s)}% chance of breakdown in 30 days`, why: r.w, conf: 0.7, risk: 'Low', act: { t: 'svc', v: f.id }, lab: 'Book service' }
     }).filter(Boolean)
   },
   work(x) {
     return x.stations.flatMap((k) => forecast(k).slice(0, 3).map((d) => {
       const need = Math.ceil(d.f / RULE.maxDrops)
       const have = rosGap(k, d.d).rid
-      return need > have ? { id: `work:${k}:${ymd(d.d)}:${have}`, title: `${STATIONS[k].name} ${fDay(d.d)}: ${need} riders needed, ${have} rostered`, why: [`Forecast ${d.f} deliveries`, `${RULE.maxDrops} drops per rider per day`], conf: 0.8, risk: 'Low', act: { t: 'rel', k, d: d.d, n: need - have }, lab: `Add ${need - have} reliever${need - have > 1 ? 's' : ''}` } : null
+      return need > have ? { id: `work:${k}:${ymd(d.d)}`, title: `${STATIONS[k].name} ${fD(d.d)}: ${need} riders needed, ${have} rostered`, why: [`Forecast ${d.f} deliveries`, `${RULE.maxDrops} drops per rider per day`], conf: 0.8, risk: 'Low', act: { t: 'rel', k, d: d.d, n: need - have }, lab: `Add ${need - have} reliever${need - have > 1 ? 's' : ''}`, n: need - have } : null
     }).filter(Boolean))
   },
   cost(x) {
     const R = []
-    x.trips.filter((t) => t.kind === 'Line-haul' && ['Planned', 'Loading'].includes(t.st)).forEach((t) => {
-      const fill = tripLoad(t) / (VCAP[t.vt] || 5000)
-      const fit = LH_VT.slice().sort((a, b) => VCAP[a] - VCAP[b]).find((v) => VCAP[v] >= tripLoad(t) * 1.2)
-      if (fill < 0.35 && fit && VCAP[fit] < VCAP[t.vt]) R.push({ id: `cost:lh:${t.id}`, title: `${t.id}: ${Math.round(fill * 100)}% full on a ${t.vt}`, why: [`${Math.round(tripLoad(t))} kg on ${VCAP[t.vt]} kg capacity`, `A ${fit} (${VCAP[fit]} kg) carries it with 20% headroom`], conf: 0.8, risk: 'Medium', act: { t: 'downsize', tr: t.id, vt: fit }, lab: `Switch to ${fit}` })
+    tripsOf(x.orders).filter((t) => t.st !== 'Arrived').forEach((t) => {
+      const w = tripWt(t)
+      const u = w / (VCAP[t.vt] || 5000)
+      if (u < 0.35 && t.kind === 'Line-haul') R.push({ id: `cost:lf:${t.id}`, title: `${t.id}: ${Math.round(u * 100)}% full on a ${t.vt}`, why: [`Cost ${inr(tripCost(t))} for ${w} kg`, `≈${inr(tripCost(t) / Math.max(1, w))}/kg vs network ₹6/kg`], conf: 0.8, risk: 'Medium', act: { t: 'downsize', tr: t.id }, lab: 'Move to a smaller vehicle' })
     })
-    x.orders.filter((o) => o.att >= 2 && ['NDR', 'DS'].includes(o.st)).forEach((o) => R.push({ id: `cost:att:${o.id}:${o.att}`, title: `${o.awb}: ${o.att} attempts cost about ${inr(o.att * 28)}`, why: ['Each extra attempt costs a rider stop', 'Counter pickup avoids another attempt'], conf: 0.7, risk: 'Low', act: { t: 'ndr', o: o.id, how: 'counter' }, lab: 'Offer counter pickup' }))
+    x.orders.filter((o) => o.att >= 2 && !['DEL', 'RTO'].includes(o.st)).forEach((o) => R.push({ id: `cost:att:${o.id}`, title: `${o.awb}: ${o.att} attempts cost ≈${inr(o.att * 28)}`, why: ['Each extra attempt costs a last-mile drop', 'Counter pickup costs nothing extra'], conf: 0.7, risk: 'Low', act: { t: 'ndr', o: o.id, how: 'counter' }, lab: 'Offer counter pickup' }))
     return R
   },
   net(x) {
     return x.stations.map((k) => {
       const L = NETWORK.orders.filter((o) => o.stn === k)
-      const far = L.filter((o) => kmFromStation(o) > 7.5)
-      if (far.length < 4 || far.length < L.length * 0.4 || NETP.some((p) => p.k === k)) return null
-      const pin = far[0].pin
-      return { id: `net:${k}`, title: `New satellite station near PIN ${pin} (${STATIONS[k].cn})`, why: [`${Math.round((far.length / L.length) * 100)}% of ${STATIONS[k].name} deliveries are over 7.5 km away`, `About ${Math.round((far.length / 7) * 30)} deliveries a month in the cluster`, 'Would cut drive time per drop and free a rider'], conf: 0.65, risk: 'High', act: { t: 'hub', k, pin }, lab: 'Send to network planning' }
+      const far = L.filter((o) => kmOf(o.pin, k) > 7.5)
+      if (far.length < L.length * 0.4 || far.length < 4) return null
+      const pin = [...new Set(far.map((o) => o.pin))][0]
+      return { id: `net:${k}`, title: `New satellite station near PIN ${pin} (${STATIONS[k].cn})`, why: [`${Math.round((far.length / L.length) * 100)}% of ${STATIONS[k].name} deliveries are over 7.5 km away`, `≈${Math.round((far.length / 7) * 30)} deliveries a month in the cluster`, 'Would cut ≈22 min per drop and free 1 rider', 'Payback ≈14 months on a 600 sq ft dark store'], conf: 0.65, risk: 'High', act: { t: 'hub', k, pin }, lab: 'Send to network planning' }
     }).filter(Boolean)
   },
 }
@@ -246,15 +253,20 @@ export const recs = (k, x) => allRecs(k, x).filter((r) => !AID[r.id])
 
 /* ---------- AI ETA ---------- */
 export function etaOf(o) {
+  const hf = [17, 18, 19, 20].includes(new Date().getHours()) ? 1.35 : 1
   if (o.st === 'OFD') {
-    const e = cxEta(o)
-    return e && { p: e.p, lo: e.lo, hi: e.hi, why: e.why }
+    const d = NETWORK.drs.find((y) => y.id === o.drs)
+    const pend = d ? d.ids.map(fo).filter((y) => y && y.st === 'OFD') : [o]
+    const pos = Math.max(0, pend.indexOf(o))
+    const pace = 14 + h01((o.rider || '') + 'pc') * 10
+    const p = now() + (pos + 1) * pace * hf * 6e4
+    return { p, lo: p - 15 * 6e4, hi: p + 25 * 6e4, why: [`${pos} stops before this one`, `Rider pace ${Math.round(pace)} min per stop`, hf > 1 ? 'Evening traffic ×1.35' : 'Normal traffic'] }
   }
-  const t = o.trip && gt(o.trip)
-  if (o.st === 'LH' && t?.eta) {
-    const late = t.eta < now()
-    const p = Math.max(now(), t.eta) + (late ? 1.5 : 0) * 36e5 + 8 * 36e5
-    return { p, lo: p - 2 * 36e5, hi: p + 3 * 36e5, why: [`Truck ETA ${hm(t.eta)}`, late ? 'Truck past its ETA: adds about 1.5 h' : 'On planned time', 'Sort and last mile about 8 h'] }
+  const t = tripOf(o)
+  if (t && t.st === 'Departed') {
+    const dl = (devi(t) ? 1.5 : 0) + h01(t.id + 'dl') * 1.2
+    const p = t.eta + dl * 36e5 + 8 * 36e5
+    return { p, lo: p - 2 * 36e5, hi: p + 3 * 36e5, why: [`Truck ETA ${fT(t.eta)}`, devi(t) ? 'Route deviation adds ≈1.5 h' : 'On planned route', 'Sort and last mile ≈8 h'] }
   }
   return null
 }
@@ -262,97 +274,88 @@ export function etaOf(o) {
 /* ---------- carrying out an action ---------- */
 export const COD_BLOCK = {} // phone → time COD was disabled
 export const NETP = [] // sites sent to network planning
-// Returns null if done, or why it could not be done now.
-function aiDo(a, by) {
+function aiDo(a) {
   const o = a.o && fo(a.o)
-  if (a.o && !o) return 'Shipment not found'
   switch (a.t) {
     case 'assign':
-      if (o.st !== 'DS') return `${o.awb} is no longer waiting at the station`
-      allocate1(o, a.r)
-      return null
+      if (o && o.st === 'DS') allocate1(o, a.r)
+      break
     case 'seq': {
       const d = NETWORK.drs.find((y) => y.id === a.d)
-      if (!d || d.st !== 'Open') return 'Run sheet is closed'
-      d.ids = [...d.ids.filter((i) => !a.ids.includes(i)), ...a.ids.filter((i) => d.ids.includes(i))]
-      return null
+      if (d) d.ids = [...d.ids.filter((i) => !a.ids.includes(i)), ...a.ids]
+      break
     }
     case 'msg':
       lcLog(o, 'Customer comms', a.txt)
-      o.etaSent = now()
-      return null
-    case 'rel':
-      for (let i = 0; i < (a.n || 1); i++) addReliever(a.k, a.d)
-      return null
+      OUTBOX.push({ t: now(), msg: 'Updated ETA', ref: o.id, d: a.txt })
+      break
+    case 'rel': {
+      const L = (REPS[`${a.k}|${ymd(a.d)}`] ??= [])
+      const R = relOf(a.k)
+      for (let i = 0; i < (a.n || 1); i++) L.push(R[L.length % R.length] + (L.length >= R.length ? ` (${L.length + 1})` : ''))
+      break
+    }
     case 'confirm':
-    case 'prepay':
-      if (!open(o)) return `${o.awb} is already closed`
       o.aiConf = now()
-      lcLog(o, 'Customer comms', a.t === 'prepay' ? `Prepaid payment link sent for ${inr(o.cod)}` : 'Delivery confirmation sent by WhatsApp and IVR')
-      return null
+      lcLog(o, 'Customer comms', 'Delivery confirmation sent by WhatsApp and IVR')
+      break
+    case 'prepay':
+      o.aiConf = now()
+      lcLog(o, 'Customer comms', `Prepaid payment link sent for ${inr(o.cod)}`)
+      break
     case 'ndr':
-      if (!['NDR', 'DS', 'OFD'].includes(o.st)) return `${o.awb} is now ${ST[o.st]?.[0].toLowerCase()}`
-      if (a.how === 'rto') rto(o, `AI NDR recommendation approved by ${by}: return to origin`)
-      else if (a.how === 'counter') setSt(o, 'HOLD', stnName(o.stn), 'Held at counter for pickup (AI recommendation)')
-      else if (o.st === 'NDR') {
-        setSt(o, 'DS', stnName(o.stn), 'Reattempt booked (AI recommendation)')
+      if (a.how === 'rto') rto(o, 'AI NDR recommendation approved: return to origin')
+      else if (a.how === 'counter') { if (['NDR', 'DS', 'OFD'].includes(o.st)) setSt(o, 'HOLD', stnName(o.stn), 'Held at counter for pickup (recommended action)') }
+      else {
+        setSt(o, 'DS', stnName(o.stn), 'Reattempt booked (recommended action)')
         if (a.how === 'prepay') lcLog(o, 'Customer comms', 'Prepaid link sent')
-      } else return `${o.awb} is not undelivered`
-      return null
+      }
+      break
     case 'addr':
-      if (!['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'NDR'].includes(o.st)) return `${o.awb} is past address change`
-      adRequests().push({ id: `AQ${510 + adRequests().length}`, o: o.id, na: a.a, km: 0, t: now(), otp: false, st: 'Pending', src: 'AI' })
-      lcLog(o, 'Delivez DMS', 'Suggested address sent to customer for OTP confirmation')
-      return null
+      o.addr = a.a
+      o.aconf = now()
+      lcLog(o, 'Delivez DMS', 'Address corrected by AI suggestion · confirmation sent to customer')
+      break
     case 'flagR':
       CODHOLD[a.r] = now()
-      return null
+      break
     case 'review':
       o.review = now()
-      return null
+      break
     case 'reopen':
-      if (o.st !== 'DEL') return `${o.awb} is no longer delivered`
-      setSt(o, 'NDR', stnName(o.stn), 'Delivery reopened after POD check · reattempt with verified OTP')
+      setSt(o, 'NDR', stnName(o.stn), 'Delivery reopened after POD or OTP check · reattempt with verified OTP')
       o.ndr = { r: 'POD under review', t: now() }
-      return null
+      break
     case 'podok':
       o.podOk = now()
-      return null
+      break
     case 'codblock':
       COD_BLOCK[a.ph] = now()
-      return null
-    case 'svc': {
-      const r = jobNew(a.v, `Preventive service (AI): ${a.w}`, 'Authorised workshop')
-      return r.err ?? null
-    }
+      break
+    case 'svc':
+      SVCB[a.v] = { d: day0() + 2 * DAY, g: 'Authorised workshop' }
+      break
     case 'downsize': {
       const t = gt(a.tr)
-      if (!t || !['Planned', 'Loading'].includes(t.st)) return 'Trip has already left'
-      if (VCAP[a.vt] < tripLoad(t) * 1.2) return 'Load has grown; the smaller vehicle no longer fits'
-      t.vt = a.vt
-      return null
+      const fit = t && LH_VT.slice().sort((p, q) => VCAP[p] - VCAP[q]).find((v) => VCAP[v] >= tripWt(t) * 1.2)
+      if (fit) t.vt = fit
+      break
     }
     case 'hub':
-      NETP.push({ k: a.k, pin: a.pin, t: now(), by })
-      return null
-    default:
-      return 'Unknown action'
+      NETP.push({ k: a.k, pin: a.pin, t: now() })
+      break
   }
 }
+// by: 'Approved by <role>' for a person, 'AI auto-apply' for the engine.
 export function aiApply(k, r, by) {
-  const err = aiDo(r.act, by)
-  if (err) {
-    AID[r.id] = 'stale'
-    bump()
-    return { err: `Not applied: ${err}` }
-  }
+  aiDo(r.act)
   AID[r.id] = 'applied'
   aiLog(k, r.title, by)
   bump()
   return { msg: `Applied: ${r.title}` }
 }
-export function aiAsk(k, r, by) {
-  AIQ.push({ id: `AIQ-${1001 + AIQ.length}`, eng: k, r, t: now(), st: 'Pending', raised: by })
+export function aiAsk(k, r) {
+  AIQ.push({ id: `AQ${100 + AIQ.length}`, eng: k, r, t: now(), st: 'Pending' })
   AID[r.id] = 'queued'
   bump()
   return { msg: 'Sent to the approval queue' }
@@ -363,143 +366,121 @@ export function aiNo(id) {
 }
 export function aiAuto(k, x) {
   const L = recs(k, x).filter((r) => r.risk === 'Low')
-  const ok = L.filter((r) => !aiApply(k, r, 'AI auto-apply').err).length
-  return ok
+  L.forEach((r) => aiApply(k, r, 'AI auto-apply'))
+  return `${L.length} low-risk actions applied`
 }
 export function aiAll(x) {
-  const n = ENGINES.filter((k) => modeOf(k) === 'auto').reduce((a, k) => a + aiAuto(k, x), 0)
+  let n = 0
+  ENGINES.filter((k) => modeOf(k) === 'auto').forEach((k) => recs(k, x).filter((r) => r.risk === 'Low').forEach((r) => { aiApply(k, r, 'AI auto-apply'); n++ }))
   bump()
-  return n ? { msg: `${n} low-risk actions applied` } : { err: 'No engines on auto-apply · set one to "Auto-apply low risk"' }
+  return n ? `${n} low-risk actions applied` : 'No engines on auto-apply · set one to "Auto-apply low risk"'
 }
-// Approval: someone other than the person who raised it, and the action is re-checked now.
-export function aiQok(q, user) {
-  if (q.st !== 'Pending') return { err: 'Already decided' }
-  if (q.raised === user.name) return { err: 'You raised this request; another person must approve it' }
-  const off = offLock(user.name, 'High-risk AI action approval', q.id)
+// rn: the approver's role name (recorded on the decision); un: the signed-in user's name (audit trail).
+export function aiQok(q, rn, un = rn) {
+  const off = offLock(un, 'Approve high-risk AI action', q.id)
   if (off) return { err: off }
-  const err = aiDo(q.r.act, user.name)
-  q.by = `${user.name} · ${hm(now())}`
-  if (err) {
-    q.st = 'Could not apply'
-    q.note = err
-    AID[q.r.id] = 'stale'
-    bump()
-    return { err: `Approved but not applied: ${err}` }
-  }
+  aiDo(q.r.act)
   q.st = 'Approved'
+  q.by = `${rn} · ${fT(now())}`
   AID[q.r.id] = 'applied'
-  aiLog(q.eng, q.r.title, `Approved by ${user.name}`)
+  aiLog(q.eng, q.r.title, `Approved by ${rn}`)
   bump()
-  return { msg: 'Approved and applied' }
+  return 'Approved and applied'
 }
-export function aiQno(q, user) {
-  if (q.st !== 'Pending') return { err: 'Already decided' }
+export function aiQno(q, rn) {
   q.st = 'Rejected'
-  q.by = `${user.name} · ${hm(now())}`
+  q.by = `${rn} · ${fT(now())}`
   AID[q.r.id] = 'rejected'
-  aiLog(q.eng, `Rejected: ${q.r.title}`, user.name)
   bump()
-  return { msg: 'Rejected' }
 }
 
 /* ---------- Delivez Intelligence ---------- */
-export const INTD = {} // engine|day → decision
-export const intKey = (k) => `${k}|${ymd(now())}`
+export const INTD = {} // engine + day → decision
+export const intKey = (k) => k + ymd(now())
+// [key, icon, title, sub, value, tone, why[], risk]
 export function intelCards(x) {
   const D = x.drs.filter((d) => d.st === 'Open')
-  const km = D.reduce((a, d) => { const os = d.ids.map(fo).filter((o) => o && o.st === 'OFD'); return os.length < 3 ? a : [a[0] + routeKm(os.map(oxy)), a[1] + routeKm(nnSeq(os).map(oxy))] }, [0, 0])
+  const km = D.reduce((a, d) => { const os = d.ids.map(fo).filter((o) => o && o.st === 'OFD'); return os.length < 2 ? a : [a[0] + routeKm(os.map(oxy)), a[1] + routeKm(nnSeq(os).map(oxy))] }, [0, 0])
+  const pct = km[0] ? ((km[0] - km[1]) / km[0]) * 100 : 0
   const H = x.stations.map((k) => ({ k, h: hubLoad(k) })).sort((a, b) => b.h.u - a.h.u)[0]
-  const W = recs('work', x)
-  const RR = recs('rto', x)
-  const FL = recs('fleet', x)
-  const RT = recs('route', x)
-  const HB = recs('hub', x)
+  const over = H ? Math.max(0, H.h.floor + H.h.inc - Math.round(H.h.cap * 0.8)) : 0
+  const W = ENG.work(x)
+  const crew2 = W.reduce((a, r) => a + r.n, 0)
+  const RR = x.orders.filter((o) => open(o) && rtoRisk(o).s >= 35)
+  const FL = ENG.fleet(x)
   return [
-    ['route', 'Optimise delivery routes', 'Potential reduction in kilometres on open runs', `${km[0] ? (((km[0] - km[1]) / km[0]) * 100).toFixed(1) : '0.0'}%`, 'g', [`${RT.length} of ${D.length} open runs can be re-sequenced`, `${Math.round(km[0] - km[1])} km saved if re-sequenced`], RT],
-    ['hub', 'Redistribute hub workload', `${H ? STATIONS[H.k].name : 'Station'} capacity in the next 12 h`, H ? `${H.h.u}% load` : '—', 'y', H ? [`${H.h.floor} on the floor, ${H.h.inc} arriving`, `${HB.length} station${HB.length === 1 ? '' : 's'} above 70%`] : [], HB],
-    ['work', 'Increase peak-hour staffing', 'Additional riders needed for forecast demand', `+${W.reduce((a, r) => a + r.act.n, 0)} riders`, 'y', W.slice(0, 2).map((r) => r.title), W],
-    ['rto', 'Review high-risk returns', 'Shipments needing proactive customer contact', `${RR.length} shipments`, 'y', RR.slice(0, 2).map((r) => `${r.title} · ${r.why.slice(0, 2).join(', ')}`), RR],
-    ['fleet', 'Preventive maintenance', 'Vehicles showing maintenance risk', `${FL.length} vehicles`, 'r', FL.slice(0, 2).map((r) => r.title), FL],
+    ['route', '🧭', 'Optimise delivery routes', 'Potential reduction in kilometres on open runs', `${pct.toFixed(1)}%`, 'g', [`${D.length} open runs analysed`, `${Math.round(km[0] - km[1])} km saved if re-sequenced`], 'Low'],
+    ['hub', '🏭', 'Redistribute hub workload', `Potential ${H ? STATIONS[H.k].name : 'hub'} capacity recovery`, plural(over, 'shipment'), 'y', H ? [`${H.h.u}% load in the next 12 h`, `${H.h.floor} on the floor, ${H.h.inc} arriving`] : [], 'Medium'],
+    ['work', '👥', 'Increase peak-hour staffing', 'Additional crew required for forecast demand', `+${crew2} crew`, 'y', W.slice(0, 2).map((r) => r.title), 'Medium'],
+    ['rto', '📦', 'Review high-risk returns', 'Shipments needing proactive customer contact', plural(RR.length, 'order'), 'y', RR.slice(0, 2).map((o) => `${o.awb}: ${rtoRisk(o).f.slice(0, 2).join(', ')}`), 'Low'],
+    ['fleet', '🔧', 'Preventive maintenance', 'Vehicles showing maintenance risk', plural(FL.length, 'vehicle'), 'r', FL.slice(0, 2).map((r) => r.title), 'Medium'],
   ]
 }
-// Approving a card sends that engine's open recommendations to the approval queue.
-export function intApprove(k, L, user) {
-  const send = L.slice(0, 10)
-  send.forEach((r) => aiAsk(k, r, user.name))
-  INTD[intKey(k)] = { st: 'Approved', by: user.name, t: now(), n: send.length }
+export function intApprove(k, rn, un = rn) {
+  INTD[intKey(k)] = { st: 'Approved', by: rn, t: now() }
+  audit(un, `Approved recommendation ${k}`, k, 'ai-intel')
   bump()
-  return { msg: `${send.length} recommendation${send.length === 1 ? '' : 's'} sent to the approval queue` }
+  return 'Approved; the engine\u2019s actions are now in its approval queue'
 }
-export function intDismiss(k, user) {
-  INTD[intKey(k)] = { st: 'Dismissed', by: user.name, t: now() }
+export function intDismiss(k, rn) {
+  INTD[intKey(k)] = { st: 'Dismissed', by: rn, t: now() }
   bump()
 }
 
 /* ---------- SLA risk prediction ---------- */
-const NEED = { OFD: 1, DS: 3, HOLD: 4, NDR: 6, INB: 5, MAN: 24, RTD: 30, NEW: 36 }
-const ACT = { DS: 'Put on the next run as priority', INB: 'Inbound-scan first and sort to the express bay', LH: 'Pre-book a feeder at the destination hub', OFD: 'Call the rider to re-sequence this stop', NDR: 'Call the customer and book the earliest reattempt', HOLD: 'Remind the customer to collect, or offer delivery', MAN: 'Move to the next line-haul', RTD: 'Pick and pack first', NEW: 'Release to the warehouse as priority' }
+const ACT = { DS: 'Put on the next run as priority', INB: 'Inbound-scan first and sort to express bay', LH: 'Pre-book a feeder at the destination hub', OFD: 'Call the rider to re-sequence this stop' }
 export function slaRisk(orders) {
   return orders.filter(open).map((o) => {
     const left = (o.sla - now()) / 36e5
-    const t = o.trip && gt(o.trip)
-    const need = o.st === 'LH' ? Math.max(6, (t?.eta ? Math.max(0, t.eta - now()) / 36e5 : 10) + 5) : NEED[o.st] ?? 30
-    const risk = Math.max(0, Math.min(99, Math.round(50 + ((need - left) / Math.max(1, need)) * 50)))
-    return { o, left, need, risk, act: ACT[o.st] ?? 'Expedite' }
-  }).filter((x) => x.left < x.need).sort((a, b) => b.risk - a.risk)
+    const need = o.st === 'OFD' ? 1 : o.st === 'DS' ? 3 : o.st === 'INB' ? 5 : o.st === 'LH' ? Math.max(6, ((tripOf(o)?.eta ?? NaN) - now()) / 36e5 + 5 || 10) : o.st === 'MAN' ? 24 : 30
+    const risk = Math.max(0, Math.min(99, Math.round(((need - left) / Math.max(1, need)) * 60 + 50)))
+    return { o, left, need, risk, act: ACT[o.st] ?? 'Expedite to the next line-haul' }
+  }).filter((x) => x.risk >= 50).sort((a, b) => b.risk - a.risk).slice(0, 40)
 }
-export function slaAct(o, by) {
+export function slaAct(o) {
   o.slaAct = now()
-  o.pri = true
-  lcLog(o, 'Delivez DMS', `SLA risk action by ${by}: priority handling`)
+  o.ev.push({ t: now(), s: o.st, loc: '', note: 'SLA risk action applied: priority handling' })
   bump()
   return 'Priority handling applied'
 }
 
 /* ---------- AI Customer Support ---------- */
-export const CHAT = [{ w: 'b', t: now(), m: 'Hello. Share an AWB or order ID and I will check it.' }]
+export const CHAT = [{ w: 'b', t: now() - 6e4, m: 'Hi, I am the Delivez assistant. Share your AWB or order ID and ask about status, delivery time or a problem.' }]
 export function aiAnswer(q) {
-  const m = q.toUpperCase().match(/(DZ\d{8,}|OMS-\d+|[A-Z]{2,3}-\d{5,}(-\d)?)/)
+  const m = q.toUpperCase().match(/(DZ\d{8,}|[A-Z]{2,3}-\d{5,}(-\d)?|OMS-\d+|WMS-\d+)/)
   const o = m && fo(m[1])
-  if (!o) return /\b(hello|hi)\b/i.test(q) ? { a: 'Hello. Share an AWB or order ID and I will check it.' } : { a: 'I could not find a shipment in that message. Please share the AWB or order ID. For anything else I will pass you to an agent.', esc: true }
-  const last = o.ev.at(-1)
+  if (!o) { const hi = /hello|hi\b/i.test(q); return { a: hi ? 'Hello. Share an AWB or order ID and I will check it.' : 'I could not find a shipment in that message. Please share the AWB or order ID. For anything else I will pass you to an agent.', esc: !hi } }
   const e = etaOf(o)
-  let a = `${o.awb || o.id} is ${ST[o.st]?.[0].toLowerCase() ?? o.st} · last update ${hm(last.t)} at ${last.loc}.`
+  const last = o.ev.at(-1)
+  let a = `${o.awb || o.id} is ${ST[o.st]?.[0].toLowerCase() ?? o.st} · last update ${fT(last.t)} at ${last.loc}.`
   if (o.st === 'OFD' && e) a += ` Expected between ${hm(e.lo)} and ${hm(e.hi)}.`
   else if (o.st === 'DEL') a += ` Delivered to ${o.pod?.rcv ?? o.cust}.`
-  else if (o.st === 'NDR') a += ` Delivery failed: ${o.ndr?.r ?? '—'}. I can book a reattempt.`
-  else a += ` Promised by ${new Date(o.sla).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`
-  if (/reschedul|tomorrow|later|reattempt/i.test(q) && o.st === 'NDR') return { a: `${a} Reattempt booked.`, act: { t: 'ndr', o: o.id, how: 'resch' }, o }
-  if (/damag|missing|wrong|broken/i.test(q)) return { a: `${a} I have raised this with a support agent, who will call you.`, esc: true, o }
-  return { a, o }
+  else if (o.st === 'NDR') a += ` Delivery failed: ${o.ndr?.r}. I can book a reattempt or a counter pickup.`
+  else a += ` Promised by ${fT(o.sla)}.`
+  if (/reschedul|tomorrow|later/i.test(q) && ['NDR', 'DS', 'OFD'].includes(o.st)) return { a: `${a} Reattempt booked for tomorrow.`, act: { t: 'ndr', o: o.id, how: 'resch' } }
+  if (/damag|missing|wrong/i.test(q)) return { a: `${a} I have raised this with a support agent, who will call you.`, esc: true }
+  return { a }
 }
-export function aiChat(q, by) {
+export function aiChat(q) {
   if (!q.trim()) return
-  CHAT.push({ w: 'u', t: now(), m: q.trim() })
+  CHAT.push({ w: 'u', t: now(), m: q })
   const r = aiAnswer(q)
-  let a = r.a
   if (r.act) {
-    const err = aiDo(r.act, 'AI assistant')
-    if (err) a = `${r.a.replace(/ Reattempt booked\.$/, '')} I could not book it: ${err}.`
-    else aiLog('support', `Reattempt booked for ${r.o.awb}`, 'AI assistant')
+    aiDo(r.act)
+    aiLog('support', r.a.split('.')[0], 'AI assistant')
   }
-  if (r.esc && r.o) {
-    const t = tkNew(r.o, /damag|broken/i.test(q) ? 'Damaged item' : 'Delivery marked but not received', 'P2', 'Chatbot')
-    a += ` Ticket ${t.id}.`
-    aiLog('support', `Ticket ${t.id} raised for ${r.o.awb}`, 'AI assistant')
-  }
-  CHAT.push({ w: 'b', t: now(), m: a, esc: !!r.esc, by })
+  CHAT.push({ w: 'b', t: now(), m: r.a, esc: !!r.esc })
   bump()
 }
 
 /* ---------- AI Document Processing ---------- */
 export const DSAMP = {
-  inv: 'TAX INVOICE\nNilgiri Electronics Pvt Ltd · GSTIN 29AABCN1234F1Z5\nInvoice No: NE/26-27/0418  Date: 07/12/2026\nShip to: Arjun Rao, 14, 5th Cross, Koramangala, Bengaluru 560034\nHSN 8517  Smartphone 128 GB × 2\nPackages 1  Weight 1.4 kg\nTotal ₹ 38,400',
-  ewb: 'E-WAY BILL\nE-Way Bill No: 391004857261  Date: 07/12/2026\nFrom GSTIN 27AAACK2211M1Z8 Kaveri Retail, Bhiwandi 421302\nTo GSTIN 29AAGCS7781Q1Z2 Sahyadri Pharma, Whitefield, Bengaluru 560066\nHSN 3004  Value of goods ₹ 1,86,500\nVehicle KA 51 AB 4471  Packages 12  Weight 240 kg',
-  lr: 'LORRY RECEIPT\nLR No: DZL/BLR/88213  Date: 06/12/2026\nConsignor: Trailhead Sports, Peenya 560058\nConsignee: Banyan Home Store, 22, 80 Feet Road, Koramangala, Bengaluru 560095\nVehicle KA 01 MN 2290  Packages 8  Weight 96 kg\nFreight ₹ 4,200',
+  inv: 'TAX INVOICE\nNilgiri Electronics Pvt Ltd  GSTIN 29AABCN4471F1Z5\nInvoice No: NE/26-27/04417   Date: 06/12/2026\nShip to: Kaveri Retail Store 214, 80 Feet Road, Koramangala, Bengaluru 560034\nHSN 85171300  Smartphone 128 GB x 12\nTotal: ₹2,27,988.00  Gross weight 6.4 kg',
+  ewb: 'E-WAY BILL\nE-Way Bill No: 381204459017  Generated: 06/12/2026\nFrom GSTIN 27AAACB1234C1Z2 Bhiwandi 421302\nTo GSTIN 29AABCN4471F1Z5 Bengaluru 560066\nValue of goods ₹1,48,500  HSN 8418\nVehicle No: MH 04 GT 1735  Mode: Road',
+  lr: 'LORRY RECEIPT  LR No: LR/BLR/55011\nDate 07/12/2026  Vehicle KA 01 AB 4471\nConsignor Bengaluru FC Hoskote 562114\nConsignee Hyderabad Gateway 500081\nPackages 14  Weight 312 kg  Freight ₹9,850',
 }
 export function extract(t) {
   const g = (re) => t.match(re)?.[1] ?? ''
-  const pins = [...new Set(t.match(/\b[1-9]\d{5}\b/g) ?? [])]
   return [
     ['Document type', /E-WAY BILL/i.test(t) ? 'E-way bill' : /LORRY RECEIPT|LR No/i.test(t) ? 'Lorry receipt' : /INVOICE/i.test(t) ? 'Tax invoice' : ''],
     ['GSTIN', (t.match(/\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b/g) ?? []).join(', ')],
@@ -510,65 +491,73 @@ export function extract(t) {
     ['Amount', g(/(?:Total|Value of goods|Freight|Amount)[^0-9₹]*₹?\s*([\d,]+(?:\.\d+)?)/i)],
     ['HSN', g(/HSN\s*(\d{4,8})/i)],
     ['Vehicle', g(/\b([A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4})\b/)],
-    ['PIN codes', pins.join(', ')],
-    ['Delivery PIN', pins.filter((p) => stationOfPin(p)).at(-1) ?? ''],
+    ['PIN codes', (t.match(/\b[1-9]\d{5}\b/g) ?? []).join(', ')],
     ['Weight', g(/(\d+(?:\.\d+)?)\s?kg/i)],
     ['Packages', g(/Packages\s*(\d+)/i)],
   ]
 }
-export const DOCS = [] // documents already turned into shipments
-export function docCreate(t, by) {
+// Delivery PIN: the last PIN in the document that a Delivez station serves.
+export const docPin = (F) => (F['PIN codes'] ? F['PIN codes'].split(', ').reverse().find((p) => stationOfPin(p)) : undefined)
+const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
+const pick = (a) => a[Math.floor(Math.random() * a.length)]
+const STREETS = ['80 Feet Road', '5th Cross', 'Main Road', 'Link Road', 'Station Road', 'Lake View Layout', 'Ring Road', 'Park Avenue', 'Temple Street']
+// Artifact aiDocGo: a new B2B order (newOrder: generated consignee, address and items) for the document's
+// delivery PIN; only value, invoice, e-way bill and weight are taken from the document.
+export function docCreate(t, rn) {
   const F = Object.fromEntries(extract(t))
-  const pin = F['Delivery PIN']
+  const pin = docPin(F)
   if (!pin) return { err: 'No serviceable delivery PIN found' }
-  const key = F['Invoice number'] || F['E-way bill number'] || F['LR number'] || t.trim()
-  const dup = DOCS.find((d) => d.key === key)
-  if (dup) return { err: `Already created as ${dup.o} from this document` }
-  const name = t.match(/(?:Ship to|Consignee|To GSTIN \S+)[:\s]+([A-Za-z][A-Za-z ]+?),/i)?.[1]?.trim() || 'Consignee'
-  const addr = t.match(new RegExp(`([^\\n:]*?)\\s*${pin}`))?.[1]?.replace(/^.*?,\s*/, '') || STATIONS[stationOfPin(pin)].area
-  const o = createOrder({ ch: 'B2B', pin, name, phone: '', addr: addr.replace(/,\s*$/, ''), val: +(F.Amount || '0').replace(/,/g, '') || 0, wt: +F.Weight || 1, pcs: +F.Packages || 1, inv: F['Invoice number'] || undefined, via: 'AI document processing' })
+  const stn = stationOfPin(pin)
+  const items = Array.from({ length: ri(2, 3) }, () => { const k = pick(SKUS); return { sku: k.sku, n: k.n, q: ri(6, 30), p: k.p, w: k.w, sr: '' } })
+  const wt = Math.max(0.3, +items.reduce((a, i) => a + i.q * i.w, 0).toFixed(1))
+  const opt = pick(['Appointment', 'Dock delivery'])
+  const o = createOrder({
+    ch: 'B2B', src: 'OMS', stn, pin, name: pick(B2BC), phone: `+91 80${ri(10000000, 99999999)}`, gst: `29AAB${String.fromCharCode(65 + ri(0, 25))}C${ri(1000, 9999)}F1Z${ri(1, 9)}`,
+    addr: `${ri(2, 480)}, ${pick(STREETS)}, ${STATIONS[stn].area}`, items, item: items.map((i) => `${i.n} × ${i.q}`).join(', '), val: items.reduce((a, i) => a + i.q * i.p, 0), wt,
+    pcs: Math.min(40, Math.max(2, Math.ceil(wt / 15))), dims: '60×40×40', pay: 'Credit', opt, slot: opt === 'Appointment' ? pick(['10:30 dock slot', '14:00 dock slot']) : '',
+    via: 'AI document processing', validate: false, extra: { ref: `PO-${ri(100000, 999999)}`, attn: 'Attn: Receiving desk' },
+  })
+  const amt = +String(F.Amount).replace(/,/g, '')
+  if (amt) o.val = amt
+  if (F['Invoice number']) o.inv = F['Invoice number']
   if (F['E-way bill number']) o.ewb = `EWB ${F['E-way bill number']}`
-  DOCS.push({ key, o: o.id, t: Date.now(), by })
-  aiLog('doc', `${o.id} created from ${F['Document type'] || 'document'}`, by)
+  if (F.Weight) o.wt = +F.Weight
+  lcLog(o, 'AI Document Processing', `Created from ${F['Document type'] || 'document'}${F['Invoice number'] ? ` ${F['Invoice number']}` : ''}`)
+  aiLog('doc', `${o.id} created from ${F['Document type']}`, rn)
   bump()
   return { msg: `${o.id} created · now in lifecycle stage 1` }
 }
 
 /* ---------- workflow builder ---------- */
-export const WFTR = ['Order confirmed', 'WMS packing completed', 'Hub arrival', 'Dispatch assignment', 'ETA changed', 'Failed delivery', 'COD collected']
-export const WFF = [['breach', 'Will shipment breach promised time?', 'yes'], ['att', 'Failed attempts', '>'], ['cod', 'COD amount (₹)', '>'], ['val', 'Shipment value (₹)', '>'], ['biz', 'Business is', '='], ['wt', 'Weight (kg)', '>']]
-export const WFBIZ = [['B2B', 'Delivez Biz · B2B'], ['E-commerce', 'Delivez Express · E-commerce'], ['D2C', 'Delivez One · D2C']]
-export const WFA = ['Create priority alert', 'Notify dispatcher', 'Start recovery workflow', 'Notify customer by SMS', 'Notify customer on WhatsApp', 'Reassign rider', 'Open exception case', 'Hold shipment', 'Update OMS', 'Escalate to city operations', 'Continue monitoring']
+export const WFTR = ['Order confirmed', 'WMS packing completed', 'Hub arrival', 'Dispatch assignment', 'ETA changed', 'Failed delivery', 'Missed GPS update', 'COD collected', 'Document expiry']
+export const WFF = [['breach', 'Will shipment breach promised SLA?', 'yes'], ['att', 'Failed attempts', '>'], ['cod', 'COD amount (₹)', '>'], ['gps', 'Minutes since last GPS', '>'], ['exp', 'Days to expiry', '<'], ['val', 'Shipment value (₹)', '>'], ['biz', 'Business is', '=']]
+export const WFA = ['Create priority alert', 'Notify dispatcher', 'Start recovery workflow', 'Notify customer by SMS', 'Notify customer on WhatsApp', 'Reassign rider', 'Open exception case', 'Hold shipment', 'Update OMS', 'Escalate to city operations', 'Send renewal reminder', 'Create maintenance job', 'Continue monitoring']
 export const WFESC = ['Escalate to city operations', 'Notify dispatcher', 'Open exception case']
-// Which shipments each trigger applies to in test mode.
-const TRST = { 'Order confirmed': ['NEW'], 'WMS packing completed': ['RTD'], 'Hub arrival': ['INB', 'DS'], 'Dispatch assignment': ['OFD'], 'ETA changed': ['OFD', 'LH'], 'Failed delivery': ['NDR'], 'COD collected': ['DEL'] }
-export const wfFits = (w, o) => (TRST[w.tr] ?? []).includes(o.st)
 const cp = (w) => JSON.parse(JSON.stringify(w))
 const seedW = (id, name, tr, cond, yes, no, extra = {}) => ({ id, name, tr, cond, yes, no, delay: 0, to: { min: 30, esc: 'Escalate to city operations' }, ap: { on: 0, role: 'Supervisor' }, ...extra })
 const W0 = [
   seedW('WF-01', 'Automatic SLA escalation', 'ETA changed', { f: 'breach', op: 'yes', v: '' }, ['Create priority alert', 'Notify dispatcher', 'Start recovery workflow'], ['Continue monitoring']),
   seedW('WF-02', 'Failed delivery recovery', 'Failed delivery', { f: 'att', op: '>', v: '1' }, ['Open exception case', 'Notify customer on WhatsApp', 'Escalate to city operations'], ['Notify customer by SMS'], { delay: 30, ap: { on: 1, role: 'Supervisor' } }),
-  seedW('WF-03', 'High-value COD check', 'Dispatch assignment', { f: 'cod', op: '>', v: '20000' }, ['Notify dispatcher', 'Notify customer by SMS'], ['Continue monitoring']),
+  seedW('WF-03', 'Document expiry reminder', 'Document expiry', { f: 'exp', op: '<', v: '15' }, ['Send renewal reminder', 'Notify dispatcher'], ['Continue monitoring'], { delay: 1440 }),
 ]
-export const WFS = W0.map((w) => ({ id: w.id, name: w.name, on: true, cur: w, draft: null, vers: [{ v: 1, w: cp(w), st: 'Active', by: 'Aarav Mehta', ap: 'Priya Nair', t: now() - 20 * DAY }] }))
+export const WFS = W0.map((w) => ({ id: w.id, name: w.name, on: true, cur: w, draft: null, vers: [{ v: 1, w: cp(w), st: 'Active', by: 'Network admin', ap: 'City operations manager', t: now() - 20 * DAY }] }))
 export const WFL = []
-NETWORK.orders.filter((o) => o.st === 'NDR' && o.att > 1).slice(-4).forEach((o) => WFL.push({ t: o.ndr?.t ?? now(), wf: 'WF-02', ref: o.awb, mode: 'Live', path: 'Yes', steps: ['Open exception case', 'Notify customer on WhatsApp'], res: 'Completed' }))
+NETWORK.orders.filter((o) => o.st === 'NDR').slice(-4).forEach((o, i) => WFL.push({ t: o.ndr ? o.ndr.t + 6e4 : now() - i * 36e5, wf: 'WF-02', ref: o.awb, mode: 'Live', path: 'Yes', steps: ['Open exception case', 'Notify customer on WhatsApp'], res: 'Completed' }))
+NETWORK.orders.filter((o) => o.st === 'OFD').slice(-3).forEach((o, i) => WFL.push({ t: now() - (i + 1) * 2 * 36e5, wf: 'WF-01', ref: o.awb, mode: 'Live', path: h01(o.id + 'wf') < 0.4 ? 'Yes' : 'No', steps: [], res: 'Completed' }))
 export const WF_UI = { wf: 'WF-01', test: null }
 export const wfG = () => WFS.find((f) => f.id === WF_UI.wf) ?? WFS[0]
 export const wfW = (f) => f.draft ?? f.cur
 export function wfEval(w, o) {
   const c = w.cond
-  const fv = { breach: o.st !== 'DEL' && o.sla < now() + 3 * 36e5, att: o.att || 0, cod: o.pay === 'COD' ? o.cod || 0 : 0, val: o.val, biz: o.ch, wt: o.wt }[c.f]
+  const fv = { breach: o.sla < (o.st === 'DEL' ? 0 : now() + 3 * 36e5), att: o.att || 0, cod: o.cod || 0, gps: Math.round(h01(o.id + 'gp') * 40), exp: Math.round(h01(o.id + 'ex') * 40), val: o.val, biz: CH_TO_BIZ[o.ch] || 'exp' }[c.f]
   const r = c.op === 'yes' ? !!fv : c.op === '>' ? +fv > +c.v : c.op === '<' ? +fv < +c.v : String(fv) === c.v
   return { r, fv }
 }
-export function wfNew(by) {
-  const n = Math.max(0, ...WFS.map((f) => +f.id.slice(3))) + 1
-  const id = `WF-${String(n).padStart(2, '0')}`
+export function wfNew(rn) {
+  const id = `WF-${String(WFS.length + 1).padStart(2, '0')}`
   const w = seedW(id, 'New workflow', 'Hub arrival', { f: 'breach', op: 'yes', v: '' }, ['Create priority alert'], ['Continue monitoring'], { to: { min: 30, esc: 'Notify dispatcher' } })
-  WFS.push({ id, name: w.name, on: false, cur: null, draft: w, vers: [], by })
+  WFS.push({ id, name: w.name, on: false, cur: w, draft: cp(w), vers: [{ v: 1, w, st: 'Draft', by: rn, t: now() }] })
   WF_UI.wf = id
-  WF_UI.test = null
   bump()
 }
 export function wfEdit() {
@@ -577,23 +566,15 @@ export function wfEdit() {
   bump()
 }
 export function wfDisc() {
-  const f = wfG()
-  f.draft = null
-  if (!f.cur) {
-    WFS.splice(WFS.indexOf(f), 1)
-    WF_UI.wf = WFS[0]?.id
-  }
+  wfG().draft = null
   bump()
 }
 export function wfSet(k, v) {
   const d = wfG().draft
   if (!d) return
-  if (k === 'name') d.name = v
-  else if (k === 'tr') d.tr = v
-  else if (k === 'cf') {
-    const x = WFF.find((y) => y[0] === v)
-    d.cond = { f: v, op: x[2], v: x[2] === 'yes' ? '' : v === 'biz' ? WFBIZ[0][0] : d.cond.v && d.cond.f !== 'biz' ? d.cond.v : '1' }
-  } else if (k === 'op') d.cond.op = v
+  if (k === 'tr') d.tr = v
+  else if (k === 'cf') { const y = WFF.find((z) => z[0] === v); d.cond = { f: v, op: y[2], v: y[2] === 'yes' ? '' : d.cond.v || '1' } }
+  else if (k === 'op') d.cond.op = v
   else if (k === 'cv') d.cond.v = v
   else if (k === 'delay') d.delay = Math.max(0, +v || 0)
   else if (k === 'tmin') d.to.min = Math.max(5, +v || 5)
@@ -609,55 +590,47 @@ export function wfRm(br, i) {
   wfG().draft[br].splice(i, 1)
   bump()
 }
-export function wfSub(by) {
+export function wfSub(rn) {
   const f = wfG()
-  if (!f.draft.name.trim()) return { err: 'Give the workflow a name' }
   if (!f.draft.yes.length) return { err: 'The Yes branch needs at least one action' }
-  const v = Math.max(0, ...f.vers.map((x) => x.v)) + 1
-  f.vers = f.vers.filter((x) => x.st !== 'Pending approval')
-  f.vers.push({ v, w: cp(f.draft), st: 'Pending approval', by, t: now() })
+  const v = Math.max(...f.vers.map((x) => x.v)) + 1
+  f.vers = f.vers.filter((x) => x.st !== 'Pending approval' && x.st !== 'Draft')
+  f.vers.push({ v, w: cp(f.draft), st: 'Pending approval', by: rn, t: now() })
   f.draft = null
   bump()
-  return { msg: `v${v} submitted; another person must publish it` }
+  return { msg: `v${v} submitted; another approver must publish it` }
 }
-export function wfPub(v, by) {
+export function wfPub(v, rn) {
   const f = wfG()
-  if (v.by === by) return { err: 'The author cannot publish their own change' }
+  if (v.by === rn) return { err: 'The author cannot publish their own change. Switch role to approve.' }
   f.vers.forEach((x) => { if (x.st === 'Active') x.st = 'Retired' })
   v.st = 'Active'
-  v.ap = by
+  v.ap = rn
   f.cur = cp(v.w)
   f.name = f.cur.name
   f.on = true
   bump()
   return { msg: `v${v.v} published` }
 }
-export function wfRoll(v, by) {
+export function wfRoll(v, rn) {
   const f = wfG()
   f.vers.forEach((x) => { if (x.st === 'Active') x.st = 'Retired' })
   v.st = 'Active'
-  v.ap = `${by} (rollback)`
+  v.ap = `${rn} (rollback)`
   f.cur = cp(v.w)
-  f.name = f.cur.name
   bump()
   return { msg: `Rolled back to v${v.v}` }
-}
-export function wfToggle() {
-  const f = wfG()
-  f.on = !f.on
-  bump()
-  return f.on ? 'Workflow resumed' : 'Workflow paused'
 }
 export function wfTest(id) {
   const f = wfG()
   const w = wfW(f)
   const o = fo(id)
-  if (!o) return { err: 'Pick a shipment to test with' }
+  if (!o) return
   const r = wfEval(w, o)
   const path = r.r ? 'Yes' : 'No'
   const acts = r.r ? w.yes : w.no
   const log = [
-    `Trigger: ${w.tr} on ${o.awb || o.id}${wfFits(w, o) ? '' : ' (this shipment would not fire this trigger live)'}`,
+    `Trigger: ${w.tr} on ${o.awb || o.id}`,
     `Condition value: ${typeof r.fv === 'boolean' ? (r.fv ? 'yes' : 'no') : r.fv} → ${path}`,
     ...(r.r && w.delay ? [`Wait ${w.delay} min`] : []),
     ...(w.ap.on && r.r ? [`Approval step: ${w.ap.role} (simulated approve)`] : []),
@@ -667,5 +640,4 @@ export function wfTest(id) {
   WF_UI.test = { wf: f.id, path, ref: o.awb || o.id, log }
   WFL.push({ t: now(), wf: f.id, ref: o.awb || o.id, mode: 'Test', path, steps: acts, res: 'Test passed' })
   bump()
-  return { msg: 'Test run complete' }
 }

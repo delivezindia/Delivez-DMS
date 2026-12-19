@@ -13,6 +13,13 @@ import { AttemptModal } from '@/pages/OrderToDelivery/LastMileDispatch/component
 import { allocate1 } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { BulkBar, Check, CheckList, ServiceChips, ShipLink } from './components/parts.jsx'
 import { merchantOf } from './components/deliveryColumns.jsx'
+import { useShipmentDrawer } from '@/components/shipment/ShipmentDrawer.jsx'
+let oIn = () => {}
+// Loaded lazily: integrations.js and the lifecycle services import each other.
+import('@/pages/System/Integrations/services/integrations.js').then((m) => {
+  oIn = m.oIn
+})
+import { bump } from '@/data/store.js'
 
 const NAMES = ['Aditi Sharma', 'Karan Malhotra', 'Pooja Hegde', 'Varun Iyer', 'Sneha Kapoor', 'Manish Gowda', 'Leela Thomas']
 const ITEMS = ['EL-HP-220', 'AP-TS-M', 'FW-RN-08', 'BT-SK-05', 'EL-SW-02', 'HM-BS-QN']
@@ -39,6 +46,7 @@ const none = (n) => <tr><td colSpan={n}><Empty>Nothing to show in this scope</Em
 export default function DeliveryLifecycle({ readOnly }) {
   const net = useNetwork()
   const toast = useToast()
+  const openOrder = useShipmentDrawer()
   const navigate = useNavigate()
   const [stage, setStage] = useState(0)
   const [sel, setSel] = useState(() => new Set())
@@ -85,7 +93,9 @@ export default function DeliveryLifecycle({ readOnly }) {
         gst: b2b ? `29AABKC${4100 + i}F1Z${(i % 9) + 1}` : '', slot: b2b ? '10:30 dock slot' : '', src: i % 3 ? 'OMS' : 'WMS', validate: false,
       })
       o.ev[0].note = `Order pushed from ${o.src} (${o.ch})`
+      for (const m of ['Order confirmed', 'Customer details', 'Delivery address', 'Service selection', 'Payment information', 'Promised delivery SLA']) oIn(m, o.id, 'Accepted')
     }
+    bump()
     go(0)
     toast(`${n} new orders received from OMS and WMS`)
   }
@@ -138,9 +148,9 @@ export default function DeliveryLifecycle({ readOnly }) {
   }
   const allocMany = () => {
     const list = pick(rows)
-    const mfs = new Set(list.map((o) => L.manifest(o)).filter(Boolean))
+    const { ms } = L.manifestMany(list)
     setSel(new Set())
-    toast(`${plural(list.length, 'shipment')} routed into ${plural(mfs.size, 'manifest')}`)
+    toast(`${plural(list.length, 'shipment')} routed into ${plural(ms.length, 'manifest')}`)
   }
   const podMany = (list) => {
     const L7 = pick(list)
@@ -302,7 +312,7 @@ export default function DeliveryLifecycle({ readOnly }) {
               <Td><ServiceChips o={o} /></Td>
               <Td><Sla o={o} /></Td>
               <Td>
-                {!readOnly && <Button small variant="yellow" onClick={() => (L.createAwb(o) ? toast(`${o.awb} created · AWB and labels ready`) : toast('Validate the order and confirm fulfilment readiness first', true))}>Create AWB & labels</Button>}
+                {!readOnly && <Button small variant="yellow" onClick={() => { if (!L.createAwb(o)) toast('Validate the order and confirm fulfilment readiness first', true); openOrder(o.id) }}>Create AWB & labels</Button>}
               </Td>
             </tr>
           )) : none(cols.length)}
@@ -323,7 +333,7 @@ export default function DeliveryLifecycle({ readOnly }) {
               <Td>{L.legs(o).map(([a, b, k], i) => <small key={k} className="block">{i + 1}. {k}: {a} → {b}</small>)}</Td>
               <Td><Sla o={o} /></Td>
               <Td>
-                {!readOnly && <Button small variant="primary" onClick={() => { const m = L.manifest(o); toast(m ? `${o.awb} bagged in ${m}` : `${o.awb} could not be manifested`, !m) }}>Allocate & manifest</Button>}
+                {!readOnly && <Button small variant="primary" onClick={() => { L.manifest(o); openOrder(o.id) }}>Allocate & manifest</Button>}
               </Td>
             </tr>
           )) : none(cols.length)}

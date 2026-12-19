@@ -12,6 +12,9 @@ import { FD_VT, LH_VT, vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/se
 import { recordPod } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { dkm, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { fmtN, plural } from '@/utils/format.js'
+// integrations.js reads lifecycle.js at load time and lifecycle reaches this module: load it lazily to avoid an init-order cycle.
+let wLog = () => {}
+import('@/pages/System/Integrations/services/integrations.js').then((m) => { wLog = m.wLog })
 
 export { FD_VT, LH_VT, tripKm, hubOf }
 export const now = () => Date.now()
@@ -141,6 +144,7 @@ export function vcNext(c) {
   const i = VST.indexOf(c.st)
   if (i < 0 || i >= VST.length - 1) return
   c.st = VST[i + 1]
+  if (c.st === 'Received at FC') wLog('Return received', c.id, `Vendor stock received · GRN for ${c.po}`)
   bump()
 }
 

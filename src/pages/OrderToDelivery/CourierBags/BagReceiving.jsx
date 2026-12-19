@@ -61,14 +61,14 @@ export default function BagReceiving({ readOnly }) {
                 <Td className="font-mono">{m.seal}</Td>
                 <Td>
                   {m.bscan ? (m.bseal === false ? <span className="font-semibold text-accent">Mismatch: {m.bsealR}</span> : <span className="font-semibold text-ok">Verified</span>)
-                    : t.st === 'Arrived' ? (
+                    : t.st === 'Arrived' ? readOnly ? <small>Awaiting seal scan</small> : (
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         <input aria-label={`Seal for ${bagOf(m)}`} placeholder="Scan seal" className="min-h-9 w-[150px] rounded-md border-[1.5px] border-line px-2" onBlur={(e) => read(m, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && read(m, e.currentTarget.value)} />
-                        {!readOnly && <LinkBtn onClick={() => demo(m)}>use manifest seal (demo)</LinkBtn>}
+                        <LinkBtn onClick={() => demo(m)}>use manifest seal (demo)</LinkBtn>
                       </span>
                     ) : <small>In transit</small>}
                 </Td>
-                <Td>{m.bscan && <LinkBtn onClick={() => { Object.assign(BAG_UI, { dbg: m.id, dbs: new Set(), dbx: [], dbseal: '' }); navigate(`${P}de-bagging`) }}>De-bag</LinkBtn>}</Td>
+                <Td>{m.bscan && !readOnly && <LinkBtn onClick={() => { Object.assign(BAG_UI, { dbg: m.id, dbs: new Set(), dbx: [], dbseal: '' }); navigate(`${P}de-bagging`) }}>De-bag</LinkBtn>}</Td>
               </tr>
             ))}
           </HT>

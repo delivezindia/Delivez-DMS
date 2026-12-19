@@ -2,11 +2,13 @@
 // timesheets, rosters, leave and replacement, overtime, payroll inputs, training, safety, kit, vehicle
 // custody and documents. Attendance, shift, licence and duty stops live in the dispatch service so that
 // dispatch eligibility follows what is recorded here.
+import { offLock } from '@/data/security.js'
 import { STATIONS } from '@/config/scope.js'
 import { NETWORK, RIDERS } from '@/data/network.js'
 import { FLEET } from '@/data/fleet.js'
 import { PICKUPS } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
+import { fD } from '@/utils/format.js'
 import { rangeOK } from '@/hooks/useNetwork.js'
 import { ATT, COSTD, DSTOP, LIC, RULE, RSK, SHF, SKN, attOf, crew, day0, licExp, licOk, rLoad, setAtt, shiftOf, ymd } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 
@@ -202,7 +204,7 @@ export function addReliever(k, d) {
   const r = relOf(k).find((x) => !L.includes(x)) ?? `Rider from ${STATIONS[Object.keys(STATIONS).find((s) => s !== k && STATIONS[s].city === STATIONS[k].city) ?? k].name}`
   L.push(r)
   bump()
-  return `${r} covers ${STATIONS[k].name} on ${new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+  return `${r} covers ${STATIONS[k].name} on ${fD(d)}`
 }
 export function fillGaps(stations) {
   let n = 0
@@ -257,7 +259,7 @@ export function rcPublish(f) {
     }
   })
   bump()
-  return `Roster published: ${C.length} employee${C.length === 1 ? '' : 's'}, ${n} shifts from ${new Date(wk0() + 7 * DAY).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+  return `Roster published: ${C.length} employee${C.length === 1 ? '' : 's'}, ${n} shifts from ${fD(wk0() + 7 * DAY)}`
 }
 
 /* ---------- shift replacement ---------- */
@@ -387,9 +389,14 @@ export function periods(r) {
 }
 export const pcKey = (r, p) => `${r}|${ymd(p[0])}`
 export const pcSt = (r, p, last) => PAYC[pcKey(r, p)] || (p[1] < day0() ? (last ? 'Ready to verify' : 'Acknowledged by HRMS') : 'Open')
-export function payCycle(k, st) {
+export function payCycle(k, st, by) {
+  if (st === 'Acknowledged by HRMS') {
+    const off = offLock(by, 'Send payroll to HRMS', k)
+    if (off) return { err: off }
+  }
   PAYC[k] = st
   bump()
+  return st === 'Verified' ? 'Period verified and locked' : 'Sent to HRMS · acknowledged'
 }
 export function payGo(n) {
   const id = `HRP${5100 + PAY.length}`
@@ -425,6 +432,11 @@ export function trSet(c, k, pass) {
   TRC[`${c.id}|${k}`] = pass ? { st: 'Certified', exp: day0() + 365 * DAY } : { st: 'Enrolled', at: day0() + 3 * DAY }
   bump()
   return pass ? `${c.n} certified · valid 12 months` : `${c.n} enrolled`
+}
+// Store a training record as given (Quality › Training requirements schedules sessions this way).
+export function trPut(c, k, v) {
+  TRC[`${c.id}|${k}`] = v
+  bump()
 }
 export const TRN = ['Safety induction', 'COD and cash handling', 'Customer etiquette']
 export const CERT = { ob: 'Open-box delivery', qc: 'Doorstep QC', b2b: 'B2B dock delivery' }

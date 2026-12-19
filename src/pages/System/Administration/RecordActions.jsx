@@ -2,58 +2,57 @@ import { Link } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { CH_TO_BIZ, ST } from '@/data/network.js'
 import { bump } from '@/data/store.js'
-import { inr } from '@/utils/format.js'
-import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Badge, Button, Card, Empty, Field, Grid, PageHead, Table, Td, inputCls } from '@/components/ui'
-import { hiVal } from '@/pages/InsightsGovernance/SecurityRisk/services/security.js'
-import { ADM_UI, PST, ST2P, bizName, pactOf, recActs, roleName } from './services/admin.js'
+import { ADM_UI, PACT, PACT_ROWS, actPath, pOf, recActs, roleName } from './services/admin.js'
 import { PB, useMe } from './components/shared.jsx'
 
-/* ---------- Record actions ---------- */
+/* ---------- Dynamic record actions (artifact pf-acts) ---------- */
+const BIZN = { biz: 'Delivez Biz · B2B', exp: 'Delivez Express · E-commerce', one: 'Delivez One · D2C' }
+
 export default function RecordActions() {
   const { orders } = useNetwork()
-  const { role, by } = useMe()
-  const L = orders.filter((o) => o.awb).slice(-80)
+  const { role } = useMe()
+  const L = orders.slice(-60)
   const o = L.find((x) => x.id === ADM_UI.pao) || L.find((x) => x.st === 'OFD') || L[0]
-  if (!o) return <><PageHead title="Dynamic record actions" /><Empty>No shipments in the current scope</Empty></>
-  const A = recActs(o, role)
-  const p = ST2P[o.st] ?? 'In transit'
+  const A = o ? recActs(o, role) : []
+  const kv = o && [
+    ['Status', <><Badge tone={ST[o.st][1]}>{ST[o.st][0]}</Badge> → <PB p={pOf(o.st)} /></>],
+    ['Business', BIZN[CH_TO_BIZ[o.ch]] ?? o.ch],
+    ['Service', o.svc || 'Standard'],
+    ['Your role', roleName(role)],
+    ['Restrictions', [o.blk && 'WMS block', o.val > 50000 && 'High value', o.cod && 'COD'].filter(Boolean).join(', ') || 'None'],
+  ]
   return (
     <>
       <PageHead title="Dynamic record actions" sub="The actions offered on a record depend on its status, business, service, your role and any operational restriction. Unavailable actions say why." />
-      <Card>
-        <Field label="Shipment">
-          <select className={`${inputCls} max-w-xl`} value={o.id} onChange={(e) => { ADM_UI.pao = e.target.value; bump() }}>
-            {L.map((x) => <option key={x.id} value={x.id}>{x.awb} · {ST[x.st][0]} · {x.ch}</option>)}
-          </select>
-        </Field>
-      </Card>
-      <Grid>
-        <Card title="Context">
-          <Table cols={['', '']}>
-            <tr><Td>Shipment</Td><Td><AwbLink o={o} /></Td></tr>
-            <tr><Td>Status</Td><Td><Badge tone={ST[o.st][1]}>{ST[o.st][0]}</Badge> → <PB p={p} /></Td></tr>
-            <tr><Td>Business</Td><Td>{bizName(CH_TO_BIZ[o.ch])}</Td></tr>
-            <tr><Td>Service</Td><Td>{o.opt}</Td></tr>
-            <tr><Td>Your role</Td><Td>{roleName(role)} · {by}</Td></tr>
-            <tr><Td>Restrictions</Td><Td>{[o.blk && 'WMS block', hiVal(o) && 'High value', o.cod && `COD ${inr(o.cod)}`].filter(Boolean).join(', ') || 'None'}</Td></tr>
-          </Table>
-        </Card>
-        <Card title="Permitted actions">
-          {A.length ? (
-            <>
+      {o ? (
+        <>
+          <div className="max-w-[520px]">
+            <Field label="Shipment">
+              <select className={inputCls} value={o.id} onChange={(e) => { ADM_UI.pao = e.target.value; bump() }}>
+                {L.map((x) => <option key={x.id} value={x.id}>{x.awb || x.id} · {ST[x.st][0]} · {x.ch}</option>)}
+              </select>
+            </Field>
+          </div>
+          <Grid>
+            <Card title="Context">
+              <dl className="grid grid-cols-[minmax(110px,auto)_1fr] gap-x-4 gap-y-2 text-[14.5px]">
+                {kv.map(([a, b]) => <div key={a} className="contents"><dt className="text-muted">{a}</dt><dd>{b}</dd></div>)}
+              </dl>
+            </Card>
+            <Card title="Permitted actions">
               <div className="flex flex-wrap gap-2">
-                {A.map((x, i) => (x.why ? <Button key={x.a} small disabled title={x.why}>{x.a}</Button> : <Link key={x.a} to={x.to}><Button small variant={i === 0 ? 'primary' : 'default'}>{x.a}</Button></Link>))}
+                {A.map((x) => (x.why ? <Button key={x.a} small disabled title={x.why}>{x.a}</Button> : <Link key={x.a} to={actPath(x.a)}><Button small variant={x.a === A[0].a ? 'primary' : 'default'}>{x.a}</Button></Link>))}
               </div>
               {A.filter((x) => x.why).map((x) => <p key={x.a} className="mt-2 text-[13.5px] text-muted">✗ {x.a}: {x.why}</p>)}
-            </>
-          ) : <Empty>No actions for this status</Empty>}
-          <p className="mt-3 text-[13.5px] text-muted">Each action opens the screen that performs it. Irreversible or sensitive actions ask for confirmation, a reason and the right approval there.</p>
-        </Card>
-      </Grid>
+              <p className="mt-2 text-[13.5px] text-muted">Irreversible or sensitive actions ask for confirmation, a reason code and the right authorisation.</p>
+            </Card>
+          </Grid>
+        </>
+      ) : <Empty>Nothing to show in this scope</Empty>}
       <Card title="Status → typical actions">
         <Table cols={['Record status', 'Typical permitted actions']}>
-          {PST.filter(([s]) => pactOf(s).length).map(([s]) => <tr key={s}><Td><PB p={s} /></Td><Td>{pactOf(s).join(', ')}</Td></tr>)}
+          {PACT_ROWS.map(([k, l]) => <tr key={k}><Td><PB p={k} />{l && <> <small>({l})</small></>}</Td><Td>{PACT[k].join(', ')}</Td></tr>)}
         </Table>
       </Card>
     </>

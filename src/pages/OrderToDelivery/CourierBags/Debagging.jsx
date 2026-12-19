@@ -14,7 +14,7 @@ export default function Debagging({ readOnly }) {
   const ref = useRef(null)
   caseSync()
   const R = MF.filter((m) => m.st === 'Received' && !m.deb && !m.xd)
-  const m = BAG_UI.dbg && MFS.find((x) => x.id === BAG_UI.dbg)
+  const m = !readOnly && BAG_UI.dbg && MFS.find((x) => x.id === BAG_UI.dbg)
   const open = (id) => {
     Object.assign(BAG_UI, { dbg: id, dbs: new Set(), dbx: [], dbseal: '' })
     bump()
@@ -72,7 +72,7 @@ export default function Debagging({ readOnly }) {
                 <Td>{bad ? <span className="font-semibold text-accent">Trip seal exception</span> : x.seal}</Td>
                 <Td num>{x.ids.length}</Td>
                 <Td className={bagAge(x) ? 'font-semibold text-accent' : ''}>{t?.arr ? lcAgo(t.arr) : '—'}</Td>
-                <Td><Button small variant="primary" onClick={() => open(x.id)}>De-bag</Button></Td>
+                <Td>{!readOnly && <Button small variant="primary" onClick={() => open(x.id)}>De-bag</Button>}</Td>
               </tr>
             )
           })}

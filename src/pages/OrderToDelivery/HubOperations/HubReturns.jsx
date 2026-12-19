@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { bump } from '@/data/store.js'
 import { Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
 import { RV } from '@/pages/OrderToDelivery/ReturnsRto/services/returns.js'
-import { RBINS, binSug } from './services/hubOps.js'
+import { RBINS, binSug, retReceive, retSegregate } from './services/hubOps.js'
 import { HT, Sub, useHub } from './components/parts.jsx'
 
 export default function HubReturns({ readOnly }) {
@@ -19,15 +18,11 @@ export default function HubReturns({ readOnly }) {
   const segd = [...orders.filter((o) => o.seg), ...RV().filter((r) => r.seg)]
 
   const receive = (x) => {
-    if (x.st === 'RTO') x.rtoRecv = Date.now() // shared with Returns & RTO (artifact S.ho)
-    else { x.st = 'Received at FC'; x.ev?.push({ t: Date.now(), note: 'Received at hub returns desk' }) }
-    bump()
+    retReceive(x)
     toast('Received · ready to segregate')
   }
   const segregate = (x) => {
-    x.seg = bin[x.id] ?? binSug(x)
-    if (x.st === 'Received at FC') { x.st = 'Return closed'; x.ev?.push({ t: Date.now(), note: `Segregated to ${x.seg} · return closed` }) }
-    bump()
+    retSegregate(x, bin[x.id] ?? binSug(x))
     toast(`Moved to ${x.seg}`)
   }
 

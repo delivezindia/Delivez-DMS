@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { STATIONS } from '@/config/scope.js'
 import { RIDERS } from '@/data/network.js'
 import { riderVehicle, vehicleOk } from '@/data/fleet.js'
-import { MERCHANT, crewLoad, pkEnd, pkStat, pkVehicles } from '@/data/pickups.js'
+import { MERCHANT, crewLoad, pkStat, pkVehicles } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Field, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { plural } from '@/utils/format.js'
@@ -24,8 +24,7 @@ export default function PickupDashboard({ readOnly }) {
   const allocate = () => {
     let n = 0
     let skipped = 0
-    // Bulk-run members are assigned in Bulk pickup; windows that have ended are left for rescheduling.
-    pickups.filter((p) => p.st === 'Requested' && p.ap && !MERCHANT.hold[p.mer] && !p.bulk && pkEnd(p) >= Date.now()).forEach((p) => {
+    pickups.filter((p) => p.st === 'Requested' && p.ap && !MERCHANT.hold[p.mer]).forEach((p) => {
       const riders = [...RIDERS[p.stn]].sort((a, b) => crewLoad(a, p.stn) - crewLoad(b, p.stn))
       const own = riders.find((x) => vehicleOk(riderVehicle(x), p.wt))
       const big = pkVehicles(p.stn).find((x) => !x.who && vehicleOk(x, p.wt))

@@ -11,7 +11,6 @@ export const PLST = ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS']
 export const MAX_DROPS = 18
 export const DG_MAX = 6
 export const HV_VALUE = 50000
-export const COD_CAP = 50000
 export const VEH = {
   '2W': { n: 'Two-wheeler', cap: 20, v: 18, ck: 4.5, co: 0.03 },
   '3W': { n: 'Three-wheeler', cap: 150, v: 15, ck: 9, co: 0.06 },
@@ -51,7 +50,21 @@ export const PLAN_UI = { stn: '', date: day0(), route: '', result: null, obj: 'd
 export const POOLS = []
 export const ROUTES = []
 export const PLOG = []
-export const CFG = { maxStops: MAX_DROPS, sectors: 6, sameSlot: 1, sepTemp: 1, sepDG: 1, hvMax: 2 }
+let maxStops = null
+export const CFG = {
+  // Follows the dispatch rule's max drops per rider until it is changed on the Pooling engine.
+  get maxStops() {
+    return maxStops ?? (RULE.maxDrops || MAX_DROPS)
+  },
+  set maxStops(v) {
+    maxStops = v
+  },
+  sectors: 6,
+  sameSlot: 1,
+  sepTemp: 1,
+  sepDG: 1,
+  hvMax: 2,
+}
 // Allowed range of each numeric pooling setting.
 export const CFG_LIM = { maxStops: [4, 30], sectors: [1, 12], hvMax: [1, 6] }
 // Hook set by Network planning: the station's daily delivery capacity (Capacity planning's figure).

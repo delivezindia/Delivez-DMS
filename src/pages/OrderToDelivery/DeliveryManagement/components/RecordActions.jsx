@@ -15,6 +15,13 @@ import { Button, Field, Modal, Table, Td, inputCls, useToast } from '@/component
 import { fD, fT } from '@/utils/format.js'
 import * as L from '../services/lifecycle.js'
 import { DETAIL } from './parts.jsx'
+let oIn = () => {}
+let oOut = () => {}
+// Loaded lazily: integrations.js and the lifecycle services import each other.
+import('@/pages/System/Integrations/services/integrations.js').then((m) => {
+  oIn = m.oIn
+  oOut = m.oOut
+})
 import { bump } from '@/data/store.js'
 
 const ANY = ['DS', 'OFD', 'NDR']
@@ -258,6 +265,7 @@ export function useRecordActions({ readOnly }) {
             }
             setSt(o, 'DS', stnName(o.stn), what)
           } else L.log(o, 'Delivez DMS', what)
+          oOut('Updated ETA', o.id, `Rescheduled ${f.date} ${s}`)
           bump()
           close()
           toast(what)
@@ -301,6 +309,8 @@ export function useRecordActions({ readOnly }) {
       modal = (
         <Modal title="Cancel delivery" onClose={close} footer={foot('Confirm cancel', () => {
           const [res, ok] = omsCancel(o)
+          oIn('Cancellation request', o.id, `${res} (raised in DMS)`, ok)
+          bump()
           close()
           toast(res, !ok)
         }, 'red')}>

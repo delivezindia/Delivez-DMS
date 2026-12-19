@@ -78,7 +78,8 @@ const done = (r = {}) => {
 }
 export const nw = {
   status(o, st) {
-    o.st = st
+    // A rider assigned before the order was ready collects it as soon as it is ready.
+    o.st = st === 'Ready' && o.rider ? 'Picked' : st
     if (st === 'Delayed') o.mwait = o.rider ? 5 : 0
     return done()
   },

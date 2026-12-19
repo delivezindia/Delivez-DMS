@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext.jsx'
 import { Badge, Button, Card, Empty, Grid, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
 import { lcStage } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
-import { h01, hov, hovConfirm, hovX, pkInfo, zoneOf } from './services/hubOps.js'
+import { h01, hov, hovConfirm, hovX, pkInfo, wmsLog, zoneOf } from './services/hubOps.js'
 import { KV, Sub, beep } from './components/parts.jsx'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 
@@ -137,6 +137,7 @@ export default function WarehouseHandover({ readOnly }) {
     if (m.length && !x.disc.length) return toast(`${m.length} packages not scanned; scan them or record a quantity discrepancy`, true)
     x.disc.forEach((d) => (d.ok = 1))
     x.rel = { by: x.op, t: Date.now() }
+    wmsLog('Warehouse release', t.id, `Released by ${x.op}`)
     bump()
     toast('Released from warehouse')
   }
@@ -148,6 +149,7 @@ export default function WarehouseHandover({ readOnly }) {
     if (!hovConfirm(t)) {
       h.ok = Date.now()
       t.handover = h.ok
+      wmsLog('Handover completed', t.id, 'Custody accepted with recorded discrepancies')
     }
     x.acc = { by: `${t.drv} · ${who}`, t: Date.now() }
     bump()

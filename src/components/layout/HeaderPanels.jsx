@@ -73,7 +73,7 @@ function Health() {
   )
 }
 
-// Approval inbox: Approve / Reject / Open. A role without edit rights on Control Tower sees the buttons disabled.
+// Approval inbox: Approve / Reject / Open. A role without edit rights on Control Tower does not see Approve / Reject.
 function Approvals({ close, inbox }) {
   const { user } = useAuth()
   const toast = useToast()
@@ -84,7 +84,6 @@ function Approvals({ close, inbox }) {
     if (err) return toast(err, true)
     toast(`${a.ref} ${d === 'Approved' ? 'approved' : 'rejected'}`, d !== 'Approved')
   }
-  const btnTitle = blocked ? 'Not permitted for your role' : undefined
   return (
     <>
       <PopTitle count={list.length}>Approval inbox</PopTitle>
@@ -94,12 +93,16 @@ function Approvals({ close, inbox }) {
             <b>{a.kind}</b>
             <p className="mb-2 mt-0.5 text-sm text-muted">{a.text}</p>
             <div className="flex items-center gap-2">
-              <button disabled={blocked} title={btnTitle} onClick={() => go(a, 'Approved')} className="h-[34px] rounded-lg bg-ink px-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45">
-                Approve
-              </button>
-              <button disabled={blocked} title={btnTitle} onClick={() => go(a, 'Rejected')} className="h-[34px] rounded-lg border border-line px-2.5 text-sm font-semibold hover:border-ink disabled:cursor-not-allowed disabled:opacity-45">
-                Reject
-              </button>
+              {!blocked && (
+                <>
+                  <button onClick={() => go(a, 'Approved')} className="h-[34px] rounded-lg bg-ink px-2.5 text-sm font-semibold text-white">
+                    Approve
+                  </button>
+                  <button onClick={() => go(a, 'Rejected')} className="h-[34px] rounded-lg border border-line px-2.5 text-sm font-semibold hover:border-ink">
+                    Reject
+                  </button>
+                </>
+              )}
               <Link to={a.to} onClick={close} className="text-sm font-semibold text-info">
                 Open
               </Link>

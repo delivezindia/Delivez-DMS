@@ -40,7 +40,7 @@ export function costOf(o) {
   const veh = 2.6 * (2.8 + h01(`${o.id}km`) * 2) * att
   const hub = ((COSTD.Sorter * 2 + COSTD.Supervisor + HUBD.rent + HUBD.util) / 420) * (0.9 + h * 0.2)
   const t = tripOf(o)
-  let lh = t ? (tripKm(t) * (VCOST[t.vt] || 40) * o.wt) / ((VCAP[t.vt] || 5000) * 0.75) : o.fc.slice(0, 3) === o.stn.slice(0, 3) ? 0 : o.wt * 1.8 + 2
+  let lh = t ? (tripKm(t) * (VCOST[t.vt] || 40) * o.wt) / ((VCAP[t.vt] || 5000) * 0.75) : o.hl ? 0 : o.wt * 1.8 + 2
   lh = Math.min(lh, o.wt * 40 + 60)
   return { crew: crewC, veh, hub, lh, tech: TECH, ovh: OVH, tot: crewC + veh + hub + lh + TECH + OVH }
 }
@@ -139,8 +139,6 @@ const FIN_ROLES = ['super_admin', 'national_ops_head', 'city_ops_manager', 'fina
 export function depVerify(x, user) {
   if (!FIN_ROLES.includes(user.role)) return { err: 'Finance verification needs city operations or the network admin' }
   if (!x.ref || !x.rcpt) return { err: 'Add the bank reference and the receipt first' }
-  const off = offLock(user.name, 'Bank deposit verification', x.id)
-  if (off) return { err: off }
   x.ver = { by: user.name, t: now() }
   x.st = 'Credited'
   x.ct ||= now()
@@ -148,7 +146,9 @@ export function depVerify(x, user) {
   return { msg: `${x.id} verified` }
 }
 // Bank statement shows the credit.
-export function depOk(x) {
+export function depOk(x, by) {
+  const off = offLock(by, 'Mark deposit credited', x.id)
+  if (off) return { err: off }
   x.st = 'Credited'
   x.ct = now()
   bump()
@@ -198,7 +198,9 @@ export function setNew(orders, m) {
   bump()
   return { msg: `${id} initiated for ${m}` }
 }
-export function setPay(s) {
+export function setPay(s, by) {
+  const off = offLock(by, 'Pay merchant settlement', s.id)
+  if (off) return { err: off }
   s.st = 'Paid'
   s.utr = `UTR${Math.floor(1e11 + Math.random() * 9e11)}`
   bump()
@@ -225,7 +227,9 @@ export function bev(o) {
 }
 export const allEv = (orders) => finO(orders).flatMap(bev)
 export const goCharges = () => GOB.flatMap((b) => b.chg.filter((c) => c.st === 'Approved').map((c, i) => ({ id: `${b.id}:${c.k}:${i}`, b, c })))
-export function invGen(orders) {
+export function invGen(orders, by) {
+  const off = offLock(by, 'Generate invoices')
+  if (off) return { err: off }
   const U = allEv(orders).filter((e) => !e.miss && !BILLED[e.id])
   const g = {}
   U.forEach((e) => (g[e.acct] ??= []).push(e))
@@ -242,7 +246,10 @@ export function invPaid(inv) {
   inv.paid = now()
   bump()
 }
-export function raiseCharge(ids) {
+// Only raising every missed charge at once needs live authorisation.
+export function raiseCharge(ids, { all, by } = {}) {
+  const off = all && offLock(by, 'Raise all leakage charges')
+  if (off) return { err: off }
   ids.forEach((id) => (XCH[id] = now()))
   bump()
 }
@@ -277,12 +284,16 @@ export const credit = {
     bump()
     return 'Limit request sent to finance controller'
   },
-  approve(a) {
+  approve(a, by) {
+    const off = offLock(by, 'Credit limit approval', a.n)
+    if (off) return { err: off }
     CRED[a.n] = { ...CRED[a.n], lim: a.req, req: 0 }
     bump()
     return { msg: 'Limit approved' }
   },
-  release(a) {
+  release(a, by) {
+    const off = offLock(by, 'Credit hold release', a.n)
+    if (off) return { err: off }
     CRED[a.n] = { ...CRED[a.n], hold: false }
     bump()
     return { msg: 'Hold released by finance' }

@@ -53,24 +53,23 @@ function approvalsOf({ orders, trips, drs, returns, transfers }) {
 }
 
 /* ---------- notifications ---------- */
-// Status changes only: a note logged while the status stays the same is not a new event.
 const eventsOf = (orders, now) =>
   orders
-    .flatMap((o) => o.ev.filter((e, i, a) => ['DEL', 'NDR', 'RTO', 'LH', 'INB'].includes(e.s) && (i === 0 || a[i - 1].s !== e.s) && now - e.t < 48 * HOUR).map((e) => ({ ...e, o })))
+    .flatMap((o) => o.ev.filter((e) => ['DEL', 'NDR', 'RTO', 'LH', 'INB'].includes(e.s) && now - e.t < 48 * HOUR).map((e) => ({ ...e, o })))
     .sort((a, b) => b.t - a.t)
     .slice(0, 20)
 
 /* ---------- tasks ---------- */
 export const TASK_DEFS = [
-  ['awb', 'Generate AWBs and labels for new orders', '/delivery-management/labels-and-documents'],
+  ['awb', 'Generate AWBs and labels for new orders', '/delivery-management/all-deliveries'],
   ['bag', 'Bag ready shipments into manifests', '/courier-bags/bag-filling'],
-  ['plan', 'Plan vehicles for closed manifests', '/outbound-dispatch/dispatch-planning'],
+  ['plan', 'Plan vehicles for closed manifests', '/transport-management/line-haul-and-feeder-trips'],
   ['dep', 'Depart planned trips', '/transport-management/line-haul-and-feeder-trips'],
-  ['inb', 'Inbound-scan shipments at stations', '/hub-operations/inbound-and-outbound-scanning'],
+  ['inb', 'Inbound-scan shipments at stations', '/lastmile-dispatch/manual-dispatch'],
   ['sort', 'Sort shipments and issue run sheets', '/lastmile-dispatch/manual-dispatch'],
-  ['close', 'Close completed run sheets and reconcile cash', '/lastmile-dispatch/riders-on-run'],
+  ['close', 'Close completed run sheets and reconcile cash', '/lastmile-dispatch/manual-dispatch'],
   ['ndr', 'Decide on undelivered shipments', '/exceptions-ndr/failed-deliveries'],
-  ['rev', 'Assign riders to reverse pickups', '/returns-rto/reverse-pickup'],
+  ['rev', 'Assign riders to reverse pickups', '/returns-rto/returns-and-exchanges'],
   ['sto', 'Dispatch draft stock transfers', '/hub-operations/stock-transfers'],
 ]
 

@@ -13,6 +13,7 @@ export const ONEF = {
 }
 export const SELECTS = { urg: ['Within 60 minutes', 'Within 2 hours', 'Today'], cond: ['Unused, sealed', 'Opened, unused', 'Used', 'Damaged'] }
 export const NUMS = ['kg', 'val', 'bags']
+export const MAX_BAGS = 20
 export const PINS = ['spin', 'rpin']
 export const ONE_UI = { sv: 'Courier', f: null }
 export const ONEB = []
@@ -41,9 +42,13 @@ export function book() {
   if (miss.length) return { err: `Fill: ${miss.map((x) => x[1]).join(', ')}` }
   const r = oneRoute(sv, f)
   if (sv === 'Courier' && /not serviceable/.test(r)) return { err: 'A PIN code is not serviceable' }
+  if (sv === 'Airport Luggage') {
+    const n = Number(f.bags)
+    if (!Number.isInteger(n) || n < 1 || n > MAX_BAGS) return { err: `Baggage count must be 1 to ${MAX_BAGS}` }
+  }
   const id = `ON${9101 + ONEB.length}`
   const b = { id, svc: sv, f: { ...f }, t: Date.now(), st: 'Booked', route: r }
-  if (sv === 'Airport Luggage') b.tags = Array.from({ length: Math.max(1, +f.bags || 1) }, (_, i) => `DZL-${id.slice(2)}-${i + 1}`)
+  if (sv === 'Airport Luggage') b.tags = Array.from({ length: Number(f.bags) }, (_, i) => `DZL-${id.slice(2)}-${i + 1}`)
   ONEB.push(b)
   ONE_UI.f = null
   bump()

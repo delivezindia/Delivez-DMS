@@ -27,9 +27,9 @@ export default function ReturnReceiving({ readOnly }) {
     <>
       <PageHead title="Return receiving" sub="Scan each return at the warehouse, record condition and quantity, and take custody." />
       <Card title="Scan">
-        <input ref={ref} className={`${inputCls} font-mono ${z.err ? 'border-accent' : ''}`} placeholder="Scan reverse AWB or RTO AWB" autoComplete="off" aria-label="Return barcode" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(v) } }} />
+        {!readOnly && <input ref={ref} className={`${inputCls} font-mono ${z.err ? 'border-accent' : ''}`} placeholder="Scan reverse AWB or RTO AWB" autoComplete="off" aria-label="Return barcode" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(v) } }} />}
         {z.err ? <p className="mt-2 font-semibold text-accent">{z.err}</p> : z.ok ? <p className="mt-2 font-semibold text-ok">✓ {z.ok}</p> : null}
-        <p className="mt-3 text-[13.5px] text-muted">Expected: {exp.length ? exp.map((x, i) => <span key={x}>{i > 0 && ' '}<LinkBtn className="font-mono text-[13px]" onClick={() => scan(x, true)}>{x}</LinkBtn></span>) : 'none'}</p>
+        <p className="mt-3 text-[13.5px] text-muted">Expected: {exp.length ? exp.map((x, i) => <span key={x}>{i > 0 && ' '}{readOnly ? <span className="font-mono text-[13px]">{x}</span> : <LinkBtn className="font-mono text-[13px]" onClick={() => scan(x, true)}>{x}</LinkBtn>}</span>) : 'none'}</p>
       </Card>
       <Card title="Received today">
         <Table empty cols={['Item', 'Type', 'Condition', 'Quantity#', 'Custody']}>

@@ -7,7 +7,8 @@ import { Button, Card, Empty, Field, PageHead, Table, Td, inputCls, useToast } f
 import { createOrder } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
 import { inr } from '@/utils/format.js'
-import { COD_CAP, PLCG, SLOTS, cgOf, day0, i2d, next7 } from './services/planning.js'
+import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { PLCG, SLOTS, cgOf, day0, i2d, next7 } from './services/planning.js'
 import { Sub } from './components/parts.jsx'
 
 const blank = () => ({ ch: 'E-commerce', name: '', ph: '', addr: '', pin: '', pcs: 1, wt: '1', dims: '30×20×15', val: '', pay: 'Prepaid', cod: '', cg: 'General', opt: 'Standard', d: day0(1), slot: 'Any time', note: '' })
@@ -23,7 +24,7 @@ function validate(f) {
   if (!(+f.pcs >= 1 && +f.pcs <= 200)) E.pcs = 'Between 1 and 200'
   if (!(+f.wt > 0 && +f.wt <= 2000)) E.wt = 'Weight must be more than 0 and up to 2,000 kg'
   if (!(+f.val > 0)) E.val = 'Enter the declared value'
-  if (f.pay === 'COD' && !(+f.cod > 0 && +f.cod <= COD_CAP)) E.cod = `COD must be more than ₹0 and up to ${inr(COD_CAP)}`
+  if (f.pay === 'COD' && !(+f.cod > 0 && +f.cod <= RULE.codCap)) E.cod = `COD must be more than ₹0 and up to ${inr(RULE.codCap)}`
   if (f.pay === 'Credit' && f.ch !== 'B2B') E.pay = 'Credit is only for Delivez Biz'
   if (f.cg === 'Dangerous goods' && f.opt === 'Same day') E.opt = 'Dangerous goods cannot go same day'
   return E
@@ -88,37 +89,37 @@ export default function ShipmentBuilder({ readOnly }) {
   return (
     <>
       <PageHead title="Shipment builder" sub="Create a shipment with its cargo, payment and delivery plan. It goes straight into the shipment pool for pooling and routing." />
-      <Card title="New shipment">
-        <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-3">
-          <FieldE error={err.ch} label="Business">{sel('ch', [['E-commerce', 'Delivez Express'], ['D2C', 'Delivez One'], ['B2B', 'Delivez Biz']])}</FieldE>
-          <FieldE error={err.name} label="Customer name">{inp('name', { placeholder: 'Full name' })}</FieldE>
-          <FieldE error={err.ph} label="Phone">{inp('ph', { type: 'tel', placeholder: '10-digit mobile' })}</FieldE>
-          <FieldE error={err.addr} label="Address">{inp('addr', { placeholder: 'House, street, area' })}</FieldE>
-          <FieldE error={err.pin} label="Pincode">
-            {inp('pin', { placeholder: '6 digits', inputMode: 'numeric' })}
-            {/^\d{6}$/.test(f.pin) && !err.pin && (stn ? <small className="font-semibold text-ok">Served by {STATIONS[stn].name}</small> : <small className="font-semibold text-accent">Not served by any station</small>)}
-          </FieldE>
-          <FieldE error={err.pcs} label="Packages">{inp('pcs', { type: 'number', min: 1 })}</FieldE>
-          <FieldE error={err.wt} label="Total weight (kg)">{inp('wt', { type: 'number', min: 0, step: '0.1' })}</FieldE>
-          <FieldE error={err.dims} label="Dimensions (cm)">{inp('dims', { placeholder: 'L×W×H' })}</FieldE>
-          <FieldE error={err.val} label="Declared value (₹)">{inp('val', { type: 'number', min: 0 })}</FieldE>
-          <FieldE error={err.pay} label="Payment">{sel('pay', ['Prepaid', 'COD', 'Credit'])}</FieldE>
-          {f.pay === 'COD' && <FieldE error={err.cod} label="Amount to collect (₹)">{inp('cod', { type: 'number', min: 0 })}</FieldE>}
-          <FieldE error={err.cg} label="Cargo type">{sel('cg', PLCG)}</FieldE>
-          <FieldE error={err.opt} label="Service">{sel('opt', ['Standard', 'Express', 'Same day', 'Scheduled slot'])}</FieldE>
-          <FieldE error={err.d} label="Planned delivery day">{sel('d', next7().map((d) => [d, i2d(d)]))}</FieldE>
-          <FieldE error={err.slot} label="Slot">{sel('slot', ['Any time', ...SLOTS])}</FieldE>
-          <FieldE error={err.note} label="Handling notes">{inp('note', { placeholder: 'Optional' })}</FieldE>
-        </div>
-        {f.cg === 'Dangerous goods' && <p className="mb-2 text-sm font-semibold text-accent">Dangerous goods travel on their own load and need a DG-certified rider.</p>}
-        {['Cold chain', 'Pharma'].includes(f.cg) && <p className="mb-2 text-sm text-muted">Temperature-controlled cargo is pooled only with other temperature-controlled shipments.</p>}
-        <div className="flex gap-2">
-          <Button variant="primary" disabled={readOnly} onClick={build}>Build shipment and add to pool</Button>
-          <Button onClick={() => { setF(blank()); setErr({}) }}>Clear</Button>
-        </div>
-        </fieldset>
-      </Card>
+      {!readOnly && (
+        <Card title="New shipment">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-3">
+            <FieldE error={err.ch} label="Business">{sel('ch', [['E-commerce', 'Delivez Express'], ['D2C', 'Delivez One'], ['B2B', 'Delivez Biz']])}</FieldE>
+            <FieldE error={err.name} label="Customer name">{inp('name', { placeholder: 'Full name' })}</FieldE>
+            <FieldE error={err.ph} label="Phone">{inp('ph', { type: 'tel', placeholder: '10-digit mobile' })}</FieldE>
+            <FieldE error={err.addr} label="Address">{inp('addr', { placeholder: 'House, street, area' })}</FieldE>
+            <FieldE error={err.pin} label="Pincode">
+              {inp('pin', { placeholder: '6 digits', inputMode: 'numeric' })}
+              {/^\d{6}$/.test(f.pin) && !err.pin && (stn ? <small className="font-semibold text-ok">Served by {STATIONS[stn].name}</small> : <small className="font-semibold text-accent">Not served by any station</small>)}
+            </FieldE>
+            <FieldE error={err.pcs} label="Packages">{inp('pcs', { type: 'number', min: 1 })}</FieldE>
+            <FieldE error={err.wt} label="Total weight (kg)">{inp('wt', { type: 'number', min: 0, step: '0.1' })}</FieldE>
+            <FieldE error={err.dims} label="Dimensions (cm)">{inp('dims', { placeholder: 'L×W×H' })}</FieldE>
+            <FieldE error={err.val} label="Declared value (₹)">{inp('val', { type: 'number', min: 0 })}</FieldE>
+            <FieldE error={err.pay} label="Payment">{sel('pay', ['Prepaid', 'COD', 'Credit'])}</FieldE>
+            {f.pay === 'COD' && <FieldE error={err.cod} label="Amount to collect (₹)">{inp('cod', { type: 'number', min: 0 })}</FieldE>}
+            <FieldE error={err.cg} label="Cargo type">{sel('cg', PLCG)}</FieldE>
+            <FieldE error={err.opt} label="Service">{sel('opt', ['Standard', 'Express', 'Same day', 'Scheduled slot'])}</FieldE>
+            <FieldE error={err.d} label="Planned delivery day">{sel('d', next7().map((d) => [d, i2d(d)]))}</FieldE>
+            <FieldE error={err.slot} label="Slot">{sel('slot', ['Any time', ...SLOTS])}</FieldE>
+            <FieldE error={err.note} label="Handling notes">{inp('note', { placeholder: 'Optional' })}</FieldE>
+          </div>
+          {f.cg === 'Dangerous goods' && <p className="mb-2 text-sm font-semibold text-accent">Dangerous goods travel on their own load and need a DG-certified rider.</p>}
+          {['Cold chain', 'Pharma'].includes(f.cg) && <p className="mb-2 text-sm text-muted">Temperature-controlled cargo is pooled only with other temperature-controlled shipments.</p>}
+          <div className="flex gap-2">
+            <Button variant="primary" onClick={build}>Build shipment and add to pool</Button>
+            <Button onClick={() => { setF(blank()); setErr({}) }}>Clear</Button>
+          </div>
+        </Card>
+      )}
       <Card title="Recently built">
         <Sub>Built shipments start as new orders and follow the normal warehouse flow; they can be pooled for their planned day now.</Sub>
         {built.length ? (

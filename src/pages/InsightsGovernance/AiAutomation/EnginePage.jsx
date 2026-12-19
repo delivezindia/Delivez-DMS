@@ -1,13 +1,12 @@
-import { Link } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
-import { useAuth } from '@/context/AuthContext.jsx'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Badge, Button, Card, Empty, Kpis, PageHead, StatusBadge, Table, Td, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
-import { hubLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
-import { AIE, AILOG, AIQ, MODES, NETP, aiApply, aiAsk, aiAuto, aiNo, allRecs, etaOf, forecast, modeOf, recs, ridCap, setMode } from './services/ai.js'
-import { Meter, P, say } from './components/shared.jsx'
+import { day0, hubLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { DAYS } from '@/data/pickups.js'
+import { AIE, AILOG, AIQ, MODES, aiApply, aiAsk, aiAuto, aiNo, etaOf, fcActual, forecast, modeOf, recs, ridCap, setMode } from './services/ai.js'
+import { Meter, P, say, useRn } from './components/shared.jsx'
 
 const hm = (t) => new Date(t).toTimeString().slice(0, 5)
 
@@ -17,10 +16,10 @@ const RiskB = ({ r }) => <Badge tone={r === 'High' ? 'r' : r === 'Medium' ? 'y' 
 
 /* ---------- engine pages ---------- */
 function EtaCard({ x }) {
-  const L = x.orders.filter((o) => ['OFD', 'LH'].includes(o.st)).map((o) => [o, etaOf(o)]).filter(([, e]) => e).slice(0, 25)
+  const L = x.orders.filter((o) => ['OFD', 'LH'].includes(o.st)).slice(0, 25).map((o) => [o, etaOf(o)]).filter(([, e]) => e)
   return (
     <Card title="Predictions">
-      {L.length ? <Table cols={['Shipment', 'Status', 'Promised', 'Predicted window', 'Reasons']}>{L.map(([o, e]) => <tr key={o.id} className={e.p > o.sla ? '[&>td]:bg-[#fde8ea]' : ''}><Td><AwbLink o={o} /></Td><Td><StatusBadge st={o.st} /></Td><Td className="whitespace-nowrap">{fT(o.sla)}</Td><Td className="whitespace-nowrap">{fT(e.lo)} – {hm(e.hi)}</Td><Td className="text-[13px]">{e.why.join(' · ')}</Td></tr>)}</Table> : <Empty>Nothing out for delivery or on line-haul</Empty>}
+      <Table empty cols={['Shipment', 'Status', 'Promised', 'Predicted window', 'Reasons']}>{L.map(([o, e]) => <tr key={o.id} className={e.p > o.sla ? '[&>td]:bg-[#fde8ea]' : ''}><Td><AwbLink o={o} /></Td><Td><StatusBadge st={o.st} /></Td><Td className="whitespace-nowrap">{fT(o.sla)}</Td><Td className="whitespace-nowrap">{fT(e.lo)} – {hm(e.hi)}</Td><Td className="text-[13px]">{e.why.join(' · ')}</Td></tr>)}</Table>
     </Card>
   )
 }
@@ -45,43 +44,50 @@ function HubCard({ x }) {
   )
 }
 
-function NetCard() {
-  return NETP.length ? <Card title="Sent to network planning"><Table cols={['Station', 'Near PIN', 'Sent', 'By']}>{NETP.map((p, i) => <tr key={i}><Td>{STATIONS[p.k].name}</Td><Td>{p.pin}</Td><Td>{fT(p.t)}</Td><Td>{p.by}</Td></tr>)}</Table><p className="mt-2 text-[13.5px] text-muted">Review these in <Link to="/network-planning" className="font-semibold text-info">Network planning</Link>.</p></Card> : null
+// Artifact: placed straight after the page head, before the tiles.
+function FcActCard({ x }) {
+  const ds = Array.from({ length: 7 }, (_, i) => DAYS[(new Date(day0() - (7 - i) * 864e5).getDay() + 6) % 7])
+  return (
+    <Card title="Forecast against actual (last 7 days)">
+      <Table empty cols={['Hub', ...ds]}>{x.stations.map((k) => <tr key={k}><Td>{STATIONS[k].name}</Td>{fcActual(k).map((c) => <Td key={c.d} num><small className="text-muted">{c.fc} / </small><b>{c.act}</b></Td>)}</tr>)}</Table>
+      <p className="mt-2 text-[13.5px] text-muted">Each cell is forecast / actual shipments. Confidence range for the coming week is in the chart above.</p>
+    </Card>
+  )
 }
 
-const EXTRA = { eta: EtaCard, demand: DemandCard, hub: HubCard, net: NetCard }
+const EXTRA = { eta: EtaCard, demand: DemandCard, hub: HubCard }
 
 export default function EnginePage({ k, readOnly }) {
   const x = useNetwork()
-  const { user } = useAuth()
+  const rn = useRn()
   const toast = useToast()
   const [, n, d, m] = AIE.find((e) => e[0] === k)
   const L = recs(k, x)
-  const all = allRecs(k, x)
   const mode = modeOf(k)
   const lows = L.filter((r) => r.risk === 'Low').length
-  const by = user?.name ?? 'Unknown'
+  const by = `Approved by ${rn}`
   const Extra = EXTRA[k]
   return (
     <>
       <PageHead title={n} sub={`${d}. ${m}.`} actions={<>
         <select className={sel} disabled={readOnly} value={mode} onChange={(e) => setMode(k, e.target.value)} aria-label="Engine mode">{MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        {mode === 'auto' && lows > 0 && !readOnly && <Button small variant="yellow" onClick={() => toast(`${aiAuto(k, x)} low-risk actions applied`)}>Apply {lows} low-risk now</Button>}
+        {mode === 'auto' && lows > 0 && !readOnly && <Button small variant="yellow" onClick={() => toast(aiAuto(k, x))}>Apply {lows} low-risk now</Button>}
       </>} />
+      {k === 'demand' && <FcActCard x={x} />}
       <Kpis items={[{ v: L.length, l: 'Open recommendations' }, { v: L.filter((r) => r.risk === 'High').length, l: 'Need approval', tone: 'r' }, { v: AILOG.filter((l) => l.eng === k).length, l: 'Applied' }, { v: AIQ.filter((q) => q.eng === k && q.st === 'Pending').length, l: 'Waiting in approval queue', to: `${P}approval-queue` }]} />
       {Extra && <Extra x={x} />}
-      <Card title={`Recommendations${L.length > 40 ? ` · first 40 of ${L.length}` : ''}`}>
-        {mode === 'off' ? <Empty>This engine is off</Empty> : L.length ? (
+      <Card title="Recommendations">
+        {L.length ? (
           <Table cols={['Recommendation', 'Why', 'Confidence', 'Risk', '']}>
             {L.slice(0, 40).map((r) => (
               <tr key={r.id}>
                 <Td><b>{r.title}</b></Td><Td className="text-[13px]">{r.why.map((w, i) => <div key={i}>{w}</div>)}</Td><Td><Meter v={Math.round(r.conf * 100)} /></Td><Td><RiskB r={r.risk} /></Td>
-                <Td className="whitespace-nowrap">{!readOnly && <>{r.risk === 'High' ? <Button small variant="yellow" onClick={() => say(toast, aiAsk(k, r, by))}>Send for approval</Button> : <Button small variant="primary" onClick={() => say(toast, aiApply(k, r, by))}>{r.lab ?? 'Apply'}</Button>} <button className="text-sm font-semibold text-muted hover:text-ink" onClick={() => aiNo(r.id)}>Dismiss</button></>}</Td>
+                <Td className="whitespace-nowrap">{!readOnly && <>{r.risk === 'High' ? <Button small variant="yellow" onClick={() => say(toast, aiAsk(k, r))}>Send for approval</Button> : <Button small variant="primary" onClick={() => say(toast, aiApply(k, r, by))}>{r.lab ?? 'Apply'}</Button>} <button className="text-sm font-semibold text-muted hover:text-ink" onClick={() => aiNo(r.id)}>Dismiss</button></>}</Td>
               </tr>
             ))}
           </Table>
-        ) : <Empty>{all.length ? 'All recommendations have been handled' : 'No recommendations right now'}</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">Recommendations follow operating limits: drop and COD caps, skills, licences, attendance and vehicle capacity. Only low-risk actions can be auto-applied; high-risk actions go to the approval queue.</p>
+        ) : <Empty>No recommendations right now</Empty>}
+        <p className="mt-2 text-[13.5px] text-muted">Recommendations follow operating limits: drop and COD caps, skills, licences, slots and vehicle capacity. High-risk actions go to the approval queue.</p>
       </Card>
     </>
   )

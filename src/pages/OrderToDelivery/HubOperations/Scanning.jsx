@@ -83,7 +83,7 @@ export default function Scanning({ readOnly }) {
     h.sc = tripOrdersPkgs(t)
     h.id = 1
     h.cu = Date.now()
-    if (!hovConfirm(t)) {
+    if (!h.ok && !hovConfirm(t)) {
       if (S.snd) beep(false)
       return toast('Warehouse handover checks failed; see Warehouse handover', true)
     }
@@ -180,7 +180,7 @@ export default function Scanning({ readOnly }) {
             <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={S.snd} onChange={(e) => set({ snd: e.target.checked })} />Sound</label>
           </div>
         </div>
-        <Counters items={[[bags.length, 'Bags', ''], [x.bags.length, 'Scanned', 'text-[#43d18f]'], [x.seals.length, 'Seals checked', 'text-brand']]} />
+        <Counters items={[[bags.length, 'Bags', ''], [bags.filter((b) => x.bags.includes(bagOf(b))).length, 'Scanned', 'text-[#43d18f]'], [bags.filter((b) => x.seals.includes(b.seal)).length, 'Seals checked', 'text-brand']]} />
         {!readOnly && (
           <>
             <input ref={ref} autoFocus className={`${scin} ${S.err ? 'border-[#ff6b6b]' : ''}`} value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doScan()} placeholder={`Scan bag ID (e.g. ${bags[0] ? bagOf(bags[0]) : 'BG3101'}) or bag seal (e.g. ${bags[0]?.seal ?? ''})`} aria-label="Bag or seal barcode" />

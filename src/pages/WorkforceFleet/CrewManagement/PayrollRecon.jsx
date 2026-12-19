@@ -11,7 +11,7 @@ const Cap = ({ children }) => <p className="mt-2 text-[13.5px] text-muted">{chil
 
 /* ---------- Payroll integration ---------- */
 export default function PayrollRecon({ readOnly }) {
-  const { C, stations, scope } = useCrew()
+  const { C, stations, scope, user } = useCrew()
   const rO = rOrders(scope.rng)
   const toast = useToast()
   const days = new Date(now()).getDate()
@@ -59,7 +59,7 @@ export default function PayrollRecon({ readOnly }) {
                       <Td>{fD(p[0])} – {fD(p[1])}{cur && <> <Chip>Current</Chip></>}</Td><Td num>{n}</Td>
                       <Td>{cur ? `${Math.round((C.filter((c) => c.r === r && idvOf(c)?.ok).length / Math.max(1, n)) * 100)}% today` : '100%'}</Td>
                       <Td><Badge tone={st.startsWith('Ack') ? 'g' : st === 'Open' ? 'n' : 'y'}>{st}</Badge></Td>
-                      <Td>{st === 'Ready to verify' ? !readOnly && <Button small onClick={() => { payCycle(k, 'Verified'); toast('Period verified and locked') }}>Verify and lock</Button> : st === 'Open' && cur ? <small className="text-muted">Closes {fD(p[1])}</small> : st === 'Verified' ? !readOnly && <Button small variant="primary" onClick={() => { payCycle(k, 'Acknowledged by HRMS'); toast('Sent to HRMS · acknowledged') }}>Send to HRMS</Button> : null}</Td>
+                      <Td>{st === 'Ready to verify' ? !readOnly && <Button small onClick={() => say(toast, payCycle(k, 'Verified', user.name))}>Verify and lock</Button> : st === 'Open' && cur ? <small className="text-muted">Closes {fD(p[1])}</small> : st === 'Verified' ? !readOnly && <Button small variant="primary" onClick={() => say(toast, payCycle(k, 'Acknowledged by HRMS', user.name))}>Send to HRMS</Button> : null}</Td>
                     </tr>
                   )
                 })}

@@ -76,7 +76,7 @@ export default function TripClosure({ readOnly }) {
                   <Td className="font-mono">{x.id}</Td>
                   <Td><small>{hubN(x.from).replace(' Gateway', '')} → {dest(x.to).replace(' Gateway', '')}</small></Td>
                   <Td>{fT(x.arr)}</Td>
-                  <Td><Button small onClick={() => { setTcl(x.id); setF(null) }}>Close</Button></Td>
+                  <Td>{!readOnly && <Button small onClick={() => { setTcl(x.id); setF(null) }}>Close</Button>}</Td>
                 </tr>
               ))}
             </HT>

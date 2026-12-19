@@ -1,11 +1,10 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { HUBS } from '@/data/network.js'
-import { crewId } from '@/data/hub.js'
+import { SCAN, crewId } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Grid, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fD } from '@/utils/format.js'
-import { outSess } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 import { RAX, daysTo, drvCands, raNeedCo, raVehOk } from './services/resource.js'
 import { KV, Pipeline, TripSelect, useRA } from './components/parts.jsx'
 
@@ -23,9 +22,11 @@ export default function DriverAssignment({ readOnly }) {
     t.drv = d.n
     t.ph = d.ph
     Object.assign(x, { drv: 1, dby: user?.roleLabel ?? 'Ops user' })
-    const s = outSess(t.id)
-    s.cu = 0
-    s.drv = ''
+    const s = SCAN[`o${t.id}`]
+    if (s) {
+      s.cu = 0
+      s.drv = ''
+    }
     bump()
     toast(`${d.n} assigned to ${t.id}; notified on the Delivez Crew app`)
   }

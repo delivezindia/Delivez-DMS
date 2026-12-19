@@ -4,13 +4,16 @@ import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS, stationOfPin } from '@/con
 import { HOUR, HUBS, NDR_REASONS, NETWORK, RIDERS, SKUS, SLA_H, VCAP, fcCity, hubDist, rate } from '@/data/network.js'
 import { HOOKS, UI_STATE, bump } from '@/data/store.js'
 import { CFG } from '@/data/admin.js'
-import { DISC, MFS, bayOf, createManifests, zoneOf } from '@/data/hub.js'
-import { slotCap, slotClosed, slotUsed, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
+import { DISC, MFS, bagReady, bayOf, zoneOf } from '@/data/hub.js'
+import { slotCap, slotClosed, slotTaken, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
 import { fT, inr, plural } from '@/utils/format.js'
 import { h01, merOf } from '@/data/pickups.js'
 import { CODHOLD, RSK, RULE, deliver, vAvail } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 export { RULE }
 import { localityOf, norm } from './address.js'
+// Loaded lazily: ai.js imports this file, a static import would hit it before initialisation.
+let COD_BLOCK = {} // phone → time COD was disabled (AI › Disable COD for this customer)
+import('@/pages/InsightsGovernance/AiAutomation/services/ai.js').then((m) => (COD_BLOCK = m.COD_BLOCK))
 
 export const LC = [
   ['Order received', 'Validate order, service type, customer, payment and SLA'],
@@ -50,7 +53,7 @@ export const maskPh = (p) => {
 }
 // Generic hold (exception ticket) or an inventory block from WMS / open hub discrepancy.
 export const openDisc = (o) => DISC.find((d) => d.o === o.id && d.st === 'Open' && ['Missing', 'Damaged'].includes(d.ty))
-export const blockOf = (o) => (o.blk ? `Inventory block: ${o.blk}` : o.hold ? `On hold: ${o.hold}` : openDisc(o) ? `Hub discrepancy ${openDisc(o).id} (${openDisc(o).ty.toLowerCase()})` : '')
+export const blockOf = (o) => (o.blk ? `Inventory block: ${o.blk}` : o.hold ? 'On hold' : openDisc(o) ? `Hub discrepancy ${openDisc(o).id} (${openDisc(o).ty.toLowerCase()})` : '')
 
 export function log(o, loc, note) {
   o.ev.push({ t: now(), s: o.st, loc, note })
@@ -95,7 +98,7 @@ export function valChecks(o) {
     ['Address & PIN', pin, pin ? `${o.pin} served by ${STATIONS[o.stn].name}` : UI_STATE.pinBlk[o.pin] ? `${o.pin} is suspended: ${UI_STATE.pinBlk[o.pin]}` : `${o.pin} is not serviceable`],
     [
       'Payment',
-      o.pay === 'COD' ? o.cod <= COD_MAX : o.pay === 'Credit' ? !!o.gst && !HOOKS.creditHold(o.cust) : true,
+      o.pay === 'COD' ? o.cod <= COD_MAX && !COD_BLOCK[o.phone] : o.pay === 'Credit' ? !!o.gst && !HOOKS.creditHold(o.cust) : true,
       o.pay === 'COD'
         ? o.cod <= COD_MAX ? `COD ${inr(o.cod)}, within the ${inr(COD_MAX)} limit` : `COD ${inr(o.cod)} is over the ${inr(COD_MAX)} limit`
         : o.pay === 'Credit' ? (HOOKS.creditHold(o.cust) ? `${o.cust} is on credit hold · release it in COD & Finance › Credit management` : `B2B credit · GSTIN ${o.gst || 'missing'}`) : 'Prepaid · payment captured in OMS',
@@ -212,12 +215,16 @@ export const reportBlock = done((o, reason) => {
   o.blk = reason
   log(o, fcLoc(o), `Inventory block: ${reason} · shipment held at readiness`)
 })
-export const releaseHold = done((o, who = 'Ops user') => {
-  const what = [o.blk && `inventory block (${o.blk})`, o.hold && `hold (${o.hold})`].filter(Boolean).join(' and ')
-  if (!what) return false
-  delete o.blk
-  delete o.hold
-  log(o, 'Delivez DMS', `Released ${what} by ${who}`)
+export const releaseHold = done((o) => {
+  if (!o.blk && !o.hold) return false
+  if (o.blk) {
+    delete o.blk
+    log(o, fcLoc(o), 'WMS discrepancy resolved · block lifted')
+  }
+  if (o.hold) {
+    delete o.hold
+    log(o, 'Delivez DMS', 'Hold released · back in normal flow')
+  }
   return true
 })
 
@@ -281,7 +288,7 @@ export const readyStep = done((o) => {
 export const createAwb = done((o) => {
   if (o.st !== 'NEW' || lcStage(o) !== 2 || o.blk) return false
   const n = ++UI_STATE.seq.awb
-  o.awb = `${CFG.awb}${n}${n % 7}` // prefix from Administration › Configurations
+  o.awb = `${CFG.awb || 'DZ'}${n}${n % 7}` // prefix from Administration › Configurations
   // E-way bill for any consignment over ₹50,000 (12 digits); keep one already entered at creation.
   if (o.val > 50000 && !o.ewb) o.ewb = `EWB ${180000000000 + n}`
   o.st = 'RTD'
@@ -289,10 +296,9 @@ export const createAwb = done((o) => {
   return true
 })
 
-export const manifest = done((o) => {
-  if (o.st !== 'RTD' || o.blk) return ''
-  return createManifests([o])[0]?.id ?? ''
-})
+export const manifest = done((o) => bagReady([o]).ms[0]?.id ?? '')
+// Bulk: one call for every selected shipment, so shipments of one lane share a bag.
+export const manifestMany = done((orders) => bagReady(orders))
 const setBags = (t, st) => (t.mfs || []).forEach((id) => {
   const m = MFS.find((x) => x.id === id)
   if (m) m.st = st
@@ -439,7 +445,7 @@ export function slotIssue(o, dayOffset, slot) {
   if (dayOffset === 0 && !['INB', 'DS', 'OFD', 'NDR', 'HOLD'].includes(o.st)) return 'Not at the destination city yet: the earliest day is tomorrow'
   if (o.stn && slotsOf(o.stn).includes(slot)) {
     if (slotClosed(o.stn, slot, day)) return `${slot} is closed at ${STATIONS[o.stn].name} on that day (closed slot or blackout)`
-    if (o.slot !== slot && slotUsed(o.stn, slot, day) >= slotCap(o.stn, slot, day)) return `${slot} is full at ${STATIONS[o.stn].name}`
+    if (o.slot !== slot && slotTaken(o.stn, slot, day) >= slotCap(o.stn, slot, day)) return `${slot} is full at ${STATIONS[o.stn].name}`
   }
   return ''
 }
@@ -513,7 +519,9 @@ export const editFields = done((o, patch, who) => {
 // New orders start at "Order received": not validated, readiness not started (WMS still has to pick and
 // pack). Options: validate (default true) runs the validation checks straight away and records any
 // failures on the order; ready: true marks WMS readiness complete (goods already packed and staged);
-// rdm: 'Merchant' for goods collected from a merchant. Returns the order.
+// rdm: 'Merchant' or 'WMS' to fix who confirms readiness (otherwise rdmOf). Returns the order.
+// Who confirms readiness: merchant-fulfilled OMS orders (about half, by order id) or WMS (artifact rdmOf).
+export const rdmOf = (o) => (o.src === 'OMS' && o.ch !== 'B2B' && h01(`${o.id}mp`) < 0.5 ? 'Merchant' : 'WMS')
 export const createOrder = done((f) => {
   const stn = f.stn ?? stationOfPin(f.pin)
   if (!STATIONS[stn]) throw new Error(`PIN ${f.pin} is not served by any Delivez station`)
@@ -531,9 +539,10 @@ export const createOrder = done((f) => {
     items: f.items ?? (sku ? [{ sku: sku.sku, n: sku.n, q: qty, p: sku.p, sr: sku.sr ? `SN${Math.floor(1e7 + Math.random() * 9e7)}` : '' }] : []),
     item: f.item ?? (sku ? (qty > 1 ? `${sku.n} × ${qty}` : sku.n) : 'Parcel'),
     cust: f.name, phone: f.phone ?? '', addr: f.addr ?? '', pin: f.pin, slot: f.slot ?? '', ob: !!f.ob, qc: !!f.qc, gst: f.gst ?? '',
-    rdm: f.rdm === 'Merchant' ? 'Merchant' : 'WMS', fc, stn, city, created, sla: f.sla ?? created + (SLA_H[f.opt] ?? 72) * HOUR, st: 'NEW', att: 0, rider: '', notes: [],
+    fc, stn, city, created, sla: f.sla ?? created + (SLA_H[f.opt] ?? 72) * HOUR, st: 'NEW', att: 0, rider: '', notes: [],
     vld: false, rd: 0, via: f.via,
   }
+  o.rdm = f.rdm === 'Merchant' || f.rdm === 'WMS' ? f.rdm : rdmOf(o)
   if (f.ewb) o.ewb = f.ewb
   if (f.lr) o.lr = f.lr
   if (f.extra) Object.assign(o, f.extra)

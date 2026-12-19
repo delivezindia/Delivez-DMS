@@ -1,39 +1,45 @@
-import { Link } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
-import { Badge, Button, Card, Empty, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
+import { Badge, Button, Card, PageHead, Table, Td, useToast } from '@/components/ui'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { fT, inr } from '@/utils/format.js'
-import { RC, RCFIX, rcFix, rcRun, recon } from './services/integrations.js'
-import { say, useMe } from './components/shared.jsx'
+import { RC, day0, rcFix, rcRun, recon } from './services/integrations.js'
+import { Cap, say, useMe } from './components/shared.jsx'
 
 /* ---------- Data reconciliation ---------- */
+const Res = ({ ok }) => <Badge tone={ok ? 'g' : 'r'}>{ok ? 'Match' : 'Mismatch'}</Badge>
 export default function DataReconciliation({ readOnly }) {
-  const { orders } = useNetwork()
+  const { orders: L } = useNetwork()
   const { by } = useMe()
   const toast = useToast()
-  const r = recon(orders)
+  const r = recon(L)
+  const cod = inr(L.reduce((a, o) => a + o.cod, 0))
+  const del = L.filter((o) => o.st === 'DEL').length
+  const packed = r.mm.filter((x) => /packed/.test(x.why)).length
+  const rows = [
+    ['Orders received', r.oms, r.wms, L.length, true],
+    ['Shipments with AWB', L.filter((o) => o.awb && o.src === 'OMS').length, L.filter((o) => o.awb && o.src === 'WMS').length, L.filter((o) => o.awb).length, true],
+    ['Delivered', del - packed, '—', del, !packed],
+    ['COD amount', cod, '—', cod, !r.mm.some((x) => /COD/.test(x.why))],
+  ]
   return (
     <>
-      <PageHead title="Data reconciliation" sub="Shipment records compared across OMS, WMS, finance and DMS. Differences are listed for correction." actions={!readOnly && <Button variant="yellow" onClick={() => say(toast, rcRun(orders, by))}>Run reconciliation now</Button>} />
-      <Kpis items={[{ v: r.M.filter((x) => x.kind === 'Status').length, l: 'Status not in OMS', tone: 'r' }, { v: r.M.filter((x) => x.kind === 'Weight').length, l: 'Weight differs', tone: 'y' }, { v: r.M.filter((x) => x.kind === 'COD').length, l: 'COD differs', tone: 'r' }]} />
+      <PageHead title="Data reconciliation" sub="Daily comparison of shipment records across OMS, WMS and DMS. Differences are listed for correction." actions={!readOnly && <Button onClick={() => say(toast, rcRun(by))}>Run reconciliation now</Button>} />
       <Card title="Record counts">
-        <Table cols={['Check', 'Other system#', 'DMS#', 'Result']}>
-          {r.rows.map(([l, a, b]) => <tr key={l}><Td>{l}</Td><Td num>{/₹/.test(l) ? inr(a) : a}</Td><Td num>{/₹/.test(l) ? inr(b) : b}</Td><Td><Badge tone={a === b ? 'g' : 'r'}>{a === b ? 'Match' : 'Mismatch'}</Badge></Td></tr>)}
+        <Table cols={['Check', 'OMS#', 'WMS#', 'DMS#', 'Result']}>
+          {rows.map(([l, a, b, c, ok]) => <tr key={l}><Td>{l}</Td><Td num>{a}</Td><Td num>{b}</Td><Td num>{c}</Td><Td><Res ok={ok} /></Td></tr>)}
         </Table>
-        <p className="mt-2 text-[13.5px] text-muted">Last run {fT(RC.at)} by {RC.by}{RC.n != null ? ` · ${RC.n} differences found` : ''}. OMS status comes from acknowledged messages; weights from WMS packing; COD from proof of delivery.</p>
+        <Cap>Last run {fT(RC.at ?? day0() + 2 * 36e5)}.</Cap>
       </Card>
-      <Card title={`Differences · ${r.M.length}`}>
-        {r.M.length ? (
-          <Table cols={['Shipment', 'Type', 'Difference', '']}>
-            {r.M.map((x) => (
-              <tr key={x.k} className="bg-accent/5">
-                <Td><AwbLink o={x.o} /></Td><Td>{x.kind}</Td><Td>{x.why}</Td>
-                <Td>{x.kind === 'COD' ? <Link className="font-semibold underline" to="/cod-finance/reconciliation">COD reconciliation</Link> : !readOnly && <Button small onClick={() => say(toast, rcFix(x, by))}>{x.kind === 'Status' ? 'Resend status to OMS' : 'Push DMS value to OMS'}</Button>}</Td>
-              </tr>
-            ))}
-          </Table>
-        ) : <Empty>Everything matches</Empty>}
-        <p className="mt-2 text-[13.5px] text-muted">DMS is the source of truth for delivery execution, OMS for commercial data. {Object.keys(RCFIX).length > 0 && `${Object.keys(RCFIX).length} weight corrections pushed so far.`}</p>
+      <Card title={`Differences · ${r.mm.length}`}>
+        <Table empty cols={['Shipment', 'Difference', '']}>
+          {r.mm.map((x) => (
+            <tr key={x.o.id} className="bg-accent/5">
+              <Td><AwbLink o={x.o} /></Td><Td>{x.why}</Td>
+              <Td>{!readOnly && <Button small onClick={() => rcFix(x.o, by)}>Push DMS value to OMS</Button>}</Td>
+            </tr>
+          ))}
+        </Table>
+        <Cap>DMS is the source of truth for delivery execution, OMS for commercial data.</Cap>
       </Card>
     </>
   )

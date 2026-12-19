@@ -6,12 +6,11 @@ import { UI_STATE, bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Field, Meter, Note, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fD } from '@/utils/format.js'
 import { day0, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
-import { slotCap, slotClosed, slotUsed, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
+import { slotCap, slotClosed, slotHolds, slotUsed, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
 import { stnName } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 
 const NEW_SLOTS = ['07:00–10:00', '21:00–23:00', '12:00–14:00 (lunch)']
 const liveHolds = () => UI_STATE.slotRes.filter((r) => r.exp > Date.now())
-const holdsOf = (k, s, d) => liveHolds().filter((r) => r.k === k && r.s === s && r.d === d).length
 const isPast = (s, d) => d === day0() && new Date().getHours() + new Date().getMinutes() / 60 > +s.slice(6, 8)
 
 export default function SlotManagement({ readOnly }) {
@@ -115,7 +114,7 @@ export default function SlotManagement({ readOnly }) {
         <Card key={k} title={stnName(k)}>
           <Table cols={['Slot', 'Booked', 'Capacity', 'Reserved at checkout#', 'Status', '']}>
             {slotsOf(k).map((s) => {
-              const res = holdsOf(k, s, d)
+              const res = slotHolds(k, s, d)
               const u = slotUsed(k, s, d) + res
               const c = slotCap(k, s, d)
               const past = isPast(s, d)

@@ -112,7 +112,7 @@ function Panel({ m, st, ro, toast, by }) {
             </tr>
           ))}
         </Table>
-        {!ro && <Button variant="primary" className="mt-3" disabled={n < m.items.length || !m.veh} onClick={() => say(mv.loadVerify(m))}>Verify loading</Button>}
+        {!ro && <Button variant="primary" className="mt-3" disabled={m.lv || n < m.items.length || !m.veh} onClick={() => say(mv.loadVerify(m))}>Verify loading</Button>}
         {!m.veh && <p className="mt-1 text-[13.5px] text-muted">Allocate a vehicle first.</p>}
       </>
     )
@@ -154,7 +154,7 @@ function Panel({ m, st, ro, toast, by }) {
             </tr>
           ))}
         </Table>
-        {!ro && <Button variant="primary" className="mt-3" disabled={!m.lv} onClick={() => { const miss = mv.unload(m); toast(miss ? `${miss} items missing` : 'All items received', !!miss) }}>Verify received items</Button>}
+        {!ro && <Button variant="primary" className="mt-3" disabled={!m.lv || m.uv} onClick={() => { const miss = mv.unload(m); toast(miss ? `${miss} items missing` : 'All items received', !!miss) }}>Verify received items</Button>}
       </>
     )
   }

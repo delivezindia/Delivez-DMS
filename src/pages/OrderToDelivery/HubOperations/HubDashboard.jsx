@@ -4,6 +4,7 @@ import { NETWORK } from '@/data/network.js'
 import { STATIONS } from '@/config/scope.js'
 import { SJ, SVX } from '@/pages/BusinessServices/SpecializedServices/services/specialized.js'
 import { Badge, Card, PageHead, Table, Td } from '@/components/ui'
+import { fmtN } from '@/utils/format.js'
 import { hubBars, hubStats } from './services/hubOps.js'
 import { HubSelect, Sub, useHub } from './components/parts.jsx'
 
@@ -42,7 +43,7 @@ export default function HubDashboard() {
           {tiles.map(([l, v, p, red]) => (
             <Link key={l} to={to(p)} className="grid gap-1 rounded-lg bg-[#222327] px-3 py-2.5">
               <small className="text-[#c9c9c3]">{l}</small>
-              <b className={`text-xl ${red ? 'text-[#ff6b6b]' : 'text-brand'}`}>{v}</b>
+              <b className={`text-xl ${red ? 'text-[#ff6b6b]' : 'text-brand'}`}>{fmtN(v)}</b>
             </Link>
           ))}
         </div>

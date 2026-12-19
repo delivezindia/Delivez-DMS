@@ -15,6 +15,7 @@ import { podOn } from '@/pages/OrderToDelivery/PodCompliance/services/pod.js'
 import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { tickets } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
 import { claims } from '@/pages/FinanceCustomers/CodFinance/services/finance.js'
+import { usePriv } from '@/components/shipment/usePriv.js'
 import { clientOf, deliveryId, riderVehicle, volWt } from './components/deliveryColumns.jsx'
 import { ServiceChips, StageBar } from './components/parts.jsx'
 import { actionsFor, useRecordActions } from './components/RecordActions.jsx'
@@ -22,7 +23,6 @@ import { actionsFor, useRecordActions } from './components/RecordActions.jsx'
 const TABS = ['Overview', 'Packages', 'Addresses', 'Routing', 'Trip details', 'Crew', 'Vehicle', 'Scan history', 'Bag and manifest', 'Documents', 'Communication', 'Delivery attempts', 'Exceptions', 'Payments', 'POD', 'Integration events', 'Audit trail']
 const bizName = (o) => BUSINESSES.find((b) => b[0] === CH_TO_BIZ[o.ch])?.[1] ?? o.ch
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
-const mPh = (p) => String(p ?? '').replace(/(\+91\s?\d{2})\d+(\d{3})$/, '$1•••••$2')
 const vnum = (o, w) => `+91 80 4000 ${String(1000 + Math.floor(h01(o.id + w) * 8999))}`
 const podDist = (o) => +(h01(o.id + 'pd') < 0.07 ? 0.6 + h01(o.id) * 2.4 : h01(o.id + 'pd2') * 0.3).toFixed(2)
 const declWt = (o) => +o.items.reduce((a, i) => a + i.q * (SKUS.find((k) => k.sku === i.sku)?.w ?? 0), 0).toFixed(1)
@@ -76,7 +76,7 @@ export default function ShipmentDetails({ readOnly }) {
   const { user } = useAuth()
   const toast = useToast()
   const [tab, setTab] = useState('Overview')
-  const [reveal, setReveal] = useState(false)
+  const P = usePriv()
   const { run, modal } = useRecordActions({ readOnly })
   const o = NETWORK.orders.find((x) => x.id === id || x.awb === id)
 
@@ -87,14 +87,12 @@ export default function ShipmentDetails({ readOnly }) {
       </Empty>
     )
 
-  // Privacy as in the artifact: administrators see the phone; read-only roles see initials and the station area.
-  const pv = { n: !readOnly || reveal, ad: !readOnly || reveal, ph: ['super_admin', 'admin'].includes(user?.role) || reveal }
-  const name = pv.n ? o.cust : o.cust.split(' ').map((w) => `${w[0]}.`).join(' ')
+  // Privacy from Security › Data privacy for the signed-in role (artifact pvN/pvA/pvP).
+  const name = P.pvN(o)
   const doReveal = () => {
-    const why = ['Customer called about delivery', 'Rider cannot find address', 'Claim investigation'][Math.floor(h01(o.id + (user?.role ?? '')) * 3)]
-    L.log(o, 'Delivez DMS', `Customer details revealed by ${user?.roleLabel ?? 'Ops user'} · ${why}`) // audit trail for data access
-    setReveal(true)
-    toast(`Revealed · logged with reason: ${why}`)
+    const msg = P.doReveal(o)
+    L.log(o, 'Delivez DMS', `Customer details revealed by ${user?.roleLabel ?? 'Ops user'} · ${msg.split(': ').pop()}`) // audit trail for data access
+    toast(msg)
   }
   const trip = o.trip && NETWORK.trips.find((t) => t.id === o.trip)
   const d = NETWORK.drs.find((x) => x.ids.includes(o.id)) || (o.pod?.drs && NETWORK.drs.find((x) => x.id === o.pod.drs))
@@ -181,8 +179,8 @@ export default function ShipmentDetails({ readOnly }) {
           <KV
             rows={[
               ['Recipient', name],
-              ['Address', pv.ad ? `${o.addr}, ${CITIES[o.city]} ${o.pin}` : `${STATIONS[o.stn].area}, ${CITIES[o.city]} ${o.pin}`],
-              ['Phone', pv.ph ? o.phone || '—' : <>{mPh(o.phone)} <button onClick={doReveal} className="ml-1 font-semibold text-info">Reveal</button></>],
+              ['Address', P.pvA(o)],
+              ['Phone', P.phOk(o) ? o.phone || '—' : <>{P.mPh(o)} <button onClick={doReveal} className="ml-1 font-semibold text-info">Reveal</button></>],
               ['Geocode', q.lat == null ? 'Not geocoded' : `${q.lat}, ${q.lng} · ${q.conf.toLowerCase()} (score ${q.sc})`],
               ['Station', STATIONS[o.stn].name],
               ['Time window', o.slot || 'Any time'],

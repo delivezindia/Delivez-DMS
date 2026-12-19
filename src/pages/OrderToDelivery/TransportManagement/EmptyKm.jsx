@@ -1,5 +1,6 @@
 import { HUBS, VCOST } from '@/data/network.js'
 import { dest } from '@/data/hub.js'
+import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
 import { fmtN, inr, plural } from '@/utils/format.js'
 import { bhCands, createTrip, tripKm } from './services/transport.js'
@@ -28,6 +29,7 @@ export default function EmptyKm({ readOnly }) {
       } else x.t.bh = 'RTO load'
       n++
     })
+    bump()
     toast(`${plural(n, 'return trip')} matched with freight`)
   }
 

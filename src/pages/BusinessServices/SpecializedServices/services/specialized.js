@@ -247,8 +247,9 @@ export function svGate(j, ci) {
     return [!!want && want === got, !got ? 'Re-enter the seal number read at delivery' : want === got ? 'Seal intact' : 'Seal mismatch · tamper alert']
   }
   if (cp.t === 'verify') {
-    const v = d.v[ci] || {}
-    return [!!v.a && !!v.b && v.a !== v.b, !v.a || !v.b ? 'Two staff IDs needed' : v.a === v.b ? 'IDs must be different people' : 'Verified by two people']
+    const a = (d.v[ci]?.a || '').trim()
+    const b = (d.v[ci]?.b || '').trim()
+    return [!!a && !!b && a !== b, !a || !b ? 'Two staff IDs needed' : a === b ? 'IDs must be different people' : 'Verified by two people']
   }
   if (cp.t === 'sensor') {
     const X = excursions(j).filter((x) => !d.ack[x.i])
@@ -303,7 +304,7 @@ export const act = {
     bump()
   },
   verify(j, ci, k, v) {
-    ;(j.d.v[ci] ??= {})[k] = v.trim()
+    ;(j.d.v[ci] ??= {})[k] = v
     bump()
   },
   fill(j, ci) {

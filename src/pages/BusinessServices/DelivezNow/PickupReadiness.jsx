@@ -4,7 +4,7 @@ import { NOWO, nowM, nowRdy } from './services/now.js'
 import { St, hm, useNow } from './components/shared.jsx'
 
 /* ---------- Pickup readiness ---------- */
-export default function PickupReadiness() {
+export default function PickupReadiness({ readOnly }) {
   useNow()
   const L = NOWO.filter((o) => ['Preparing', 'Ready', 'Delayed'].includes(o.st)).sort((a, b) => nowRdy(a) - nowRdy(b))
   return (
@@ -20,7 +20,7 @@ export default function PickupReadiness() {
                   <Td className="font-mono">{o.id}</Td><Td>{nowM(o)[0]}<br /><small className="text-muted">{nowM(o)[1]}</small></Td>
                   <Td>{hm(nowRdy(o))}<br /><small className={late ? 'font-semibold text-accent' : 'text-muted'}>{late ? `${m} min late` : `in ${m} min`}</small></Td>
                   <Td><St o={o} /></Td>
-                  <Td>{o.rider || <Link to="/delivez-now/rider-dispatch" className="font-semibold text-info">Assign</Link>}</Td>
+                  <Td>{o.rider || (readOnly ? '—' : <Link to="/delivez-now/rider-dispatch" className="font-semibold text-info">Assign</Link>)}</Td>
                 </tr>
               )
             })}

@@ -2,7 +2,7 @@ import { NETWORK } from '@/data/network.js'
 import { HMASTER, hubCity, hubName } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, PageHead, Td, useToast } from '@/components/ui'
-import { fT } from '@/utils/format.js'
+import { fD, fT } from '@/utils/format.js'
 import { DAP, DOCKS, DSBK, YARD, bookDock, day0, dockBoard, h01, yardList } from './services/hubOps.js'
 import { FacSelect, HT, useHub } from './components/parts.jsx'
 
@@ -98,7 +98,7 @@ export default function DockManagement({ readOnly }) {
             {mine.slice().sort((a, b) => a.s - b.s).map((a) => (
               <tr key={a.id}>
                 <Td className="font-mono">{a.id}</Td><Td><b>{a.dock}</b></Td><Td>{a.kind}</Td><Td className="font-mono">{a.trip}</Td>
-                <Td>{hm(a.s)}–{hm(a.e)}{new Date(a.s).toDateString() !== new Date().toDateString() && ` · ${new Date(a.s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}</Td>
+                <Td>{hm(a.s)}–{hm(a.e)}{new Date(a.s).toDateString() !== new Date().toDateString() && ` · ${fD(a.s)}`}</Td>
                 <Td><Badge tone={a.st === 'Done' ? 'g' : a.st === 'Checked in' ? 'b' : 'y'}>{a.st}</Badge></Td>
                 <Td>{!readOnly && (a.st === 'Booked' ? <Button small onClick={() => { a.st = 'Checked in'; bump() }}>Check in</Button> : a.st === 'Checked in' ? <Button small onClick={() => { a.st = 'Done'; a.e = Math.max(a.s + 6e4, Math.min(a.e, Date.now())); bump() }}>Done</Button> : null)}</Td>
               </tr>

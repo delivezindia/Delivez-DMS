@@ -26,7 +26,8 @@ export default function PickupRequests({ readOnly }) {
   }
   const create = () => {
     if (!f.addr.trim()) return setErr('Enter the pickup address')
-    const pk = +f.pk || 1
+    const pk = Number(f.pk)
+    if (!Number.isInteger(pk) || pk < 1 || pk > 999) return setErr('Packages must be 1 to 999')
     addPickup({ id: nextPkId(5000), mer: f.mer, stn: f.stn, addr: f.addr.trim(), slot: f.slot, pk })
     bump()
     setNewDlg(false)
@@ -84,7 +85,7 @@ export default function PickupRequests({ readOnly }) {
             <Field label="Merchant"><select className={inputCls} value={f.mer} onChange={set('mer')}>{MER.map((m) => <option key={m}>{m}</option>)}</select></Field>
             <Field label="Station"><select className={inputCls} value={f.stn} onChange={set('stn')}>{stations.map((k) => <option key={k} value={k}>{STATIONS[k].name}</option>)}</select></Field>
             <Field label="Slot"><select className={inputCls} value={f.slot} onChange={set('slot')}>{PKSLOTS.map((s) => <option key={s}>{s}</option>)}</select></Field>
-            <Field label="Packages"><input type="number" min="1" className={inputCls} value={f.pk} onChange={set('pk')} /></Field>
+            <Field label="Packages"><input type="number" min="1" max="999" step="1" className={inputCls} value={f.pk} onChange={set('pk')} /></Field>
           </div>
           <Field label="Pickup address"><input className={inputCls} placeholder="Shop / warehouse address" value={f.addr} onChange={set('addr')} autoFocus /></Field>
           {err && <p className="font-semibold text-accent">{err}</p>}

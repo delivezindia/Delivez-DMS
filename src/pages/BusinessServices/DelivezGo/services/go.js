@@ -90,10 +90,11 @@ const done = (r = {}) => {
 }
 export const go = {
   create(f) {
-    if (!f.cust.trim() || !f.pu.trim() || !f.drops.trim()) return { err: 'Customer, pickup and at least one drop are needed' }
+    const drops = f.drops.split(',').map((x) => x.trim()).filter(Boolean)
+    if (!f.cust.trim() || !f.pu.trim() || !drops.length) return { err: 'Customer, pickup and at least one drop are needed' }
     if (+f.kg > goVc(f.vc)[2]) return { err: 'Payload is over the vehicle limit' }
     const id = `GB${2101 + GOB.length}`
-    GOB.push({ id, mode: f.mode, at: f.mode === 'Scheduled' ? now() + 3 * 36e5 : now(), vc: f.vc, pu: f.pu.trim(), drops: f.drops.split(',').map((x) => x.trim()).filter(Boolean), ty: f.ty, kg: +f.kg, cust: f.cust.trim(), km: Math.round(5 + Math.random() * 25), st: 'Requested', drv: '', veh: '', tm: { arr: 0, ls: 0, le: 0, da: 0, ue: 0 }, ver: { p: false, c: false, d: false }, chg: [], kmF: 0, pod: '' })
+    GOB.push({ id, mode: f.mode, at: f.mode === 'Scheduled' ? now() + 3 * 36e5 : now(), vc: f.vc, pu: f.pu.trim(), drops, ty: f.ty, kg: +f.kg, cust: f.cust.trim(), km: Math.round(5 + Math.random() * 25), st: 'Requested', drv: '', veh: '', tm: { arr: 0, ls: 0, le: 0, da: 0, ue: 0 }, ver: { p: false, c: false, d: false }, chg: [], kmF: 0, pod: '' })
     GO_UI.b = id
     GO_UI.f = null
     return done({ msg: `${id} created; allocate a driver`, id })
