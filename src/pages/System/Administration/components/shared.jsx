@@ -7,7 +7,7 @@ export const say = (toast, r) => (r?.err ? toast(r.err, true) : r?.msg && toast(
 
 export const useMe = () => {
   const u = useAuth()?.user
-  return { by: u?.name ?? 'Unknown', role: u?.role, email: u?.email ?? '' }
+  return { by: u?.name ?? 'Unknown', role: u?.role, email: u?.email ?? '', id: u?.id }
 }
 
 /** Input that saves when the value is committed (blur or Enter), like a native change event. */

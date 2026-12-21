@@ -45,7 +45,12 @@ export const TIER = {
   [ROLES.HUB_MANAGER]: 'stn', [ROLES.DISPATCHER]: 'stn', [ROLES.FLEET_MANAGER]: 'city', [ROLES.CREW_SUPERVISOR]: 'stn',
   [ROLES.WAREHOUSE_OPERATOR]: 'stn', [ROLES.NDR_EXECUTIVE]: 'stn', [ROLES.FINANCE_EXECUTIVE]: 'city', [ROLES.CUSTOMER_SUPPORT]: 'city', [ROLES.AUDITOR]: 'view',
 }
-export const tierOf = (role) => TIER[role] ?? 'view'
+// Custom roles made on the DMS backend (api mode): their name and data tier, learnt from /me and /roles.
+export const CUSTOM_ROLE = {}
+export const registerRole = (r) => {
+  if (r?.key && !TIER[r.key]) CUSTOM_ROLE[r.key] = { name: r.name || r.key, tier: r.tier || 'view' }
+}
+export const tierOf = (role) => TIER[role] ?? CUSTOM_ROLE[role]?.tier ?? 'view'
 // tierIn(role, 'admin', 'city') — true when the role's tier is one of the given tiers.
 export const tierIn = (role, ...tiers) => tiers.includes(tierOf(role))
 // Actions station-level roles may not run (artifact NOSTN): order intake, manifests, line-haul trips, stock transfers, simulation, reset.

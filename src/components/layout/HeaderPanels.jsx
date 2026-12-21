@@ -1,5 +1,5 @@
 // Contents of each header popover: quick create, health, approvals, tasks, notifications, help, settings, profile.
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CircleUser, LogOut } from 'lucide-react'
 import { HELP_TOPICS, QUICK_CREATE } from '@/data/headerData.js'
@@ -12,6 +12,8 @@ import { findLocation } from '@/config/modules.js'
 import { systemHealth } from '@/data/integrations.js'
 import { useStoreVersion } from '@/data/store.js'
 import { useAuth } from '@/context/AuthContext.jsx'
+import { USE_API } from '@/config/env.js'
+import { authApi } from '@/services/dmsApi.js'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { PopTitle } from './Popover.jsx'
 
@@ -258,6 +260,7 @@ function Profile({ close, open }) {
           </button>
         ))}
       </div>
+      {USE_API && <Devices onAllOut={() => { close(); navigate('/login', { replace: true }); logout() }} />}
       <button
         onClick={() => {
           close()
@@ -269,6 +272,92 @@ function Profile({ close, open }) {
         <LogOut className="size-4" /> Sign out
       </button>
     </>
+  )
+}
+
+/* api mode: the devices this account is signed in on (server sessions); end one, or all of them */
+function Devices({ onAllOut }) {
+  const toast = useToast()
+  const [list, setList] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [sure, setSure] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const load = useCallback(
+    () =>
+      authApi.sessions().then(
+        (l) => {
+          setList(l)
+          setFailed(false)
+        },
+        (e) => {
+          setFailed(true)
+          toast(e.message, true)
+        },
+      ),
+    [toast],
+  )
+  useEffect(() => {
+    load()
+  }, [load])
+  // "Tap again" asks only for a few seconds
+  useEffect(() => {
+    if (!sure) return
+    const t = setTimeout(() => setSure(false), 5000)
+    return () => clearTimeout(t)
+  }, [sure])
+  const run = async (fn, msg) => {
+    if (busy) return false
+    setBusy(true)
+    try {
+      await fn()
+      toast(msg)
+      return true
+    } catch (e) {
+      toast(e.message, true)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  const endOne = async (id) => {
+    if (await run(() => authApi.endSession(id), 'Signed out on that device')) load()
+  }
+  const endAll = async () => {
+    if (!sure) return setSure(true)
+    if (await run(() => authApi.logoutAll(), 'Signed out on every device')) onAllOut()
+  }
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <b className="text-sm">Signed-in devices</b>
+      {!list ? (
+        <p className="mt-1 text-sm text-muted">
+          {failed ? <>Devices could not be loaded. <button type="button" className="font-bold underline" onClick={load}>Try again</button></> : 'Loading…'}
+        </p>
+      ) : (
+        <ul className="mt-1.5 max-h-[220px] overflow-auto">
+          {list.map((d) => (
+            <li key={d.id} className="flex items-center justify-between gap-2 border-b border-line py-1.5 text-sm last:border-0">
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{d.device || 'Unknown device'}</span>
+                <small className="text-muted">Active {fmtTime(d.lastSeenAt)}</small>
+              </span>
+              {d.current ? (
+                <Badge tone="g">This device</Badge>
+              ) : (
+                <button type="button" aria-label={`Sign out on ${d.device || 'this device'}, active ${fmtTime(d.lastSeenAt)}`} disabled={busy} onClick={() => endOne(d.id)} className="shrink-0 rounded-md border border-line px-2 py-1 text-[12.5px] font-semibold hover:border-ink disabled:opacity-45">
+                  Sign out
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {list && list.length > 1 && (
+        <button type="button" disabled={busy} onClick={endAll} className="mt-2 h-9 w-full rounded-lg border border-line text-sm font-semibold hover:border-ink disabled:opacity-45">
+          {sure ? 'Tap again to sign out everywhere' : 'Sign out on all devices'}
+        </button>
+      )}
+    </div>
   )
 }
 

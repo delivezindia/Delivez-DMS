@@ -1,0 +1,110 @@
+// Server audit trail (api mode): sign-ins, user access, roles and settings, read from GET /audit-log.
+// The backend opens it only to administrators, Security & Risk editors and the auditor; anyone else gets 403
+// and the screens keep showing this browser's own entries.
+import { useEffect, useState } from 'react'
+import { USE_API } from '@/config/env.js'
+import { adminApi } from '@/services/dmsApi.js'
+import { roleName } from '@/pages/System/Administration/services/admin.js'
+
+const LABEL = {
+  'auth.login_success': 'Signed in',
+  'auth.login_failed': 'Sign-in failed',
+  'auth.locked': 'Sign-in blocked',
+  'auth.otp_sent': 'Sign-in code sent',
+  'auth.otp_failed': 'Sign-in code rejected',
+  'auth.logout': 'Signed out',
+  'auth.logout_all': 'Signed out on all devices',
+  'auth.session_revoked': 'Session ended',
+  'auth.reset_code_sent': 'Password reset code sent',
+  'auth.reset_code_verified': 'Password reset code verified',
+  'auth.reset_code_failed': 'Password reset code rejected',
+  'auth.password_reset': 'Password changed',
+  'user_access.create': 'User invited',
+  'user_access.update': 'User access changed',
+  'user_access.invitation_accepted': 'Invitation accepted',
+  'user_access.auto_granted': 'Super administrator granted',
+  'role.create': 'Role created',
+  'role.update': 'Role changed',
+  'role.delete': 'Role deleted',
+  'setting.create': 'Setting saved',
+  'setting.update': 'Setting changed',
+  'setting.delete': 'Setting removed',
+}
+const REASON = {
+  wrong_password: 'Failed: wrong password',
+  unknown_user: 'Failed: no such user',
+  inactive: 'Failed: account inactive',
+  no_dms_access: 'Failed: no DMS access',
+  locked: 'Blocked: too many attempts',
+}
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
+
+// before / after as one short line
+const brief = (v, entity) => {
+  if (v === null || v === undefined || v === '') return '—'
+  if (typeof v !== 'object') return String(v).slice(0, 80)
+  if (entity === 'user_access') return [v.roleKey && roleName(v.roleKey), v.status && cap(v.status)].filter(Boolean).join(' · ') || '—'
+  if (entity === 'role') return [v.name, v.tier && `${v.tier} tier`].filter(Boolean).join(' · ') || '—'
+  if (Array.isArray(v)) return `${v.length} item${v.length === 1 ? '' : 's'}`
+  return JSON.stringify(v).slice(0, 80)
+}
+const record = (r) => {
+  if (!r.entityId) return '—'
+  if (r.entity === 'role') return roleName(r.entityId)
+  if (r.entity === 'user' || r.entity === 'user_access') return `User ${r.entityId}`
+  return r.entityId
+}
+
+/** a server row → the row the Audit explorer shows ({ t, u, a, e, b, af, s }) */
+export const auditRow = (r) => ({
+  t: new Date(r.at).getTime(),
+  u: r.userName || 'Unknown',
+  a: LABEL[r.action] || r.action,
+  e: record(r),
+  b: brief(r.before, r.entity),
+  af: r.result === 'failure' ? REASON[r.reason] || r.reason || 'Failed' : brief(r.after, r.entity),
+  s: r.result === 'failure' ? 'Failed' : 'Done',
+})
+
+const SIGN_IN = ['auth.login_success', 'auth.login_failed', 'auth.locked', 'auth.otp_failed']
+/** a server sign-in row → the row Access monitoring shows ({ u, r, d, t }) */
+const signInRow = (r) => ({
+  u: r.userName || 'Unknown',
+  r: r.action === 'auth.login_success' ? 'Success' : r.action === 'auth.otp_failed' ? 'Failed: wrong code' : REASON[r.reason] || 'Failed',
+  d: r.device || '—',
+  t: new Date(r.at).getTime(),
+})
+
+async function load(query) {
+  const d = await adminApi.audit({ pageSize: 200, ...query })
+  return d?.rows ?? []
+}
+// sign-in attempts only (codes sent, sign-outs etc. would crowd them out of the newest 200)
+async function loadSignIns() {
+  const parts = await Promise.all(['auth.login_', 'auth.locked', 'auth.otp_failed'].map((action) => load({ action })))
+  return parts.flat().sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 200)
+}
+
+/**
+ * api mode: the newest server entries (null while loading, or when this role can't read the trail).
+ * kind 'all' → Audit explorer rows; 'signins' → Access monitoring sign-in attempts.
+ */
+export function useServerAudit(kind = 'all') {
+  const [rows, setRows] = useState(null)
+  useEffect(() => {
+    if (!USE_API) return
+    let live = true
+    ;(kind === 'signins' ? loadSignIns() : load({}))
+      .then((list) => {
+        if (!live) return
+        setRows(kind === 'signins' ? list.filter((r) => SIGN_IN.includes(r.action)).map(signInRow) : list.map(auditRow))
+      })
+      .catch(() => {
+        /* 403 for roles without audit access, or offline: the screen keeps its local entries */
+      })
+    return () => {
+      live = false
+    }
+  }, [kind])
+  return rows
+}

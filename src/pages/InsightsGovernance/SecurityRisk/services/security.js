@@ -459,9 +459,11 @@ export function bcpDrill(n, by) {
 /* ---------- audit trail ---------- */
 export function auditRows(orders, ST) {
   const T = AUDIT.map((a) => ({ t: a.t, u: a.by, a: a.a, e: a.tg || '—', b: a.b ?? '—', af: a.af ?? '—', s: a.s }))
+  // an audit trail lists only what has happened: sample events stamped later than now join once their time comes
+  const at = Date.now()
   orders.forEach((o) => o.ev.forEach((e, i) => {
     const p = o.ev[i - 1]
-    if (p && p.s !== e.s) T.push({ t: e.t, u: e.by || 'System', a: 'Status changed', e: o.id, b: ST[p.s]?.[0] ?? p.s, af: ST[e.s]?.[0] ?? e.s, s: 'Done' })
+    if (p && p.s !== e.s && e.t <= at) T.push({ t: e.t, u: e.by || 'System', a: 'Status changed', e: o.id, b: ST[p.s]?.[0] ?? p.s, af: ST[e.s]?.[0] ?? e.s, s: 'Done' })
   }))
   return T
 }

@@ -1,0 +1,257 @@
+import { DMS_API_URL } from '@/config/env.js'
+
+/* =========================================================
+   DMS backend client (Backend/src/dms, /api/dms/v1).
+   - Access token: memory only (15 min). Refresh token: localStorage when "Keep me signed in", else sessionStorage.
+   - One refresh at a time; a 401 refreshes once and retries. If the session can't be renewed, listeners
+     registered with onSessionEnd() are told and the stored session is cleared.
+   - Another tab may rotate the refresh token first: a 409 (just rotated) waits for that tab to save the new token
+     and retries with it. A 409 never ends the session (it is still valid).
+   - 403 with reason account_inactive / no_dms_access (access removed or account switched off) ends the session.
+========================================================= */
+export const REFRESH_KEY = 'dms_refresh'
+export const USER_KEY = 'dms_user'
+
+export class ApiError extends Error {
+  constructor(message, status = 0, data = null) {
+    super(message)
+    this.status = status
+    this.data = data
+  }
+}
+
+let access = null
+let accessUntil = 0
+let refreshing = null
+let epoch = 0 // bumped whenever this tab's session is cleared or replaced; a refresh started earlier must not write back
+const listeners = new Set()
+
+// this tab's own session (sessionStorage) wins over a "Keep me signed in" one shared by all tabs
+const stores = () => [sessionStorage, localStorage]
+export const storedRefresh = () => {
+  for (const s of stores()) {
+    const t = s.getItem(REFRESH_KEY)
+    if (t) return { token: t, store: s }
+  }
+  return null
+}
+/* A duplicated browser tab copies sessionStorage, so both tabs would share one refresh token and the first rotation
+   would end the session in the other (reuse detection). Each tab keeps an id in sessionStorage and answers on a
+   BroadcastChannel; a tab that finds its copied id still answered by a live tab is a copy and drops the copied
+   per-tab session (it signs in on its own). A reload keeps the session: the old page is gone and nobody answers. */
+const TAB_KEY = 'dms_tab'
+let tabReady = Promise.resolve()
+try {
+  if (typeof BroadcastChannel !== 'undefined') {
+    const copied = sessionStorage.getItem(TAB_KEY)
+    const mine = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
+    sessionStorage.setItem(TAB_KEY, mine)
+    const ch = new BroadcastChannel('dms_tabs')
+    ch.addEventListener('message', (e) => {
+      if (e.data?.type === 'who' && e.data.id === mine) ch.postMessage({ type: 'here', id: mine })
+    })
+    if (copied && sessionStorage.getItem(REFRESH_KEY)) {
+      tabReady = new Promise((resolve) => {
+        const timer = setTimeout(resolve, 300)
+        ch.addEventListener('message', (e) => {
+          if (e.data?.type !== 'here' || e.data.id !== copied) return
+          clearTimeout(timer)
+          sessionStorage.removeItem(REFRESH_KEY)
+          sessionStorage.removeItem(USER_KEY)
+          resolve()
+        })
+        ch.postMessage({ type: 'who', id: copied })
+      })
+    }
+  }
+} catch {
+  /* storage blocked: nothing to protect */
+}
+
+export const getAccessToken = () => (access && Date.now() < accessUntil ? access : null)
+/** forget this tab's access token (another tab switched the signed-in user) */
+export const dropAccess = () => {
+  access = null
+  accessUntil = 0
+}
+const ACCOUNT_OFF = ['account_inactive', 'no_dms_access']
+const accountOff = (e) => e?.status === 403 && ACCOUNT_OFF.includes(e.data?.reason)
+
+function keepTokens({ accessToken, refreshToken, expiresIn }, store) {
+  access = accessToken
+  accessUntil = Date.now() + Math.max(30, (Number(expiresIn) || 900) - 30) * 1000
+  if (refreshToken && store) store.setItem(REFRESH_KEY, refreshToken)
+}
+
+/** saves a new session (after the code step); the user snapshot goes to the same storage */
+export function saveSession(tokens, remember, user) {
+  // this tab's old session goes; another user's "Keep me signed in" session stays unless this one replaces it
+  clearSession(remember ? 'all' : sessionStorage)
+  const store = remember ? localStorage : sessionStorage
+  keepTokens(tokens, store)
+  if (user) store.setItem(USER_KEY, JSON.stringify(user))
+}
+export function saveUser(user) {
+  const s = storedRefresh()?.store
+  if (s) s.setItem(USER_KEY, JSON.stringify(user))
+}
+/** clears this tab's session only: a per-tab session never wipes another user's "Keep me signed in" one.
+    which: 'own' (the store holding this tab's session), a given store, or 'all' */
+export function clearSession(which = 'own') {
+  epoch++
+  access = null
+  accessUntil = 0
+  const own = which === 'own' ? storedRefresh()?.store : which
+  for (const s of stores()) {
+    if (which === 'all' || s === own) {
+      s.removeItem(REFRESH_KEY)
+      s.removeItem(USER_KEY)
+    }
+    s.removeItem('dms_token')
+  }
+}
+export const onSessionEnd = (fn) => {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+const endSession = (reason) => {
+  clearSession()
+  listeners.forEach((fn) => fn(reason))
+}
+
+async function raw(path, { method = 'GET', body, token, query } = {}) {
+  const qs = query ? `?${new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString()}` : ''
+  let res
+  try {
+    res = await fetch(`${DMS_API_URL}${path}${qs}`, {
+      method,
+      headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: 'omit',
+      cache: 'no-store',
+    })
+  } catch {
+    throw new ApiError('Cannot reach the server. Check your connection and try again.', 0)
+  }
+  let json = null
+  try {
+    json = await res.json()
+  } catch {
+    /* empty or non-JSON body */
+  }
+  if (!res.ok || json?.status === false) {
+    const msg = json?.message || (res.status >= 500 ? 'The server had a problem. Try again in a moment.' : `Request failed (${res.status}).`)
+    throw new ApiError(msg, res.status, json?.data ?? null)
+  }
+  return json?.data ?? null
+}
+
+/** renews the access token with the stored refresh token (single flight) */
+export function refresh() {
+  if (refreshing) return refreshing
+  refreshing = (async () => {
+    await tabReady
+    const run = async (retry) => {
+      const cur = storedRefresh()
+      if (!cur) throw new ApiError('Sign in required.', 401)
+      const started = epoch
+      try {
+        const tokens = await raw('/auth/refresh', { method: 'POST', body: { refreshToken: cur.token } })
+        // signed out (or another account signed in) while this was on the way: don't bring the old session back
+        if (started !== epoch || cur.store.getItem(REFRESH_KEY) !== cur.token) {
+          const stale = new ApiError('Sign in required.', 401)
+          stale.stale = true
+          stale.tokens = { accessToken: tokens?.accessToken } // only for logout to end that session
+          throw stale
+        }
+        keepTokens(tokens, cur.store)
+      } catch (e) {
+        // 409: another tab rotated this token a moment ago; wait (up to 3 s) for it to save the new one, then use it
+        if (e.status === 409 && retry) {
+          for (let i = 0; i < 15; i++) {
+            await new Promise((r) => setTimeout(r, 200))
+            if (storedRefresh()?.token !== cur.token) return run(false)
+          }
+        }
+        throw e
+      }
+    }
+    try {
+      await run(true)
+    } catch (e) {
+      if (!e.stale && (e.status === 401 || accountOff(e))) endSession(e.message)
+      throw e
+    }
+  })().finally(() => {
+    refreshing = null
+  })
+  return refreshing
+}
+
+/** authenticated call: refreshes when needed, retries once after a 401 */
+export async function api(path, opts = {}) {
+  if (!getAccessToken()) await refresh()
+  try {
+    return await raw(path, { ...opts, token: getAccessToken() })
+  } catch (e) {
+    if (accountOff(e)) endSession(e.message)
+    if (e.status !== 401) throw e
+    await refresh()
+    try {
+      return await raw(path, { ...opts, token: getAccessToken() })
+    } catch (e2) {
+      if (e2.status === 401 || accountOff(e2)) endSession(e2.message)
+      throw e2
+    }
+  }
+}
+
+/* ── sign-in and password reset (no token) ── */
+export const authApi = {
+  login: (identifier, password) => raw('/auth/login', { method: 'POST', body: { identifier, password } }),
+  verify: (challengeId, otp) => raw('/auth/verify-otp', { method: 'POST', body: { challengeId, otp } }),
+  resend: (challengeId) => raw('/auth/resend-otp', { method: 'POST', body: { challengeId } }),
+  forgot: (identifier) => raw('/auth/password/forgot', { method: 'POST', body: { identifier } }),
+  forgotResend: (challengeId) => raw('/auth/password/resend-otp', { method: 'POST', body: { challengeId } }),
+  forgotVerify: (challengeId, otp) => raw('/auth/password/verify-otp', { method: 'POST', body: { challengeId, otp } }),
+  reset: (resetToken, password) => raw('/auth/password/reset', { method: 'POST', body: { resetToken, password } }),
+  me: () => api('/me'),
+  sessions: () => api('/auth/sessions'),
+  endSession: (id) => api(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  logoutAll: () => api('/auth/logout-all', { method: 'POST' }),
+  /** ends the session on the server. Local tokens are cleared at once; an expired access token is renewed first
+      with the refresh token taken before clearing, so the server session never stays open. */
+  logout: async () => {
+    let t = getAccessToken()
+    const r = storedRefresh()
+    const pending = refreshing
+    clearSession()
+    try {
+      // a renewal already on the way rotates the token: its (discarded) new access token ends the server session
+      if (!t && pending) t = await pending.then(getAccessToken, (e) => e?.tokens?.accessToken ?? null)
+      if (!t && r) t = (await raw('/auth/refresh', { method: 'POST', body: { refreshToken: r.token } }))?.accessToken
+      if (t) await raw('/auth/logout', { method: 'POST', token: t })
+    } catch {
+      /* the session is already over or the server is unreachable: nothing left to end here */
+    }
+  },
+}
+
+/* ── Administration (step 1) ── */
+export const adminApi = {
+  roles: () => api('/roles'),
+  saveRole: (key, body) => api(`/roles/${encodeURIComponent(key)}`, { method: 'PUT', body }),
+  role: (key) => api(`/roles/${encodeURIComponent(key)}`),
+  createRole: (body) => api('/roles', { method: 'POST', body }),
+  deleteRole: (key) => api(`/roles/${encodeURIComponent(key)}`, { method: 'DELETE' }),
+  users: (query) => api('/user-access', { query: { pageSize: 200, ...query } }),
+  invite: (body) => api('/user-access', { method: 'POST', body }),
+  candidates: (q) => api('/user-access/candidates', { query: { q } }),
+  updateUser: (userId, body) => api(`/user-access/${userId}`, { method: 'PUT', body }),
+  user: (userId) => api(`/user-access/${encodeURIComponent(userId)}`),
+  settings: () => api('/settings'),
+  setting: (key) => api(`/settings/${encodeURIComponent(key)}`),
+  saveSetting: (key, value) => api(`/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: { value } }),
+  removeSetting: (key) => api(`/settings/${encodeURIComponent(key)}`, { method: 'DELETE' }),
+  audit: (query) => api('/audit-log', { query }),
+}

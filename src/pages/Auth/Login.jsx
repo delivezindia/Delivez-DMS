@@ -4,7 +4,8 @@ import {
   AlertCircle, ArrowRight, Check, CheckCircle2, ChevronLeft, CreditCard, Eye, EyeOff, KeyRound, Loader2, Lock, Mail,
   MapPinned, Phone, ScanLine, ShieldCheck, Truck, Wallet,
 } from 'lucide-react'
-import { findAccount, maskedContact, needsTwoStep, useAuth } from '@/context/AuthContext.jsx'
+import { maskedContact, needsTwoStep, useAuth } from '@/context/AuthContext.jsx'
+import { USE_API } from '@/config/env.js'
 import { DEMO_OTP, DEMO_PASSWORD, DUMMY_USERS } from '@/config/dummyUsers.js'
 import BrandLogo from '@/components/common/BrandLogo.jsx'
 import { findModuleByPath } from '@/config/modules.js'
@@ -39,7 +40,7 @@ function strength(p) {
 const STRENGTH = [null, ['Very weak', 'bg-accent'], ['Weak', 'bg-orange-500'], ['Fair', 'bg-yellow-500'], ['Strong', 'bg-ok'], ['Very strong', 'bg-ok']]
 
 export default function Login() {
-  const { user, isAuthenticated, checkCredentials, verifyOtp, startSession, resetPassword } = useAuth()
+  const { user, isAuthenticated, checkCredentials, verifyOtp, resendCode, forgotPassword, startSession, resetPassword } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   // Back to the page that asked for sign-in (path, query and hash), unless the signed-in role cannot open it.
@@ -72,18 +73,20 @@ export default function Login() {
     return () => clearTimeout(t)
   }, [resendIn])
 
-  // Dummy phase: the "SMS" arrives a moment after the code is sent and fills the boxes,
+  // Demo mode, and api mode while the server auto-fills sign-in codes (as in the inventory panel): the code arrives a
+  // moment after it is sent and fills the boxes,
   // the way the phone's one-time-code autofill does. `sentAt` changes on every send and resend.
   const [sentAt, setSentAt] = useState(0)
+  const autoCode = USE_API ? account?.otpAutofill : DEMO_OTP
   useEffect(() => {
-    if (step !== 'otp' || !sentAt) return
+    if (step !== 'otp' || !sentAt || !autoCode) return
     const t = setTimeout(() => {
-      setOtp(DEMO_OTP)
+      setOtp(autoCode)
       setError('')
       setNotice('Code filled in from SMS.')
     }, 1100)
     return () => clearTimeout(t)
-  }, [step, sentAt])
+  }, [step, sentAt, autoCode])
 
   if (isAuthenticated) return <Navigate to={dest(user?.role)} replace />
 
@@ -108,10 +111,22 @@ export default function Login() {
     setAccount(acc)
     setPurpose(why)
     setOtp('')
-    setResendIn(RESEND_SECONDS)
+    setResendIn(acc?.resendIn ?? RESEND_SECONDS)
     setSentAt(Date.now())
     go('otp')
   }
+  const resend = () =>
+    run(async () => {
+      const next = await resendCode(account, purpose).catch((e) => {
+        if (e?.data?.resendIn) setResendIn(e.data.resendIn) // too early: count down what the server says
+        throw e
+      })
+      setAccount(next)
+      setOtp('')
+      setResendIn(next?.resendIn ?? RESEND_SECONDS)
+      setSentAt(Date.now())
+      setNotice('A new code has been sent.')
+    })
 
   const signIn = (e) => {
     e.preventDefault()
@@ -128,26 +143,22 @@ export default function Login() {
     e.preventDefault()
     if (otp.length !== OTP_LEN) return setError(`Enter the ${OTP_LEN}-digit code`)
     run(async () => {
-      await verifyOtp(otp)
+      const done = await verifyOtp(otp, account, purpose)
       if (purpose === 'reset') {
+        setAccount(done)
         setNewPwd('')
         setConfirmPwd('')
         return go('reset')
       }
-      startSession(account, remember)
-      navigate(dest(account.role), { replace: true })
+      const signed = startSession(done, remember)
+      navigate(dest(signed.role), { replace: true })
     })
   }
 
   const sendReset = (e) => {
     e.preventDefault()
     if (!identifier.trim()) return setError(`Enter your ${m.label.toLowerCase()}`)
-    run(async () => {
-      await new Promise((r) => setTimeout(r, 400))
-      const acc = findAccount(method, identifier)
-      if (!acc) throw new Error(`No account uses this ${m.label.toLowerCase()}`)
-      openOtp(acc, 'reset')
-    })
+    run(async () => openOtp(await forgotPassword({ method, identifier }), 'reset'))
   }
 
   const saveNewPassword = (e) => {
@@ -262,16 +273,12 @@ export default function Login() {
 
                 <div className="mb-5 mt-3 text-center text-[12px] font-semibold text-[#686868]">
                   {resendIn > 0 ? (
-                    <>Resend code in 0:{String(resendIn).padStart(2, '0')}</>
+                    <>Resend code in {Math.floor(resendIn / 60)}:{String(resendIn % 60).padStart(2, '0')}</>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        setResendIn(RESEND_SECONDS)
-                        setOtp('')
-                        setSentAt(Date.now())
-                        setNotice('A new code has been sent.')
-                      }}
+                      onClick={resend}
+                      disabled={loading}
                       className="font-bold text-accent hover:underline"
                     >
                       Resend code
@@ -295,7 +302,7 @@ export default function Login() {
                   </span>
                   <CardTitle a="Forgot" b="password" center />
                   <p className="text-[13px] font-medium text-[#686868]">
-                    Enter your {m.label.toLowerCase()}. We will send a code to your registered mobile number.
+                    Enter your {m.label.toLowerCase()}. We will send a code to your registered {USE_API ? 'email' : 'mobile number'}.
                   </p>
                 </div>
                 <Field label={m.label} icon={m.icon}>
@@ -324,7 +331,7 @@ export default function Login() {
                   </span>
                   <CardTitle a="New" b="password" center />
                   <p className="text-[13px] font-medium text-[#686868]">
-                    For <b className="text-ink">{account?.name}</b>. Use at least 8 characters.
+                    For <b className="text-ink">{account?.name ?? identifier}</b>. Use at least 8 characters.
                   </p>
                 </div>
                 <Field label="New password" icon={Lock}>
@@ -357,12 +364,12 @@ export default function Login() {
 
             <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-[#eeeeee] pt-4 text-[11px] font-medium text-[#8a8a8a]">
               <ShieldCheck className="size-3.5" />
-              Two-step sign-in for administrators · <span className="font-bold text-accent">Delivez DMS</span>
+              {USE_API ? 'Two-step sign-in for every account' : 'Two-step sign-in for administrators'} · <span className="font-bold text-accent">Delivez DMS</span>
             </div>
           </div>
 
-          {(step === 'credentials' || step === 'forgot') && <DemoAccounts method={m} selected={identifier} onPick={fillDemo} />}
-          {step === 'otp' && (
+          {!USE_API && (step === 'credentials' || step === 'forgot') && <DemoAccounts method={m} selected={identifier} onPick={fillDemo} />}
+          {step === 'otp' && !USE_API && (
             <p className="mt-4 text-center text-[12px] text-[#8a8a8a]">
               Demo code: <span className="font-mono font-semibold text-ink">{DEMO_OTP}</span>
             </p>

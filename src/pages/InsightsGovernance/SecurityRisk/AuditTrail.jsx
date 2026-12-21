@@ -4,11 +4,14 @@ import { bump } from '@/data/store.js'
 import { Cap, Card, Field, PageHead, Table, Td, inputCls } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { SEC_UI, auditRows } from './services/security.js'
+import { useServerAudit } from './services/auditRemote.js'
 
 /* ---------- Audit explorer ---------- */
 export default function AuditTrail() {
   const { orders } = useNetwork()
-  const T = auditRows(orders, ST)
+  // api mode: sign-ins, user access, roles and settings from the server trail, next to this browser's operational entries
+  const server = useServerAudit('all')
+  const T = [...(server ?? []), ...auditRows(orders, ST)]
   const users = [...new Set(T.map((x) => x.u))]
   const q = SEC_UI.axq.toLowerCase()
   const fu = SEC_UI.axu

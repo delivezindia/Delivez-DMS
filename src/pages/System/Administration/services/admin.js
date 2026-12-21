@@ -4,7 +4,7 @@
 // Settings write to the stores the rest of DMS reads. As in the artifact, only the button actions
 // (add entity, invite, user status, add field, restore test) write an audit entry.
 import { getModule } from '@/config/modules.js'
-import { PERM_OVR, TIER, permDefault } from '@/config/permissions.js'
+import { CUSTOM_ROLE, PERM_OVR, TIER, permDefault, tierOf } from '@/config/permissions.js'
 import { ROLES } from '@/config/roles.js'
 import { CITIES } from '@/config/scope.js'
 import { CFG, FLAGS, THEME, USERS, USTAT, applyTheme } from '@/data/admin.js'
@@ -41,7 +41,7 @@ export const ROLE_INFO = {
   [ROLES.CUSTOMER_SUPPORT]: ['Customer support', 'Tracking and customer communication'],
   [ROLES.AUDITOR]: ['Auditor', 'Read-only records and audit history'],
 }
-export const roleName = (r) => ROLE_INFO[r]?.[0] ?? r
+export const roleName = (r) => ROLE_INFO[r]?.[0] ?? CUSTOM_ROLE[r]?.name ?? r
 export const ROLE_KEYS = Object.keys(ROLE_INFO)
 export const modName = (id) => getModule(id)?.name ?? id
 // Access tier of each role (artifact PROLES[k][2]) and the data scope each tier shows (ROLES2[tier][1]).
@@ -325,7 +325,7 @@ export const actPath = (a) => ACTGO[a] || '/delivery-management/all-deliveries'
 const RO_OK = ['View', 'View POD', 'Track', 'Monitor', 'Audit', 'Export', 'View WMS status']
 /** Actions for a shipment, each with the reason it is unavailable ('' when allowed). */
 export function recActs(o, role) {
-  const r = TIER[role]
+  const r = tierOf(role) // custom roles too
   return (PACT[pOf(o.st)] || []).map((a) => {
     let why = ''
     if (r === 'view' && !RO_OK.includes(a)) why = 'Your role is read-only'

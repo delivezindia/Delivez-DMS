@@ -3,11 +3,14 @@ import { AUDIT, SIGNINS } from '@/data/security.js'
 import { Card, Empty, Grid, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { roleOfName } from './components/shared.jsx'
+import { useServerAudit } from './services/auditRemote.js'
 
 /* ---------- Access monitoring ---------- */
 export default function AccessMonitoring() {
   useNetwork()
-  const L = SIGNINS
+  // api mode: real sign-in attempts from the server trail (roles that can't read it see the built-in list)
+  const server = useServerAudit('signins')
+  const L = server ?? SIGNINS
   const D = AUDIT.filter((a) => a.s === 'Denied').slice(-20).reverse()
   return (
     <>
