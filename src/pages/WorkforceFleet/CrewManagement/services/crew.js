@@ -3,6 +3,7 @@
 // custody and documents. Attendance, shift, licence and duty stops live in the dispatch service so that
 // dispatch eligibility follows what is recorded here.
 import { offLock } from '@/data/security.js'
+import { tierIn } from '@/config/permissions.js'
 import { STATIONS } from '@/config/scope.js'
 import { NETWORK, RIDERS } from '@/data/network.js'
 import { FLEET } from '@/data/fleet.js'
@@ -286,9 +287,9 @@ export function rpRequest(g, n, by) {
   RPLQ.push({ id: `RP${101 + RPLQ.length}`, gap: g.id, n, d: day0(), by, t: now(), st: 'Pending' })
   bump()
 }
-// As the artifact rpOk/rpNo: any role that can act decides; only a hub (station) manager may not approve their own request.
+// As the artifact rpOk/rpNo: any role that can act decides; a station-level role may not approve their own request.
 export function rpDecide(r, ok, user) {
-  if (ok && r.by === user.name && user.role === 'hub_manager') return { err: 'Another supervisor or city operations must approve' }
+  if (ok && r.by === user.name && tierIn(user.role, 'stn')) return { err: 'Another supervisor or city operations must approve' }
   r.st = ok ? 'Approved' : 'Rejected'
   r.ap = user.name
   if (ok) {
@@ -315,7 +316,7 @@ export function otEntries(stations) {
     .sort((a, b) => b.d - a.d)
 }
 export function otDecide(e, ok, user) {
-  if (ok && e.over && !['super_admin', 'national_ops_head', 'city_ops_manager'].includes(user.role)) return { err: `More than ${LIM.ot} h needs city operations approval` }
+  if (ok && e.over && !tierIn(user.role, 'admin', 'city')) return { err: `More than ${LIM.ot} h needs city operations approval` }
   OTA[e.k] = ok ? { st: e.over ? 'Approved by city ops' : 'Approved', by: user.name, t: now(), x: '' } : { st: 'Rejected', by: user.name, t: now() }
   bump()
   return ok ? { msg: 'Overtime authorised' } : {}

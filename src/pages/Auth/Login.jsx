@@ -7,6 +7,8 @@ import {
 import { findAccount, maskedContact, needsTwoStep, useAuth } from '@/context/AuthContext.jsx'
 import { DEMO_OTP, DEMO_PASSWORD, DUMMY_USERS } from '@/config/dummyUsers.js'
 import BrandLogo from '@/components/common/BrandLogo.jsx'
+import { findModuleByPath } from '@/config/modules.js'
+import { permOf } from '@/config/permissions.js'
 
 const FEATURES = [
   [ScanLine, 'Hub scanning, bagging and seal checks in one flow'],
@@ -37,10 +39,16 @@ function strength(p) {
 const STRENGTH = [null, ['Very weak', 'bg-accent'], ['Weak', 'bg-orange-500'], ['Fair', 'bg-yellow-500'], ['Strong', 'bg-ok'], ['Very strong', 'bg-ok']]
 
 export default function Login() {
-  const { isAuthenticated, checkCredentials, verifyOtp, startSession, resetPassword } = useAuth()
+  const { user, isAuthenticated, checkCredentials, verifyOtp, startSession, resetPassword } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const from = location.state?.from?.pathname ?? '/control-tower'
+  // Back to the page that asked for sign-in (path, query and hash), unless the signed-in role cannot open it.
+  const dest = (role) => {
+    const f = location.state?.from
+    const mod = f?.pathname && findModuleByPath(f.pathname)
+    if (!f?.pathname || (mod && permOf(role, mod.id) === 'none')) return '/'
+    return `${f.pathname}${f.search ?? ''}${f.hash ?? ''}`
+  }
 
   const [step, setStep] = useState('credentials') // credentials | otp | forgot | reset
   const [purpose, setPurpose] = useState('signin') // what the OTP step is for: signin | reset
@@ -77,7 +85,7 @@ export default function Login() {
     return () => clearTimeout(t)
   }, [step, sentAt])
 
-  if (isAuthenticated) return <Navigate to={from} replace />
+  if (isAuthenticated) return <Navigate to={dest(user?.role)} replace />
 
   const m = METHODS.find((x) => x.id === method)
   const go = (next) => {
@@ -112,7 +120,7 @@ export default function Login() {
       const acc = await checkCredentials({ method, identifier, password })
       if (needsTwoStep(acc)) return openOtp(acc, 'signin')
       startSession(acc, remember)
-      navigate(from, { replace: true })
+      navigate(dest(acc.role), { replace: true })
     })
   }
 
@@ -127,7 +135,7 @@ export default function Login() {
         return go('reset')
       }
       startSession(account, remember)
-      navigate(from, { replace: true })
+      navigate(dest(account.role), { replace: true })
     })
   }
 

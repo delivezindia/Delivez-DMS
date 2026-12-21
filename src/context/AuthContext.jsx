@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { DEMO_OTP, DEMO_PASSWORD, TWO_STEP_ROLES } from '@/config/dummyUsers.js'
 import { audit, signIn } from '@/data/security.js'
 import { USERS, USTAT, canSignIn, ustOf } from '@/data/admin.js'
@@ -6,6 +6,7 @@ import { useStoreVersion } from '@/data/store.js'
 
 const USER_KEY = 'dms_user'
 const TOKEN_KEY = 'dms_token'
+const SCOPE_KEY = 'dms_scope'
 
 // Passwords changed through "Forgot password" (dummy phase: kept for this browser session only).
 const PWD = {}
@@ -13,13 +14,24 @@ const pwdOf = (u) => PWD[u.email.toLowerCase()] ?? DEMO_PASSWORD
 
 export const AuthContext = createContext(null)
 
+// A session needs both the account and its token, kept in the same storage.
 function readStoredUser() {
   try {
-    return JSON.parse(localStorage.getItem(USER_KEY)) ?? JSON.parse(sessionStorage.getItem(USER_KEY))
+    for (const s of [localStorage, sessionStorage]) {
+      const u = JSON.parse(s.getItem(USER_KEY))
+      if (u && s.getItem(TOKEN_KEY)) return u
+    }
   } catch {
-    return null
+    /* unreadable storage = no session */
   }
+  return null
 }
+
+export const hasSession = () => !!readStoredUser()
+
+// Set by Sign out: the next sign-in starts fresh instead of returning to the previous user's page.
+let signedOut = false
+export const wasSignedOut = () => signedOut
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const digits = (s) => String(s ?? '').replace(/\D/g, '').slice(-10)
@@ -68,6 +80,7 @@ export function AuthProvider({ children }) {
       audit(match.name, 'Invitation accepted', match.email, 'User management')
     }
     signIn(match.email, 'Success')
+    signedOut = false
     const store = remember ? localStorage : sessionStorage
     store.setItem(USER_KEY, JSON.stringify(match))
     store.setItem(TOKEN_KEY, `dummy-token-${match.id}`)
@@ -88,6 +101,8 @@ export function AuthProvider({ children }) {
     audit(match.name, 'Password reset', match.email, 'Session')
   }, [])
 
+  // Bumped on sign-out so per-user state (header scope) starts fresh for the next user.
+  const [session, setSession] = useState(0)
   const logout = useCallback(() => {
     const u = readStoredUser()
     if (u) audit(u.name, 'Signed out', u.email, 'Session')
@@ -95,7 +110,26 @@ export function AuthProvider({ children }) {
       s.removeItem(USER_KEY)
       s.removeItem(TOKEN_KEY)
     }
+    localStorage.removeItem(SCOPE_KEY)
+    signedOut = true
     setUser(null)
+    setSession((n) => n + 1)
+  }, [])
+
+  // Sign-out in another tab ends this one too; a page restored from the back-forward cache re-checks the session.
+  useEffect(() => {
+    const sync = () => setUser((cur) => {
+      const u = readStoredUser()
+      return u?.id === cur?.id ? cur : u
+    })
+    const onStorage = (e) => (e.key === null || e.key === USER_KEY || e.key === TOKEN_KEY) && sync()
+    const onShow = (e) => e.persisted && sync()
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('pageshow', onShow)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('pageshow', onShow)
+    }
   }, [])
 
   // The live account: a role change applies at once, a suspension ends the session.
@@ -108,8 +142,8 @@ export function AuthProvider({ children }) {
     return u ? { ...user, role: u.role, roleLabel: u.roleLabel, scope: u.scope } : user
   }, [user, ver])
   const value = useMemo(
-    () => ({ user: live, isAuthenticated: !!live, login, logout, checkCredentials, verifyOtp, startSession, resetPassword }),
-    [live, login, logout, checkCredentials, verifyOtp, startSession, resetPassword],
+    () => ({ user: live, isAuthenticated: !!live, session, login, logout, checkCredentials, verifyOtp, startSession, resetPassword }),
+    [live, session, login, logout, checkCredentials, verifyOtp, startSession, resetPassword],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

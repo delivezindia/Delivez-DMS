@@ -13,7 +13,7 @@ export default function RoleAccess() {
   const { role } = useMe()
   return (
     <>
-      <PageHead title="Role-based access control" sub="Thirteen operational roles. Each has full access to its primary modules and read-only access elsewhere; administration is limited to administrators. Switch your demo role from the profile menu." />
+      <PageHead title="Role-based access control" sub="Thirteen operational roles. Each has full access to its primary modules and read-only access elsewhere; administration is limited to administrators. Roles are assigned to people in Users." />
       <Card title="Roles">
         <Table cols={['Role', 'Primary access', 'Data scope', 'Primary modules']}>
           {ROLE_KEYS.map((k) => (

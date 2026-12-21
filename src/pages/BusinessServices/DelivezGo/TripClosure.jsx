@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, inputCls, useToast } from '@/components/ui'
 import { inr } from '@/utils/format.js'
-import { approved, baseFare, go, pending } from './services/go.js'
+import { MAX_KM, approved, baseFare, go, pending } from './services/go.js'
 import { GoHead, GoSum, KV, useGo } from './components/parts.jsx'
 import { say } from './components/shared.jsx'
 
@@ -30,7 +30,7 @@ export default function TripClosure({ readOnly }) {
       <Card title="Close trip">
         <KV rows={[
           ['Quoted distance', `${b.km} km`],
-          ['Final distance', b.kmF ? `${b.kmF} km` : <span key="k"><input type="number" min="1" className={`${inputCls} max-w-[120px]`} disabled={readOnly} value={kf} onChange={(e) => setKf(e.target.value)} /> km</span>],
+          ['Final distance', b.kmF ? `${b.kmF} km` : <span key="k"><input type="number" min="0.1" max={MAX_KM} step="0.1" aria-label="Final distance (km)" className={`${inputCls} max-w-[120px]`} disabled={readOnly} value={kf} onChange={(e) => setKf(e.target.value)} /> km</span>],
           ['Base fare', inr(base)],
           ['Approved charges', A.length ? A.map((c) => `${c.k} ${inr(c.amt)}`).join(', ') : 'None'],
           ['Pending charges', P.length || 'None'],

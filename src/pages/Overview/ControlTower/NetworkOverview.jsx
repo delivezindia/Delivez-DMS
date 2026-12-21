@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useScope } from '@/context/ScopeContext.jsx'
+import { useAuth } from '@/context/AuthContext.jsx'
+import { stnBlocked } from '@/config/permissions.js'
 import { DATE_RANGES } from '@/config/scope.js'
 import { STATIONS, FULFILMENT_CENTRES } from '@/config/scope.js'
 import { HOUR, HUBS, NETWORK, PIPELINE, SKUS, ST, stationCity } from '@/data/network.js'
@@ -53,6 +55,7 @@ function pullOrders(stations) {
 export default function NetworkOverview({ readOnly }) {
   const { orders: O, T: trips, returns, STO: transfers, stations } = useTower()
   const { scope } = useScope()
+  const { user } = useAuth()
   const label = useScopeLabel()
   const range = (DATE_RANGES.find(([k]) => k === scope.rng)?.[1] ?? 'All time').toLowerCase()
   const toast = useToast()
@@ -73,7 +76,7 @@ export default function NetworkOverview({ readOnly }) {
       <PageHead
         title={`${c.DEL || 0} delivered, ${exc} exceptions on the network`}
         sub={`Live control tower across ${Object.keys(FULFILMENT_CENTRES).length} fulfilment centres, ${Object.keys(HUBS).length} gateways and ${Object.keys(STATIONS).length} delivery stations · ${O.length} shipments in scope: ${label}, ${range}.`}
-        actions={!readOnly && <Button variant="yellow" onClick={pull}>Pull 5 new orders from WMS/OMS</Button>}
+        actions={!readOnly && !stnBlocked(user?.role, 'sim') && <Button variant="yellow" onClick={pull}>Pull 5 new orders from WMS/OMS</Button>}
       />
       {/* eight stage tiles: one row of eight on wide screens, two rows of four below */}
       <div className="lg:[&>div]:grid-cols-4 min-[1400px]:[&>div]:grid-cols-8">

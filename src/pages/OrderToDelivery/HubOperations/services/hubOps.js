@@ -444,6 +444,11 @@ STO.forEach((s, i) => {
   s.dc ??= `DC/${FCS[s.from].city}/${4100 + i}`
   if (s.st !== 'Draft') Object.assign(s, { veh: s.veh ?? `KA 0${i + 1} TR ${5500 + i}`, drv: s.drv ?? 'Rajesh Yadav', seal: s.seal ?? `TS${3300000 + i}`, ewb: s.ewb ?? (s.val > 50000 ? `EWB 18120${4450 + i}` : ''), dep: s.dep ?? s.t, awb: s.awb ?? `DZ50201${i}88` })
 })
+export const STO_MAX_Q = 10000
+export const stoErr = (lines) => {
+  const l = lines.find((x) => { const q = String(x.q ?? '').trim(); return !/^\d+$/.test(q) || +q < 1 || +q > STO_MAX_Q })
+  return l ? `Qty for ${l.sku} must be a whole number from 1 to ${STO_MAX_Q.toLocaleString('en-IN')}` : ''
+}
 export function newSTO(from, to, lines, vt) {
   const L = lines.filter((l) => +l.q > 0).map((l) => {
     const k = SKUS.find((x) => x.sku === l.sku)

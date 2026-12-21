@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
-import { ROLES } from '@/config/roles.js'
+import { tierIn } from '@/config/permissions.js'
 import { VCAP } from '@/data/network.js'
 import { AUDIT } from '@/data/security.js'
 import { crewId, dest, gm, hubName, tripOrders, tripWt } from '@/data/hub.js'
@@ -13,7 +13,6 @@ import { HUB_UI, mfRecon, mfaOf } from './services/hubOps.js'
 import { KV, Sub, UBar, useHub } from './components/parts.jsx'
 
 const REASONS = ['Bag added after closure', 'Bag offloaded for space', 'Wrong destination on a bag', 'Vehicle changed']
-const APPROVERS = [ROLES.SUPER_ADMIN, ROLES.NATIONAL_OPS_HEAD, ROLES.CITY_OPS_MANAGER, ROLES.HUB_MANAGER]
 const VCLS = { '2W': 'Two-wheeler', ECL: 'Electric cargo loader', C3W: 'Cargo three-wheeler', MINI: 'Mini-truck', T14: '8–14 ft truck', T32: '17–32 ft truck', REEF: 'Refrigerated vehicle', SPEC: 'Specialized vehicle' }
 const TCLS = { 'EV scooter': '2W', Motorbike: '2W', 'EV cargo loader': 'ECL', 'Cargo 3W': 'C3W', 'Tata Ace': 'MINI', 'Bolero Pickup': 'MINI', '14 ft': 'T14', '17 ft': 'T32', '20 ft': 'T32', '24 ft': 'T32', '32 ft SXL': 'T32', '32 ft MXL': 'T32', 'Reefer 14 ft': 'REEF', 'Medical van': 'SPEC', 'Secure van': 'SPEC', 'Fragile-cargo van': 'SPEC' }
 const docLink = (doc, id, l) => <Link to={`/delivery-management/labels-and-documents?doc=${doc}&id=${id}`} className="font-semibold text-info">{l}</Link>
@@ -58,7 +57,7 @@ export default function TripManifest({ readOnly }) {
   const wt = tripWt(t)
   const ewb = os.filter((o) => o.ewb).map((o) => o.ewb)
   const AU = AUDIT.filter((a) => a.tg === t.id).slice(-8).reverse()
-  const canAp = !readOnly && APPROVERS.includes(user?.role)
+  const canAp = !readOnly && tierIn(user?.role, 'admin', 'city', 'stn')
   const hist = (k, d) => x.hist.push({ t: Date.now(), k, d, by: who })
   const approve = (k, label) => {
     ap[k] = { by: who, t: Date.now() }
@@ -129,7 +128,7 @@ export default function TripManifest({ readOnly }) {
       </Grid>
       {dlg === 'reopen' && (
         <Modal title="Reopen manifest" onClose={close} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" onClick={() => {
-          if (![ROLES.SUPER_ADMIN, ROLES.NATIONAL_OPS_HEAD, ROLES.CITY_OPS_MANAGER].includes(user?.role)) return setErr('Only city operations or the network admin can approve a reopen')
+          if (!tierIn(user?.role, 'admin', 'city')) return setErr('Only city operations or the network admin can approve a reopen')
           x.st = 'Reopened'
           hist('Reopen approved', f.reason)
           bump()

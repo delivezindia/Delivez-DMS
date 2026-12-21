@@ -1,5 +1,6 @@
 // Side drawer with a shipment's details and tracking timeline. Open it from anywhere with <AwbLink>.
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { HUBS, NETWORK, ST, stationCity } from '@/data/network.js'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
@@ -7,6 +8,7 @@ import { StatusBadge, Chip } from '@/components/ui/Badge.jsx'
 import { useToast } from '@/components/ui/Toast.jsx'
 import { useStoreVersion } from '@/data/store.js'
 import { fT, inr } from '@/utils/format.js'
+import { useLayer } from '@/components/ui/layers.js'
 import { usePriv } from './usePriv.js'
 
 const DrawerContext = createContext(() => {})
@@ -19,19 +21,18 @@ export function ShipmentDrawerProvider({ children }) {
   const toast = useToast()
   const { pvN, pvA, phOk, mPh, doReveal } = usePriv()
 
-  useEffect(() => {
-    if (!o) return
-    const key = (e) => e.key === 'Escape' && setId(null)
-    document.addEventListener('keydown', key)
-    return () => document.removeEventListener('keydown', key)
-  }, [o])
+  const ref = useRef(null)
+  useLayer(!!o, () => setId(null), ref, true)
+  // a new page closes the drawer
+  const { key, pathname } = useLocation()
+  useEffect(() => setId(null), [key, pathname])
 
   return (
     <DrawerContext.Provider value={setId}>
       {children}
       {o && (
         <div className="fixed inset-0 z-[85] flex justify-end bg-black/45" onMouseDown={(e) => e.target === e.currentTarget && setId(null)}>
-          <aside role="dialog" aria-modal="true" aria-label={`Shipment ${o.awb || o.id}`} className="h-full w-[min(560px,100%)] overflow-auto bg-white p-5 shadow-[-10px_0_30px_rgba(0,0,0,.2)]">
+          <aside ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Shipment ${o.awb || o.id}`} className="h-full outline-none w-[min(560px,100%)] overflow-auto bg-white p-5 shadow-[-10px_0_30px_rgba(0,0,0,.2)]">
             <header className="mb-3 flex items-center justify-between gap-2.5 border-b border-line pb-3">
               <div>
                 <h2 className="font-mono text-xl font-bold">{o.awb || o.id}</h2>
@@ -112,7 +113,7 @@ export function ShipmentDrawerProvider({ children }) {
 export function AwbLink({ o }) {
   const open = useShipmentDrawer()
   return (
-    <button onClick={() => open(o.id)} className="whitespace-nowrap font-mono text-[.88em] font-semibold text-info hover:underline">
+    <button onClick={() => open(o.id)} className="-my-1.5 whitespace-nowrap py-1.5 font-mono text-[.88em] font-semibold text-info hover:underline">
       {o.awb || o.id}
     </button>
   )

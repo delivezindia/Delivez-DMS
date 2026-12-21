@@ -1,17 +1,31 @@
-// Universal search over the live dummy data (not a fixed list): shipments, bags / manifests, trips,
-// run sheets, pickups, hubs and every menu page. Each hit opens the exact record or screen.
+// Universal search over the live dummy data (not a fixed list): shipments, WMS fulfilment IDs, bags /
+// manifests, trips, run sheets, pickups, merchants, vehicles, crew, exceptions, returns, stock transfers,
+// hubs and every menu page. Each hit opens the exact record or screen.
 import { ALL_MODULES } from '@/config/modules.js'
 import { CITIES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, NETWORK, ST } from '@/data/network.js'
-import { MFS, bagOf } from '@/data/hub.js'
-import { PICKUPS } from '@/data/pickups.js'
+import { MFS, bagOf, fo } from '@/data/hub.js'
+import { FLEET, FLEET_UI } from '@/data/fleet.js'
+import { MER, PICKUPS } from '@/data/pickups.js'
 import { BAG_UI } from '@/pages/OrderToDelivery/CourierBags/services/bags.js'
 import { HUB_UI } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 import { TM_UI } from '@/pages/OrderToDelivery/TransportManagement/services/transport.js'
 
-export const TYPES = ['Shipment', 'Bag', 'Trip', 'Run sheet', 'Pickup', 'Hub', 'Page']
+// Services with heavy imports load after start-up so the header does not create an import cycle.
+const LZ = {}
+// resolves once crew and exception cases are searchable (re-run a search made before that)
+export const searchReady = Promise.all([
+  import('@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js').then((m) => (LZ.crew = m.crew)),
+  import('@/pages/WorkforceFleet/CrewManagement/services/crew.js').then((m) => (LZ.CR_UI = m.CR_UI)),
+  import('@/pages/OrderToDelivery/ExceptionsNdr/services/exceptions.js').then((m) => (LZ.ex = m)),
+])
+
+export const TYPES = ['Shipment', 'WMS fulfilment', 'Bag', 'Trip', 'Run sheet', 'Pickup', 'Merchant', 'Vehicle', 'Crew', 'Exception', 'Return', 'Transfer', 'Hub', 'Page']
+// Group headings (dropdown and the full results page).
+export const GROUP = { Shipment: 'Shipments', 'WMS fulfilment': 'WMS fulfilment', Bag: 'Bags & manifests', Trip: 'Trips', 'Run sheet': 'Run sheets', Pickup: 'Pickups', Merchant: 'Merchants', Vehicle: 'Vehicles', Crew: 'Crew', Exception: 'Exceptions', Return: 'Returns', Transfer: 'Stock transfers', Hub: 'Hubs', Page: 'Menu pages' }
 const PER_TYPE = 6
 const MAX = 18
+const ALL = 400 // full results page
 
 const low = (s) => String(s ?? '').toLowerCase()
 const compact = (s) => low(s).replace(/[\s\-/·.,]+/g, '')
@@ -49,15 +63,29 @@ function score(q, { codes = [], texts = [], phone }) {
   return best
 }
 
-function* records() {
+// pv: what the signed-in role may see (usePriv): nm(o) = name as shown, ph(o) = phone visible. Hidden fields are
+// neither shown nor searchable, so a masked name or phone cannot be found by typing it.
+const PV_ALL = { nm: (o) => o.cust, ph: () => true }
+function* records(pv = PV_ALL) {
   for (const o of NETWORK.orders) {
     yield {
       type: 'Shipment',
       key: `o:${o.id}`,
-      title: `${o.awb || o.id} · ${o.cust}`,
+      title: `${o.awb || o.id} · ${pv.nm(o)}`,
       sub: `${ST[o.st]?.[0] ?? o.st} · ${o.id} · ${deliveryId(o)} · ${o.ref} · ${place(o.stn)} · PIN ${o.pin}`,
       go: `/delivery-management/all-deliveries/${encodeURIComponent(o.id)}`,
-      match: { codes: [o.awb, o.id, deliveryId(o), o.ref, o.inv, o.pin], texts: [o.cust, o.item], phone: o.phone },
+      match: { codes: [o.awb, o.id, deliveryId(o), o.ref, o.inv, o.pin], texts: [pv.nm(o) === o.cust ? o.cust : '', o.item], phone: pv.ph(o) ? o.phone : '' },
+    }
+  }
+  for (const o of NETWORK.orders) {
+    const ff = `FF-${o.id.slice(-6)}`
+    yield {
+      type: 'WMS fulfilment',
+      key: `f:${o.id}`,
+      title: ff,
+      sub: `${o.awb || o.id} · ${ST[o.st]?.[0] ?? o.st} · ${place(o.fc)}`,
+      go: `/delivery-management/all-deliveries/${encodeURIComponent(o.id)}`,
+      match: { codes: [ff] },
     }
   }
   for (const m of MFS) {
@@ -107,6 +135,78 @@ function* records() {
       match: { codes: [p.id], texts: [p.mer] },
     }
   }
+  for (const [i, m] of MER.entries()) {
+    const id = `MER-${1001 + i}`
+    yield {
+      type: 'Merchant',
+      key: `mer:${id}`,
+      title: `${id} · ${m}`,
+      sub: 'Merchant account',
+      go: '/pickup-management/merchant-readiness',
+      match: { codes: [id], texts: [m] },
+    }
+  }
+  for (const f of FLEET) {
+    yield {
+      type: 'Vehicle',
+      key: `v:${f.id}`,
+      title: f.id,
+      sub: `${f.t} · ${place(f.base)}${f.who ? ` · ${f.who}` : ''} · ${f.st}`,
+      go: '/fleet-management/vehicle-details',
+      city: cityOf(f.base),
+      prep: () => Object.assign(FLEET_UI, { vd: f.id, vdT: 'Overview' }),
+      match: { codes: [f.id] },
+    }
+  }
+  for (const c of LZ.crew?.() ?? []) {
+    yield {
+      type: 'Crew',
+      key: `c:${c.id}`,
+      title: `${c.id} · ${c.n}`,
+      sub: `${c.r} · ${place(c.stn)}`,
+      go: '/crew-management/crew-profile',
+      city: cityOf(c.stn),
+      prep: () => LZ.CR_UI && Object.assign(LZ.CR_UI, { p: c.id, tab: 'Overview' }),
+      match: { codes: [c.id], texts: [c.n] },
+    }
+  }
+  if (LZ.ex) {
+    LZ.ex.excSync() // cases are opened lazily from NDRs and hub discrepancies, as on the exception screens
+    for (const x of LZ.ex.EXC) {
+      const o = fo(x.o)
+      yield {
+        type: 'Exception',
+        key: `x:${x.id}`,
+        title: `${x.id} · ${x.type}`,
+        sub: `${o?.awb || x.o} · ${x.st}`,
+        go: `/exceptions-ndr/exception-cases/${encodeURIComponent(x.id)}`,
+        city: o ? cityOf(o.stn) : '',
+        match: { codes: [x.id] },
+      }
+    }
+  }
+  for (const r of NETWORK.returns) {
+    yield {
+      type: 'Return',
+      key: `r:${r.id}`,
+      title: `${r.id} · ${r.type}`,
+      sub: `${pv.nm({ ...fo(r.ord), cust: r.cust })} · ${r.st}`,
+      go: `/delivery-management/labels-and-documents?doc=rev&id=${encodeURIComponent(r.id)}`,
+      city: cityOf(r.stn),
+      match: { codes: [r.id, r.rawb, r.ord] },
+    }
+  }
+  for (const x of NETWORK.transfers) {
+    yield {
+      type: 'Transfer',
+      key: `sto:${x.id}`,
+      title: x.id,
+      sub: `${place(x.from)} → ${place(x.to)} · ${x.st}`,
+      go: '/hub-operations/stock-transfers',
+      city: cityOf(x.from),
+      match: { codes: [x.id] },
+    }
+  }
   const hubs = [...Object.keys(FCS), ...Object.keys(HUBS), ...Object.keys(STATIONS)]
   for (const k of hubs) {
     const kind = STATIONS[k] ? 'Delivery station' : FCS[k] ? 'Fulfilment centre' : 'Gateway hub'
@@ -135,16 +235,20 @@ function* records() {
   }
 }
 
-/** Best matches for `q`, grouped by type in TYPES order (at most PER_TYPE each, MAX in all). */
-export function search(q, canOpen = () => true) {
+/**
+ * Best matches for `q`, grouped by type in TYPES order (at most PER_TYPE each, MAX in all).
+ * `all`: every match (up to ALL), for the full results page.
+ */
+export function search(q, canOpen = () => true, all = false, pv = PV_ALL) {
   if (q.trim().length < 2) return []
   const hits = []
-  for (const r of records()) {
+  for (const r of records(pv)) {
     if (!canOpen(r.go.split('/')[1])) continue
     const s = score(q, r.match)
     if (s) hits.push({ ...r, s })
   }
   hits.sort((a, b) => b.s - a.s || a.title.localeCompare(b.title))
+  if (all) return TYPES.flatMap((t) => hits.filter((h) => h.type === t)).slice(0, ALL)
   const out = []
   // one kind of hit only (e.g. "dashboard" → pages): show up to MAX of it, not just PER_TYPE
   const cap = new Set(hits.map((h) => h.type)).size === 1 ? MAX : PER_TYPE

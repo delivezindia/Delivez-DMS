@@ -17,7 +17,7 @@ export default function EmergencyManifest({ readOnly }) {
   const pv = privOf(user?.role ?? '')
   const toast = useToast()
   const nav = useNavigate()
-  const k = OFF_UI.manK || stations[0] || ''
+  const k = stations.includes(OFF_UI.manK) ? OFF_UI.manK : stations[0] ?? ''
   const L = orders.filter((o) => o.stn === k && ['DS', 'INB', 'OFD'].includes(o.st))
   return (
     <>

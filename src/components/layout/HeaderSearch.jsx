@@ -1,5 +1,6 @@
 // Universal search over live data: "/" focuses it, arrows move, Enter opens, Esc closes.
 // Each result opens the exact record (shipment, bag, hub…) or menu page.
+import { privView } from '@/components/shipment/usePriv.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
@@ -8,16 +9,53 @@ import { useScope } from '@/context/ScopeContext.jsx'
 import { REGIONS } from '@/config/scope.js'
 import { permOf } from '@/config/permissions.js'
 import { bump, useStoreVersion } from '@/data/store.js'
-import { search } from './searchIndex.js'
+import { GROUP, search, searchReady } from './searchIndex.js'
 
-const TAG = {
+export const TAG = {
   Shipment: 'bg-brand/25 text-ink',
+  'WMS fulfilment': 'bg-brand/25 text-ink',
   Bag: 'bg-info/15 text-info',
   Trip: 'bg-info/15 text-info',
   'Run sheet': 'bg-ok/15 text-ok',
   Pickup: 'bg-ok/15 text-ok',
+  Merchant: 'bg-ok/15 text-ok',
+  Vehicle: 'bg-info/15 text-info',
+  Crew: 'bg-ok/15 text-ok',
+  Exception: 'bg-accent/15 text-accent',
+  Return: 'bg-accent/15 text-accent',
+  Transfer: 'bg-info/15 text-info',
   Hub: 'bg-panel-2 text-ink',
   Page: 'bg-panel-2 text-muted',
+}
+
+// Re-renders once the lazily loaded record types (crew, exceptions) can be searched.
+export function useSearchReady() {
+  const [ok, setOk] = useState(false)
+  useEffect(() => { searchReady.then(() => setOk(true)) }, [])
+  return ok
+}
+
+// Opens a search result: widens the header scope when the record is outside it, selects it, navigates.
+export function useOpenResult() {
+  const navigate = useNavigate()
+  const { scope, setScope } = useScope()
+  return (r) => {
+    if (!r) return
+    // Lists are filtered by the header scope: widen it so the opened record is actually listed.
+    // Only when the record is outside it: an All-India or matching scope is left alone.
+    if (r.city) {
+      const regOut = scope.reg && !REGIONS[scope.reg].cities.includes(r.city)
+      if (regOut || (scope.city && scope.city !== r.city) || scope.hub) {
+        if (regOut) setScope('reg', '')
+        setScope('city', r.city)
+      }
+    }
+    if (r.prep) {
+      r.prep()
+      bump() // the selection lives in a plain object: re-render screens that are already open
+    }
+    navigate(r.go)
+  }
 }
 
 // Bold the part of the text that matches the query (ignores case).
@@ -42,13 +80,14 @@ export default function HeaderSearch() {
   const boxRef = useRef(null)
   const listRef = useRef(null)
   const navigate = useNavigate()
+  const open1 = useOpenResult()
   const { user } = useAuth()
-  const { scope, setScope } = useScope()
   const ver = useStoreVersion()
+  const ready = useSearchReady()
 
   const results = useMemo(
-    () => search(q, (mod) => permOf(user?.role, mod) !== 'none'),
-    [q, user?.role, ver],
+    () => search(q, (mod) => permOf(user?.role, mod) !== 'none', false, privView(user)),
+    [q, user, ver, ready],
   )
 
   useEffect(() => {
@@ -72,25 +111,19 @@ export default function HeaderSearch() {
     listRef.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
-  const go = (r) => {
-    if (!r) return
-    // Lists are filtered by the header scope: widen it so the opened record is actually listed.
-    // Only when the record is outside it: an All-India or matching scope is left alone.
-    if (r.city) {
-      const regOut = scope.reg && !REGIONS[scope.reg].cities.includes(r.city)
-      if (regOut || (scope.city && scope.city !== r.city) || scope.hub) {
-        if (regOut) setScope('reg', '')
-        setScope('city', r.city)
-      }
-    }
-    if (r.prep) {
-      r.prep()
-      bump() // the selection lives in a plain object: re-render screens that are already open
-    }
-    navigate(r.go)
+  const close = () => {
     setQ('')
     setOpen(false)
     inputRef.current?.blur()
+  }
+  const seeAll = () => {
+    navigate(`/search?q=${encodeURIComponent(q.trim())}`)
+    close()
+  }
+  const go = (r) => {
+    if (!r) return
+    open1(r)
+    close()
   }
 
   const onKey = (e) => {
@@ -157,7 +190,7 @@ export default function HeaderSearch() {
           ref={listRef}
           id="dms-search-list"
           role="listbox"
-          className="absolute inset-x-0 top-[46px] z-50 max-h-[70vh] overflow-auto rounded-lg border border-line bg-white p-1.5 text-ink shadow-[0_14px_40px_rgba(0,0,0,.3)]"
+          className="absolute inset-x-0 top-[46px] z-50 max-h-[70vh] md:right-auto md:w-[max(100%,min(360px,calc(100vw_-_24px)))] overflow-auto rounded-lg border border-line bg-white p-1.5 text-ink shadow-[0_14px_40px_rgba(0,0,0,.3)]"
         >
           {results.length ? (
             <>
@@ -165,7 +198,7 @@ export default function HeaderSearch() {
                 <div key={r.key}>
                   {r.type !== results[i - 1]?.type && (
                     <p className="px-2.5 pb-1 pt-2 font-mono text-[10.5px] font-bold uppercase tracking-[.14em] text-muted first:pt-1">
-                      {r.type === 'Bag' ? 'Bags & manifests' : r.type === 'Page' ? 'Menu pages' : `${r.type}s`}
+                      {GROUP[r.type]}
                     </p>
                   )}
                   <button
@@ -189,11 +222,14 @@ export default function HeaderSearch() {
                   </button>
                 </div>
               ))}
-              <p className="mt-1 border-t border-line px-2.5 pb-0.5 pt-1.5 text-[11.5px] text-muted">↑ ↓ to move · Enter to open · Esc to close</p>
+              <p className="mt-1 flex items-center justify-between gap-2 border-t border-line px-2.5 pb-0.5 pt-1.5 text-[11.5px] text-muted">
+                <span>↑ ↓ to move · Enter to open · Esc to close</span>
+                <button type="button" onClick={seeAll} className="-my-1.5 shrink-0 py-1.5 text-[13px] font-semibold text-info hover:underline">See all results</button>
+              </p>
             </>
           ) : (
             <p className="p-2.5 text-[13.5px] text-muted">
-              No match for “{q.trim()}”. Try a full AWB (DZ…), order (OMS-…), phone, PIN, MF/BG bag, LH/FD trip, DRS or hub code.
+              No matches for “{q.trim()}”. Check the spelling or search by AWB, order, bag, vehicle, crew, trip, hub or exception ID.
             </p>
           )}
         </div>

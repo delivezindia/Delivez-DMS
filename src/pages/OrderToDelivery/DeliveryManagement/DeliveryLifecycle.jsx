@@ -2,8 +2,10 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
+import { useAuth } from '@/context/AuthContext.jsx'
+import { stnBlocked } from '@/config/permissions.js'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
-import { HUBS, NETWORK, VCAP, fcCity } from '@/data/network.js'
+import { HUBS, NETWORK, SKUS, SLOTS, VCAP, fcCity } from '@/data/network.js'
 import { MFS, loadOk, tripWt } from '@/data/hub.js'
 import { Button, Card, Chip, Empty, Kpis, Meter, PageHead, StatusBadge, Table, Td, useToast } from '@/components/ui'
 import { fT, inr, plural } from '@/utils/format.js'
@@ -14,6 +16,7 @@ import { allocate1 } from '@/pages/OrderToDelivery/LastMileDispatch/services/dis
 import { BulkBar, Check, CheckList, ServiceChips, ShipLink } from './components/parts.jsx'
 import { merchantOf } from './components/deliveryColumns.jsx'
 import { useShipmentDrawer } from '@/components/shipment/ShipmentDrawer.jsx'
+import { B2BC } from '@/pages/BusinessServices/DelivezLocal/services/local.js'
 let oIn = () => {}
 // Loaded lazily: integrations.js and the lifecycle services import each other.
 import('@/pages/System/Integrations/services/integrations.js').then((m) => {
@@ -22,8 +25,6 @@ import('@/pages/System/Integrations/services/integrations.js').then((m) => {
 import { bump } from '@/data/store.js'
 
 const NAMES = ['Aditi Sharma', 'Karan Malhotra', 'Pooja Hegde', 'Varun Iyer', 'Sneha Kapoor', 'Manish Gowda', 'Leela Thomas']
-const ITEMS = ['EL-HP-220', 'AP-TS-M', 'FW-RN-08', 'BT-SK-05', 'EL-SW-02', 'HM-BS-QN']
-const B2B_NAMES = ['Kaveri Retail · Store 214', 'Nilgiri Electronics', 'Banyan Home Store']
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 const hovOk = (t) => !!t?.hov?.ok
 const gt = (id) => id && NETWORK.trips.find((t) => t.id === id)
@@ -48,6 +49,9 @@ export default function DeliveryLifecycle({ readOnly }) {
   const toast = useToast()
   const openOrder = useShipmentDrawer()
   const navigate = useNavigate()
+  const { user } = useAuth()
+  // Station roles do not create AWBs, build manifests or plan, start and arrive line-haul trips (artifact NOSTN).
+  const can = (a) => !stnBlocked(user?.role, a)
   const [stage, setStage] = useState(0)
   const [sel, setSel] = useState(() => new Set())
   const [att, setAtt] = useState(null)
@@ -74,23 +78,33 @@ export default function DeliveryLifecycle({ readOnly }) {
     setSel(new Set())
   }
 
-  // Demo: OMS / WMS push new confirmed orders for stations in the current scope.
+  // Demo: OMS / WMS push new confirmed orders (artifact newOrder mix) for stations in the current scope.
   const pull = () => {
     const { scope } = net
     const pool = net.stations.length ? net.stations : Object.keys(STATIONS).filter((k) => !scope.hub || FCS[scope.hub]?.city === STATIONS[k].city)
     const stns = pool.length ? pool : Object.keys(STATIONS)
-    const ch = { biz: 'B2B', one: 'D2C' }[scope.biz] ?? 'E-commerce'
+    const pk = (a) => a[Math.floor(Math.random() * a.length)]
+    const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
     const n = 4 + Math.floor(Math.random() * 4)
     for (let i = 0; i < n; i++) {
-      const stn = stns[Math.floor(Math.random() * stns.length)]
+      const ch = { biz: 'B2B', exp: 'E-commerce', one: 'D2C' }[scope.biz] ?? pk(['E-commerce', 'E-commerce', 'E-commerce', 'D2C', 'D2C', 'B2B'])
       const b2b = ch === 'B2B'
-      const cod = !b2b && Math.random() < 0.4
+      const stn = pk(stns)
+      const items = Array.from({ length: b2b ? ri(2, 3) : ri(1, 2) }, () => {
+        const k = pk(SKUS.filter((x) => b2b || x.sku !== 'EL-LP-14' || Math.random() < 0.3))
+        return { sku: k.sku, n: k.n, q: b2b ? ri(6, 30) : 1, p: k.p, w: k.w, sr: k.sr && !b2b ? `SN${ri(10000000, 99999999)}` : '' }
+      })
+      const wt = Math.max(0.3, +items.reduce((a, x) => a + x.q * x.w, 0).toFixed(1))
+      const opt = b2b ? pk(['Appointment', 'Dock delivery']) : pk(['Standard', 'Standard', 'Standard', 'Express', 'Same day', 'Scheduled slot', 'Pickup point', 'Open box'])
+      const pay = b2b ? 'Credit' : Math.random() < 0.4 ? 'COD' : 'Prepaid'
       const o = L.createOrder({
-        stn, pin: STATIONS[stn].pins[0], fc: FCS[scope.hub] ? scope.hub : undefined, ch,
-        name: b2b ? B2B_NAMES[i % B2B_NAMES.length] : NAMES[i % NAMES.length], phone: `+91 98${10000000 + Math.floor(Math.random() * 89999999)}`,
-        addr: `${10 + i * 7}, Main Road, ${STATIONS[stn].area}`, sku: ITEMS[i % ITEMS.length], qty: b2b ? 6 : 1,
-        opt: b2b ? 'Appointment' : ['Standard', 'Express', 'Same day', 'Standard'][i % 4], pay: b2b ? 'Credit' : cod ? 'COD' : 'Prepaid',
-        gst: b2b ? `29AABKC${4100 + i}F1Z${(i % 9) + 1}` : '', slot: b2b ? '10:30 dock slot' : '', src: i % 3 ? 'OMS' : 'WMS', validate: false,
+        stn, pin: pk(STATIONS[stn].pins), fc: FCS[scope.hub] ? scope.hub : pk(Object.keys(FCS)), ch,
+        name: b2b ? pk(B2BC) : pk(NAMES), phone: b2b ? `+91 80${ri(10000000, 99999999)}` : `+91 9${ri(100000000, 999999999)}`,
+        addr: `${ri(2, 480)}, Main Road, ${STATIONS[stn].area}`, items, item: items.length > 1 ? `${items[0].n} + ${items.length - 1} more` : items[0].n,
+        val: items.reduce((a, x) => a + x.q * x.p, 0), wt, pcs: b2b ? Math.min(40, Math.max(2, Math.ceil(wt / 15))) : 1,
+        dims: b2b ? '60×40×40' : pk(['25×18×10', '32×24×12', '40×30×20', '20×15×8']), opt, pay, ob: opt === 'Open box' || (!b2b && Math.random() < 0.12),
+        gst: b2b ? `29AAB${String.fromCharCode(65 + ri(0, 25))}C${ri(1000, 9999)}F1Z${ri(1, 9)}` : '',
+        slot: opt === 'Scheduled slot' ? pk(SLOTS) : opt === 'Appointment' ? pk(L.DOCK_SLOTS) : '', src: b2b ? 'WMS' : pk(['OMS', 'OMS', 'WMS']), validate: false,
       })
       o.ev[0].note = `Order pushed from ${o.src} (${o.ch})`
       for (const m of ['Order confirmed', 'Customer details', 'Delivery address', 'Service selection', 'Payment information', 'Promised delivery SLA']) oIn(m, o.id, 'Accepted')
@@ -181,14 +195,14 @@ export default function DeliveryLifecycle({ readOnly }) {
     return [o, b]
   })
   const assignAll = () => {
-    const trips = laneList.map(([, g]) => L.assignVehicle(g, L.laneDriver(g)))
+    const trips = can('planTrip') ? laneList.map(([, g]) => L.assignVehicle(g, L.laneDriver(g))) : null
     const r = atStation.filter((o) => {
       const b = L.bestRiderFor(o, {})
       if (!b) return false
       allocate1(o, b.r)
       return true
     }).length
-    toast(`${plural(trips.length, 'trip')} created · ${plural(r, 'shipment')} assigned to riders`)
+    toast(`${trips ? `${plural(trips.length, 'trip')} created · ` : ''}${plural(r, 'shipment')} assigned to riders`)
   }
 
   /* ---- stage 5/6: trips ---- */
@@ -302,7 +316,7 @@ export default function DeliveryLifecycle({ readOnly }) {
     const cols = [...selCols(rows), 'Order', 'Delivery tasks to create', 'Service', 'SLA', '']
     body = (
       <>
-        {bulkBar(rows, [['Create delivery for', createMany]])}
+        {can('genAwb') && bulkBar(rows, [['Create delivery for', createMany]])}
         <Table cols={cols}>
           {rows.length ? rows.map((o) => (
             <tr key={o.id}>
@@ -312,7 +326,7 @@ export default function DeliveryLifecycle({ readOnly }) {
               <Td><ServiceChips o={o} /></Td>
               <Td><Sla o={o} /></Td>
               <Td>
-                {!readOnly && <Button small variant="yellow" onClick={() => { if (!L.createAwb(o)) toast('Validate the order and confirm fulfilment readiness first', true); openOrder(o.id) }}>Create AWB & labels</Button>}
+                {!readOnly && can('genOne') && <Button small variant="yellow" onClick={() => { if (!L.createAwb(o)) toast('Validate the order and confirm fulfilment readiness first', true); openOrder(o.id) }}>Create AWB & labels</Button>}
               </Td>
             </tr>
           )) : none(cols.length)}
@@ -323,7 +337,7 @@ export default function DeliveryLifecycle({ readOnly }) {
     const cols = [...selCols(rows), 'Shipment', 'Origin hub → destination hub', 'Movement legs', 'SLA', '']
     body = (
       <>
-        {bulkBar(rows, [['Allocate & manifest', allocMany]])}
+        {can('mkAll') && bulkBar(rows, [['Allocate & manifest', allocMany]])}
         <Table cols={cols}>
           {rows.length ? rows.map((o) => (
             <tr key={o.id}>
@@ -333,7 +347,7 @@ export default function DeliveryLifecycle({ readOnly }) {
               <Td>{L.legs(o).map(([a, b, k], i) => <small key={k} className="block">{i + 1}. {k}: {a} → {b}</small>)}</Td>
               <Td><Sla o={o} /></Td>
               <Td>
-                {!readOnly && <Button small variant="primary" onClick={() => { L.manifest(o); openOrder(o.id) }}>Allocate & manifest</Button>}
+                {!readOnly && can('mfOne') && <Button small variant="primary" onClick={() => { L.manifest(o); openOrder(o.id) }}>Allocate & manifest</Button>}
               </Td>
             </tr>
           )) : none(cols.length)}
@@ -344,9 +358,9 @@ export default function DeliveryLifecycle({ readOnly }) {
     const rCols = [...selCols(atStation), 'Shipment', 'Station', 'Skills needed', 'Suggested rider', 'SLA', '']
     body = (
       <>
-        {!readOnly && (laneList.length > 0 || atStation.length > 0) && (
+        {!readOnly && ((can('planTrip') && laneList.length > 0) || atStation.length > 0) && (
           <BulkBar>
-            <span>{plural(laneList.length, 'lane')} need a vehicle · {plural(atStation.length, 'shipment')} need a rider</span>
+            <span>{can('planTrip') && `${plural(laneList.length, 'lane')} need a vehicle · `}{plural(atStation.length, 'shipment')} need a rider</span>
             <Button small variant="yellow" onClick={assignAll}>Assign all by capacity, skills and SLA</Button>
           </BulkBar>
         )}
@@ -367,7 +381,7 @@ export default function DeliveryLifecycle({ readOnly }) {
                 <Td>{vt}<br />{sm(`${VCAP[vt].toLocaleString('en-IN')} kg capacity`)}</Td>
                 <Td className="min-w-[120px]"><Meter value={u} warn={u > 85} /></Td>
                 <Td className="whitespace-nowrap">{drv}<br />{sm('Available · licence valid')}</Td>
-                <Td>{!readOnly && <Button small variant="primary" onClick={() => { const t = L.assignVehicle(g, drv); toast(`${t.id}: ${t.vt} assigned for ${plural(g.length, 'shipment')}`) }}>Assign vehicle</Button>}</Td>
+                <Td>{!readOnly && can('planTrip') && <Button small variant="primary" onClick={() => { const t = L.assignVehicle(g, drv); toast(`${t.id}: ${t.vt} assigned for ${plural(g.length, 'shipment')}`) }}>Assign vehicle</Button>}</Td>
               </tr>
             )
           }) : none(7)}
@@ -414,7 +428,7 @@ export default function DeliveryLifecycle({ readOnly }) {
     }
     body = (
       <>
-        {!readOnly && V.length > 0 && (
+        {!readOnly && can('dep') && V.length > 0 && (
           <BulkBar>
             <span>{plural(V.length, 'trip')} loaded and waiting</span>
             <Button small variant="yellow" onClick={startAll}>Start all handed-over trips</Button>
@@ -429,7 +443,7 @@ export default function DeliveryLifecycle({ readOnly }) {
               <Td><CheckList items={[...hovChecks(t).slice(0, 2), ['Handover', hovOk(t), hovOk(t) ? `Confirmed ${fT(t.hov.ok)}` : 'Not confirmed']]} /></Td>
               <Td>{fT(t.etd)}</Td>
               <Td>
-                {!readOnly && (hovOk(t) ? (
+                {!readOnly && (hovOk(t) ? can('dep') && (
                   <Button small variant="yellow" onClick={() => departTrip(t) && toast(`${t.id} scanned and departed`)}>Start trip</Button>
                 ) : (
                   <Button small variant="primary" onClick={() => navigate(`/hub-operations/warehouse-handover?trip=${t.id}`)}>Open handover</Button>
@@ -444,9 +458,10 @@ export default function DeliveryLifecycle({ readOnly }) {
     const V = tripsOf(rows.filter((o) => o.st === 'LH'))
     const I = rows.filter((o) => o.st === 'INB')
     const arriveAll = () => {
-      V.forEach(({ t }) => L.arriveTrip(t, t.seal))
+      const arr = can('arr')
+      if (arr) V.forEach(({ t }) => L.arriveTrip(t, t.seal))
       const n = net.orders.filter((o) => o.st === 'INB' && L.lcStage(o) === 6).filter((o) => L.inboundScan(o)[0]).length
-      toast(`${plural(V.length, 'trip')} arrived · ${n} station scans`)
+      toast(`${arr ? `${plural(V.length, 'trip')} arrived · ` : ''}${n} station scans`)
     }
     body = (
       <>
@@ -469,7 +484,7 @@ export default function DeliveryLifecycle({ readOnly }) {
                 <Td className={late ? 'font-semibold text-accent' : ''}>{fT(t.eta)}{late && <><br /><small>overdue {L.ago(t.eta)}</small></>}</Td>
                 <Td>{late && <Chip>ETA breach</Chip>}{dv && <Chip>Route deviation</Chip>}{!late && !dv && sm('None')}</Td>
                 <Td num>{os.length}</Td>
-                <Td>{!readOnly && <Button small variant="primary" onClick={() => { L.arriveTrip(t, t.seal); toast(`${t.id} arrived · seal intact`) }}>Mark arrived</Button>}</Td>
+                <Td>{!readOnly && can('arr') && <Button small variant="primary" onClick={() => { L.arriveTrip(t, t.seal); toast(`${t.id} arrived · seal intact`) }}>Mark arrived</Button>}</Td>
               </tr>
             )
           }) : none(7)}
@@ -538,6 +553,8 @@ export default function DeliveryLifecycle({ readOnly }) {
                     !readOnly && <Button small variant="primary" onClick={() => { const b = L.closeOrder(o); toast(b ? `${o.awb} closed · ${b}` : 'Reconciliation checks are not complete', !b) }}>Close</Button>
                   ) : o.st === 'RTO' ? (
                     <Link to="/returns-rto/wms-handover" className="font-semibold text-info">Warehouse handover</Link>
+                  ) : NETWORK.drs.find((d) => d.id === o.pod?.drs)?.st === 'Closed' ? (
+                    <Link to="/cod-finance/reconciliation" className="font-semibold text-info">Reconciliation</Link>
                   ) : (
                     <Link to="/lastmile-dispatch/riders-on-run" className="font-semibold text-info">Close run sheet</Link>
                   )}

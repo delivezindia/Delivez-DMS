@@ -102,6 +102,8 @@ export function seedVariance() {
   if (varSeed) return
   varSeed = true
   NETWORK.drs.filter((d) => d.st === 'Closed' && (d.cash || 0) > 2000).slice(0, 2).forEach((d, i) => (d.cash -= [350, 1200][i]))
+  // Read during render: refresh header and sidebar counts after this render, not inside it.
+  queueMicrotask(bump)
 }
 export const depPending = (drs) => drs.filter((d) => d.st === 'Closed' && d.cash > 0 && !DEP.some((x) => x.drs.includes(d.id)))
 const podIn = (d) => d.ids.map(fo).filter((o) => o?.pod && o.pod.drs === d.id && o.pay === 'COD')
@@ -220,6 +222,8 @@ export function bev(o) {
   // Declared weight from the SKU master; the packed weight comes from WMS.
   const dw = +o.items.reduce((s, i) => s + i.q * (SKUS.find((k) => k.sku === i.sku)?.w ?? o.wt / Math.max(1, i.q)), 0).toFixed(1)
   if (o.wt > dw * 1.04 && o.wt - dw > 0.2) E.push([`${o.id}:wt`, 'Weight difference', (o.wt - dw) * 15])
+  // Closing the shipment (Delivery lifecycle) already invoiced its freight or RTO charge.
+  if (o.bill) BILLED[`${o.id}:frt`] ??= o.bill
   return E.map(([id, ty, amt], i) => {
     const miss = (i > 0 && h01(`${id}lk`) < 0.18) || ty === 'Weight difference'
     return { id, o: o.id, acct: a, ty, amt, t: o.pod ? o.pod.t : o.ev.at(-1).t, miss: miss && !XCH[id] }

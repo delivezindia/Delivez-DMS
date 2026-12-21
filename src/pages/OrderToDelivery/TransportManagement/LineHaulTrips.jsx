@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { stnBlocked } from '@/config/permissions.js'
+import { useAuth } from '@/context/AuthContext.jsx'
 import { loadOk, tripOrders, tripWt } from '@/data/hub.js'
 import { arriveTrip, startTrip } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
@@ -15,7 +17,9 @@ const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-
 
 export default function LineHaulTrips({ readOnly }) {
   const { trips, bags } = useTM()
+  const { user } = useAuth()
   const toast = useToast()
+  const can = (a) => !readOnly && !stnBlocked(user?.role, a) // station-level roles do not plan, depart or arrive line-haul trips
   const [plan, setPlan] = useState(null)
   const [arr, setArr] = useState(null)
   const [err, setErr] = useState('')
@@ -72,7 +76,7 @@ export default function LineHaulTrips({ readOnly }) {
                 <div key={k} className="rounded-lg border border-line bg-white p-3">
                   <h3 className="font-display text-[15.5px] font-bold">{f === 'F' ? `Feeder · ${a} → ${STATIONS[b]?.name ?? b}` : `${a} → ${b} line-haul`}</h3>
                   <p className="my-1.5 text-[13.5px] text-muted">{plural(ms.length, 'manifest')} · {ms.reduce((x, m) => x + m.ids.length, 0)} shipments · {ms.reduce((x, m) => x + m.wt, 0).toFixed(1)} kg</p>
-                  {!readOnly && <Button small variant="primary" onClick={() => openPlan(k)}>Plan vehicle</Button>}
+                  {can('planTrip') && <Button small variant="primary" onClick={() => openPlan(k)}>Plan vehicle</Button>}
                 </div>
               )
             })}
@@ -97,8 +101,8 @@ export default function LineHaulTrips({ readOnly }) {
                 <Td><Badge tone={t.st === 'Arrived' ? 'g' : t.st === 'Departed' ? 'b' : 'y'}>{t.st}</Badge></Td>
                 <Td className="whitespace-nowrap">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {!readOnly && t.st === 'Planned' && <Button small variant="primary" onClick={() => depart(t)}>Depart</Button>}
-                    {!readOnly && t.st === 'Departed' && <Button small variant="yellow" onClick={() => { setErr(''); setArr({ t, s: '' }) }}>Arrive</Button>}
+                    {can('dep') && t.st === 'Planned' && <Button small variant="primary" onClick={() => depart(t)}>Depart</Button>}
+                    {can('arr') && t.st === 'Departed' && <Button small variant="yellow" onClick={() => { setErr(''); setArr({ t, s: '' }) }}>Arrive</Button>}
                     <DocLink t="trip" id={t.id}>Trip sheet</DocLink>
                   </div>
                 </Td>

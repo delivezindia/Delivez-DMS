@@ -2,12 +2,12 @@
 import { useMemo } from 'react'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { FULFILMENT_CENTRES, REGIONS, STATIONS } from '@/config/scope.js'
-import { CH_TO_BIZ, HOUR, NETWORK, NOW, fcCity, stationCity } from '@/data/network.js'
+import { CH_TO_BIZ, HOUR, NETWORK, fcCity, stationCity } from '@/data/network.js'
 import { useStoreVersion } from '@/data/store.js'
 import '@/data/hub.js' // derives bags and trips from the sample orders
 
 export function rangeOK(rng, t) {
-  const d0 = new Date(NOW)
+  const d0 = new Date() // today as of now (artifact rngOK), not as of page load
   d0.setHours(0, 0, 0, 0)
   const t0 = d0.getTime()
   const day = 24 * HOUR
@@ -17,6 +17,7 @@ export function rangeOK(rng, t) {
 export function useNetwork() {
   const { scope } = useScope()
   const version = useStoreVersion()
+  const today = new Date().toDateString() // re-filter after midnight
   return useMemo(() => {
     const cityOK = (h) => (!scope.city || h === scope.city) && (!scope.reg || REGIONS[scope.reg].cities.includes(h))
     const bizOK = (ch) => !scope.biz || CH_TO_BIZ[ch] === scope.biz
@@ -45,5 +46,5 @@ export function useNetwork() {
         scope.hub ? k === scope.hub || (FULFILMENT_CENTRES[scope.hub] && stationCity(k) === FULFILMENT_CENTRES[scope.hub].city) : cityOK(stationCity(k)),
       ),
     }
-  }, [scope, version])
+  }, [scope, version, today])
 }

@@ -1,5 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { stnBlocked } from '@/config/permissions.js'
+import { useAuth } from '@/context/AuthContext.jsx'
 import { VCAP, VCOST } from '@/data/network.js'
 import { dest, loadOk, tripWt } from '@/data/hub.js'
 import { Badge, Button, Card, Grid, Kpis, PageHead, StatusBadge, Td, useToast } from '@/components/ui'
@@ -10,6 +12,7 @@ import { HT, Sub, UBar, useHub } from './components/parts.jsx'
 
 export default function Outbound({ readOnly }) {
   const { orders, drs, MF, TR } = useHub()
+  const { user } = useAuth()
   const toast = useToast()
   const nav = useNavigate()
   const planned = TR.filter((t) => t.st === 'Planned')
@@ -65,7 +68,7 @@ export default function Outbound({ readOnly }) {
       <Grid>
         <Card title="Trips ready to depart">
           <HT cols={['Trip', 'Lane', 'Vehicle', 'Bags#', '']}>
-            {planned.map((t) => <tr key={t.id}><Td className="font-mono">{t.id}</Td><Td>{t.from} → {STATIONS[t.to]?.name ?? t.to}</Td><Td className="font-mono">{t.veh}</Td><Td num>{(t.mfs || []).length}</Td><Td>{!readOnly && <Button small variant="primary" onClick={() => dispatch(t, 'departed')}>Depart</Button>}</Td></tr>)}
+            {planned.map((t) => <tr key={t.id}><Td className="font-mono">{t.id}</Td><Td>{t.from} → {STATIONS[t.to]?.name ?? t.to}</Td><Td className="font-mono">{t.veh}</Td><Td num>{(t.mfs || []).length}</Td><Td>{!readOnly && !stnBlocked(user?.role, 'dep') && <Button small variant="primary" onClick={() => dispatch(t, 'departed')}>Depart</Button>}</Td></tr>)}
           </HT>
         </Card>
         <Card title="Bags waiting for a vehicle">

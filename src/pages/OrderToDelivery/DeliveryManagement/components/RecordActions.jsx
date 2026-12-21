@@ -102,6 +102,8 @@ export function useRecordActions({ readOnly }) {
     if (k === 'icp') { EX_UI.icq = o.awb || o.id; return navigate('/exceptions-ndr/shipment-interception') }
     if (k === 'ret') {
       if (readOnly) return toast('Not allowed for this role', true)
+      const had = NETWORK.returns.find((r) => r.ord === o.id)
+      if (had) return toast(`Return already raised · ${had.id}`, true)
       const r = createRev(o, 'Return', 'Return initiated by operations')
       return toast(`Return ${r.id} created · pickup scheduled`)
     }

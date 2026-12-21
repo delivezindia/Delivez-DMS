@@ -8,7 +8,7 @@ import { DISC, MFS, bagReady, bayOf, zoneOf } from '@/data/hub.js'
 import { slotCap, slotClosed, slotTaken, slotsOf } from '@/pages/OrderToDelivery/NetworkPlanning/services/networkPlan.js'
 import { fT, inr, plural } from '@/utils/format.js'
 import { h01, merOf } from '@/data/pickups.js'
-import { CODHOLD, RSK, RULE, deliver, vAvail } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
+import { CODHOLD, RSK, RULE, deliver, fwdLost, vAvail } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 export { RULE }
 import { localityOf, norm } from './address.js'
 // Loaded lazily: ai.js imports this file, a static import would hit it before initialisation.
@@ -57,6 +57,7 @@ export const blockOf = (o) => (o.blk ? `Inventory block: ${o.blk}` : o.hold ? 'O
 
 export function log(o, loc, note) {
   o.ev.push({ t: now(), s: o.st, loc, note })
+  fwdLost(o)
 }
 
 /* ---------- stage model ---------- */
@@ -130,6 +131,9 @@ export const podReq = (o) =>
     .filter((x) => x[1])
     .map((x) => x[0])
 
+const VAR_DONE = { 'Recover from employee': 'recovered from employee', 'Write off': 'written off' }
+// Billed for a returned shipment (COD & Finance billing events use the same figure).
+export const rtoCharge = (o) => rate(o) * 0.8
 // Closure checks: [label, ok (true | false | null = not applicable | 'auto'), note]
 export function clChecks(o) {
   const R = []
@@ -147,7 +151,9 @@ export function clChecks(o) {
       else {
         const c = d.st === 'Closed'
         const sh = c && d.cash < d.cashExp
-        R.push(['COD reconciled', c && !sh, !c ? `Run sheet ${d.id} still open · cash not handed in` : sh ? `${d.id} short by ${inr(d.cashExp - d.cash)}` : `Cash handed in on ${d.id}`])
+        // A shortage decided in COD & Finance › Reconciliation (recovered or written off) is reconciled.
+        const dec = sh && VAR_DONE[d.var?.act]
+        R.push(['COD reconciled', c && (!sh || !!dec), !c ? `Run sheet ${d.id} still open · cash not handed in` : sh ? `${d.id} short by ${inr(d.cashExp - d.cash)}${dec ? ` · ${dec}` : ''}` : `Cash handed in on ${d.id}`])
       }
     }
   } else {
@@ -157,7 +163,7 @@ export function clChecks(o) {
     R.push(['WMS updated', !!ho, ho ? 'Stock received back · GRN posted' : 'GRN pending'])
     R.push(['COD reconciled', null, 'Nothing collected'])
   }
-  R.push(['Billing', o.bill ? true : 'auto', o.bill ? `Freight invoice ${o.bill}` : `Freight ${inr(rate(o))} invoiced on closure`])
+  R.push(['Billing', o.bill ? true : 'auto', o.bill ? `Freight invoice ${o.bill}` : o.st === 'RTO' ? `RTO charge ${inr(rtoCharge(o))} invoiced on closure` : `Freight ${inr(rate(o))} invoiced on closure`])
   return R
 }
 export const clOk = (o) => !clChecks(o).some((c) => c[1] === false)
@@ -532,7 +538,7 @@ export const createOrder = done((f) => {
   const val = f.val ?? (sku ? sku.p * qty : 0)
   const created = now()
   const o = {
-    id: `OMS-${++UI_STATE.seq.ord}`, src: f.src ?? 'OMS', ref: `SO-${100000 + UI_STATE.seq.ord}`, inv: f.inv || `INV/26-27/${UI_STATE.seq.ord}`,
+    id: `${f.src === 'WMS' ? 'WMS' : 'OMS'}-${++UI_STATE.seq.ord}`, src: f.src ?? 'OMS', ref: `SO-${100000 + UI_STATE.seq.ord}`, inv: f.inv || `INV/26-27/${UI_STATE.seq.ord}`,
     awb: '', ch: f.ch ?? 'E-commerce', opt: f.opt ?? 'Standard', pay: f.pay ?? 'Prepaid', val, cod: f.pay === 'COD' ? +f.cod || val : 0,
     wt: +(f.wt ?? (sku ? sku.w * qty : 1)).toFixed(1), pcs: f.pcs ?? 1, dims: f.dims ?? '30×20×15',
     // Serialised SKUs get a serial number, which turns on doorstep QC (artifact newOrder).

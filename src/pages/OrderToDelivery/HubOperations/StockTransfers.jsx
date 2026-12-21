@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
+import { stnBlocked } from '@/config/permissions.js'
+import { useAuth } from '@/context/AuthContext.jsx'
 import { SKUS } from '@/data/network.js'
 import { Badge, Button, Card, Field, Grid, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT, inr } from '@/utils/format.js'
-import { HUB_UI, dispatchSTO, newSTO, receiveSTO } from './services/hubOps.js'
+import { HUB_UI, dispatchSTO, newSTO, receiveSTO, stoErr } from './services/hubOps.js'
 import { vehNo } from '@/pages/OrderToDelivery/OutboundDispatch/services/outbound.js'
 import { KV, useHub } from './components/parts.jsx'
 
@@ -33,7 +35,9 @@ export function GrnModal({ s, onClose }) {
 
 export default function StockTransfers({ readOnly }) {
   const { STO } = useHub()
+  const { user } = useAuth()
   const toast = useToast()
+  const can = (a) => !readOnly && !stnBlocked(user?.role, a) // station-level roles do not run stock transfers
   const F = Object.keys(FCS)
   // SKU lines stay while moving between screens (artifact STOL); the selects start from the defaults.
   HUB_UI.stol ??= [{ sku: 'EL-HP-220', q: 40 }]
@@ -45,6 +49,8 @@ export default function StockTransfers({ readOnly }) {
   const setLine = (i, k, v) => setForm({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) })
   const create = () => {
     if (form.from === form.to) return toast('Choose two different FCs', true)
+    const err = stoErr(form.lines)
+    if (err) return toast(err, true)
     const s = newSTO(form.from, form.to, form.lines, form.vt)
     setForm({ ...form, lines: [{ sku: SKUS[0].sku, q: 10 }] })
     toast(`${s.id} created`)
@@ -54,7 +60,7 @@ export default function StockTransfers({ readOnly }) {
     <>
       <PageHead title="Warehouse-to-warehouse transfers" sub="Stock transfer orders (STO) between Delivez fulfilment centres: plan the load, generate the delivery challan and e-way bill, dispatch with a sealed vehicle, and post the GRN back to WMS at the receiving FC." />
       <Grid>
-        {!readOnly && (
+        {can('stoNew') && (
           <Card title="New transfer order">
             <div className="grid grid-cols-3 gap-x-3">
               <Field label="From FC"><select className={inputCls} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })}>{F.map((k) => <option key={k} value={k}>{FCS[k].name}</option>)}</select></Field>
@@ -64,7 +70,7 @@ export default function StockTransfers({ readOnly }) {
             {form.lines.map((l, i) => (
               <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-end gap-2">
                 <Field label="SKU"><select className={inputCls} value={l.sku} onChange={(e) => setLine(i, 'sku', e.target.value)}>{SKUS.map((s) => <option key={s.sku} value={s.sku}>{s.sku} · {s.n}</option>)}</select></Field>
-                <Field label="Qty"><input type="number" min="1" className={inputCls} value={l.q} onChange={(e) => setLine(i, 'q', e.target.value)} /></Field>
+                <Field label="Qty"><input type="number" min="1" max="10000" step="1" className={inputCls} value={l.q} onChange={(e) => setLine(i, 'q', e.target.value)} /></Field>
                 <Button small className="mb-2.5" onClick={() => setForm({ ...form, lines: form.lines.length > 1 ? form.lines.filter((_, j) => j !== i) : [{ sku: SKUS[0].sku, q: 10 }] })}>Remove</Button>
               </div>
             ))}
@@ -88,8 +94,8 @@ export default function StockTransfers({ readOnly }) {
               <Td className="font-mono">{s.ewb || '—'}</Td>
               <Td><Badge tone={s.st === 'Received' ? 'g' : s.st === 'Draft' ? 'n' : s.st === 'In transit' ? 'b' : 'r'}>{s.st}</Badge>{s.st === 'In transit' && s.eta && <><br /><small>ETA {fT(s.eta)}</small></>}</Td>
               <Td>
-                {!readOnly && s.st === 'Draft' && <Button small variant="primary" onClick={() => { setD({ veh: vehNo(FCS[s.from].city), drv: DRIVERS[Math.floor(Math.random() * DRIVERS.length)], seal: `TS${1000000 + Math.floor(Math.random() * 9000000)}` }); setDlg({ k: 'disp', s }) }}>Dispatch</Button>}
-                {!readOnly && s.st === 'In transit' && <Button small variant="yellow" onClick={() => setDlg({ k: 'grn', s })}>Receive (GRN)</Button>}
+                {can('stoDisp') && s.st === 'Draft' && <Button small variant="primary" onClick={() => { setD({ veh: vehNo(FCS[s.from].city), drv: DRIVERS[Math.floor(Math.random() * DRIVERS.length)], seal: `TS${1000000 + Math.floor(Math.random() * 9000000)}` }); setDlg({ k: 'disp', s }) }}>Dispatch</Button>}
+                {can('stoRcv') && s.st === 'In transit' && <Button small variant="yellow" onClick={() => setDlg({ k: 'grn', s })}>Receive (GRN)</Button>}
                 {s.st !== 'Draft' && <> <Link to={`/delivery-management/labels-and-documents?doc=sto&id=${s.id}`} className="font-semibold text-info">Challan</Link></>}
               </Td>
             </tr>

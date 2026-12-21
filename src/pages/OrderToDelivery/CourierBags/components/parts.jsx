@@ -7,7 +7,7 @@ import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { NETWORK } from '@/data/network.js'
 import { MFS, bagOf } from '@/data/hub.js'
 import { Button, Field, Modal, inputCls, useToast } from '@/components/ui'
-import { privOf } from '@/pages/InsightsGovernance/SecurityRisk/services/security.js'
+import { usePriv } from '@/components/shipment/usePriv.js'
 import { fT } from '@/utils/format.js'
 import { BAG_UI, h01, reopenBag } from '../services/bags.js'
 
@@ -47,11 +47,9 @@ export const DocLink = ({ t, id, children }) => (
   <Link to={`/delivery-management/labels-and-documents?doc=${t}&id=${id}`} className="font-semibold text-info">{children}</Link>
 )
 
-// Consignee name, masked for roles without name access (Security › Data privacy).
+// Consignee name, masked for roles without name access unless this user revealed it (Security › Data privacy, artifact pvN).
 export function useName() {
-  const { user } = useAuth()
-  const ok = privOf(user?.role).n
-  return (o) => (ok ? o.cust : String(o.cust).split(' ').map((w) => `${w[0]}.`).join(' '))
+  return usePriv().pvN
 }
 
 // Courier bag illustration (artifact bagSvg): barcode tag with the bag ID and a red seal tab once sealed.

@@ -6,6 +6,13 @@ import { mName, mPh, privOf, reveal, revealed } from '@/pages/InsightsGovernance
 
 const WHY = ['Customer called about delivery', 'Rider cannot find address', 'Claim investigation']
 
+// Plain (non-hook) view of the same rules for one user: nm(o) = name as shown, ph(o) = phone visible. Used by search.
+export function privView(user) {
+  const by = user?.name ?? 'Unknown'
+  const pv = privOf(user?.role ?? '')
+  return { nm: (o) => (pv.n || revealed(o, by) ? o.cust : mName(o.cust)), ph: (o) => !!(pv.ph || revealed(o, by)) }
+}
+
 export function usePriv() {
   const { user } = useAuth()
   const by = user?.name ?? 'Unknown'

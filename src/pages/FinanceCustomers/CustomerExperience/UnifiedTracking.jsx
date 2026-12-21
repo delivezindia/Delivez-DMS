@@ -18,7 +18,7 @@ const DESC = { biz: 'B2B and enterprise', exp: 'E-commerce', one: 'D2C courier',
 const OF = { biz: (o) => o.ch === 'B2B', exp: (o) => o.ch === 'E-commerce' && !o.hl, one: (o) => o.ch === 'D2C', now: (o) => !!o.hl }
 const SV_PATH = { cold: 'cold-chain', med: 'medical-and-pharma', fragile: 'fragile-and-white-glove', hv: 'high-value-secure', ind: 'industrial', event: 'event-and-exhibition', conf: 'confidential-documents', it: 'it-asset-delivery', hand: 'hand-carry', nfo: 'next-flight-out', spare: 'critical-spare-parts', drone: 'hybrid-drone', pm: 'packers-and-movers', lug: 'airport-luggage' }
 // Return status tones, as on the returns screens.
-const RVB = { 'Pickup scheduled': 'y', 'Out for pickup': 'y', 'Awaiting forward leg': 'b', 'Picked up': 'b', 'In transit to FC': 'b', 'Received at FC': 'g', 'QC failed': 'r' }
+const RVB = { 'Pickup scheduled': 'y', 'Out for pickup': 'y', 'Awaiting forward leg': 'b', 'Picked up': 'b', 'In transit to FC': 'b', 'Received at FC': 'g', 'QC failed': 'r', Cancelled: 'r' }
 
 // The trip a shipment is on: directly, or through its bag (as in Delivery lifecycle).
 const tripOf = (o) => (o.trip && gt(o.trip)) || (o.mf && gt(MFS.find((m) => m.id === o.mf)?.trip)) || null

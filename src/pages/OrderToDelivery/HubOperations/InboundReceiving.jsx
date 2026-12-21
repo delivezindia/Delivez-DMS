@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
+import { stnBlocked } from '@/config/permissions.js'
+import { useAuth } from '@/context/AuthContext.jsx'
 import { bagOf, gt } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Field, Grid, Modal, PageHead, Td, inputCls, useToast } from '@/components/ui'
@@ -14,7 +16,9 @@ import { GrnModal } from './StockTransfers.jsx'
 
 export default function InboundReceiving({ readOnly }) {
   const { orders, MF, TR, STO } = useHub()
+  const { user } = useAuth()
   const toast = useToast()
+  const can = (a) => !readOnly && !stnBlocked(user?.role, a)
   const [v, setV] = useState('')
   const [arr, setArr] = useState(null) // { t, seal, warned, err }
   const [grn, setGrn] = useState(null)
@@ -80,12 +84,12 @@ export default function InboundReceiving({ readOnly }) {
       <Grid>
         <Card title="Trucks inbound">
           <HT cols={['Trip', 'Lane', 'Vehicle', 'ETA', '']}>
-            {road.map((t) => <tr key={t.id}><Td className="font-mono">{t.id}</Td><Td>{t.from} → {t.to}</Td><Td className="font-mono">{t.veh}</Td><Td className={t.eta < Date.now() ? 'font-semibold text-accent' : ''}>{fT(t.eta)}</Td><Td>{!readOnly && <Button small variant="yellow" onClick={() => setArr({ t, seal: '', warned: false, err: '' })}>Arrive</Button>}</Td></tr>)}
+            {road.map((t) => <tr key={t.id}><Td className="font-mono">{t.id}</Td><Td>{t.from} → {t.to}</Td><Td className="font-mono">{t.veh}</Td><Td className={t.eta < Date.now() ? 'font-semibold text-accent' : ''}>{fT(t.eta)}</Td><Td>{can('arr') && <Button small variant="yellow" onClick={() => setArr({ t, seal: '', warned: false, err: '' })}>Arrive</Button>}</Td></tr>)}
           </HT>
         </Card>
         <Card title="Stock transfers inbound">
           <HT cols={['Transfer', 'Lane', 'ETA', '']}>
-            {sto.map((s) => <tr key={s.id}><Td className="font-mono">{s.id}</Td><Td>{s.from} → {s.to}</Td><Td>{fT(s.eta)}</Td><Td>{!readOnly && <Button small onClick={() => setGrn(s)}>Receive</Button>}</Td></tr>)}
+            {sto.map((s) => <tr key={s.id}><Td className="font-mono">{s.id}</Td><Td>{s.from} → {s.to}</Td><Td>{fT(s.eta)}</Td><Td>{can('stoRcv') && <Button small onClick={() => setGrn(s)}>Receive</Button>}</Td></tr>)}
           </HT>
         </Card>
       </Grid>

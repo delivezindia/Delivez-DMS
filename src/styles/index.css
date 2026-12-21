@@ -89,3 +89,10 @@ html:has([aria-modal='true']) { overflow: hidden; }
 
 /* Artifact table toolbar: full-screen card (section 53, .card.tfs). */
 [data-card].tfs { position: fixed; inset: 0; z-index: 80; margin: 0; overflow: auto; border-radius: 0; }
+
+/* Long unbroken values (IDs, pasted text) wrap instead of widening the page; tables keep their column widths and scroll. */
+main { overflow-wrap: anywhere; }
+main table { overflow-wrap: break-word; }
+
+/* Header › Settings › Compact tables (artifact body.cpt) */
+.cpt main td, .cpt main th { padding: 5px 8px; }

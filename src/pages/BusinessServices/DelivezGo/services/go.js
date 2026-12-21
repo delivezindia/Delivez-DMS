@@ -22,6 +22,7 @@ export const goVc = (k) => GOVC.find((v) => v[0] === k)
 export const rate = (vc) => (goVc(vc)[4] >= 3 ? 28 : 12)
 export const baseFare = (b) => Math.round(goVc(b.vc)[4] * 90 + b.km * rate(b.vc))
 export const DEMO_OTP = '1234'
+export const MAX_KM = 1000
 export const GO_UI = { b: '', f: null }
 export const newForm = () => ({ mode: 'Instant', vc: 'C3W', pu: '', drops: '', kg: 200, ty: 'Single-stop', cust: '' })
 
@@ -135,7 +136,7 @@ export const go = {
   // Opening Additional charges raises the distance charge for any trip that ran past its quote.
   syncDistance() {
     GOB.forEach((b) => {
-      if (b.kmF > b.km && !b.chg.some((c) => c.k === 'Distance')) b.chg.push({ k: 'Distance', d: `${b.kmF - b.km} km beyond the quoted ${b.km} km`, amt: (b.kmF - b.km) * rate(b.vc), st: 'Pending' })
+      if (b.kmF > b.km && !b.chg.some((c) => c.k === 'Distance')) b.chg.push({ k: 'Distance', d: `${+(b.kmF - b.km).toFixed(1)} km beyond the quoted ${b.km} km`, amt: Math.round((b.kmF - b.km) * rate(b.vc)), st: 'Pending' })
     })
   },
   loadCharge(b, n) {
@@ -150,11 +151,14 @@ export const go = {
     return done({ msg: 'Verified' })
   },
   close(b, kf) {
-    kf = +kf
+    kf = +(+kf).toFixed(1)
     if (!kf) return { err: 'Enter the final distance' }
+    if (kf < 0) return { err: 'Final distance must be more than 0 km' }
+    if (kf > MAX_KM) return { err: `Final distance cannot be more than ${MAX_KM} km` }
     b.kmF = kf
     if (kf > b.km && !b.chg.some((c) => c.k === 'Distance')) {
-      b.chg.push({ k: 'Distance', d: `${kf - b.km} km beyond the quoted ${b.km} km`, amt: (kf - b.km) * rate(b.vc), st: 'Pending' })
+      const x = +(kf - b.km).toFixed(1)
+      b.chg.push({ k: 'Distance', d: `${x} km beyond the quoted ${b.km} km`, amt: Math.round(x * rate(b.vc)), st: 'Pending' })
       return done({ err: 'Extra distance found: approve the distance charge, then close', redirect: true })
     }
     b.st = 'Closed'

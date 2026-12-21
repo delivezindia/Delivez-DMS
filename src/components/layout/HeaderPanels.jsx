@@ -1,9 +1,10 @@
 // Contents of each header popover: quick create, health, approvals, tasks, notifications, help, settings, profile.
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CircleUser, LogOut } from 'lucide-react'
 import { HELP_TOPICS, QUICK_CREATE } from '@/data/headerData.js'
-import { permOf } from '@/config/permissions.js'
+import { permOf, tierOf } from '@/config/permissions.js'
+import { readPrefs, savePrefs } from '@/config/prefs.js'
 import { ST } from '@/data/network.js'
 import { useToast } from '@/components/ui/Toast.jsx'
 import { useShipmentDrawer } from '@/components/shipment/ShipmentDrawer.jsx'
@@ -73,11 +74,13 @@ function Health() {
   )
 }
 
-// Approval inbox: Approve / Reject / Open. A role without edit rights on Control Tower does not see Approve / Reject.
+// Approval inbox: Approve / Reject / Open. Hidden for view-only roles and when the current screen's menu is view-only for the user.
 function Approvals({ close, inbox }) {
   const { user } = useAuth()
   const toast = useToast()
-  const blocked = permOf(user?.role, 'control-tower') !== 'edit'
+  const { pathname } = useLocation()
+  const modId = findLocation(pathname).mod?.id
+  const blocked = tierOf(user?.role) === 'view' || (modId && permOf(user?.role, modId) === 'view')
   const list = inbox.pending
   const go = async (a, d) => {
     const err = await inbox.decide(a, d)
@@ -187,21 +190,12 @@ function Help() {
   )
 }
 
-const PREF_KEY = 'dms_prefs'
-const readPrefs = () => {
-  try {
-    return { remember: true, compact: false, home: '/control-tower', ...JSON.parse(localStorage.getItem(PREF_KEY)) }
-  } catch {
-    return { remember: true, compact: false, home: '/control-tower' }
-  }
-}
-
 function SettingsPanel() {
   const [p, setP] = useState(readPrefs)
   const set = (k, v) => {
     const next = { ...p, [k]: v }
     setP(next)
-    localStorage.setItem(PREF_KEY, JSON.stringify(next))
+    savePrefs(next)
   }
   return (
     <>
@@ -227,7 +221,15 @@ function SettingsPanel() {
   )
 }
 
-function Profile({ close }) {
+// Header icons hidden on small screens (Quick create, System health below sm; Help centre, Settings below lg) open from here.
+const MORE = [
+  ['qc', 'Quick create', 'sm:hidden'],
+  ['health', 'System health', 'sm:hidden'],
+  ['help', 'Help centre', 'lg:hidden'],
+  ['set', 'Settings', 'lg:hidden'],
+]
+
+function Profile({ close, open }) {
   const { user, logout } = useAuth()
   const { label } = useScope()
   const navigate = useNavigate()
@@ -249,11 +251,18 @@ function Profile({ close }) {
         <dt className="text-muted">Scope</dt>
         <dd>{label}</dd>
       </dl>
+      <div className="mt-3 lg:hidden">
+        {MORE.map(([id, l, cls]) => (
+          <button key={id} onClick={() => open(id)} className={`${cls} h-10 w-full border-b border-line text-left text-sm font-semibold`}>
+            {l}
+          </button>
+        ))}
+      </div>
       <button
         onClick={() => {
           close()
-          logout()
           navigate('/login', { replace: true })
+          logout()
         }}
         className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line font-semibold text-accent hover:border-accent"
       >

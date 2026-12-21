@@ -14,7 +14,7 @@ const Interception = lazy(() => import('@/pages/OrderToDelivery/ExceptionsNdr/In
 const exceptionsNdrRoutes = (
   <Route path="exceptions-ndr" element={<MenuGate moduleId="exceptions-ndr" />}>
     <Route index element={<MenuHome />} />
-    <Route path="exception-cases/*" element={<MenuPage slug="exception-cases" page={ExceptionCases} />} />
+    <Route path="exception-cases/*" element={<MenuPage slug="exception-cases" page={ExceptionCases} depth={1} />} />
     <Route path="workflow-simulator/*" element={<MenuPage slug="workflow-simulator" page={WorkflowSimulator} />} />
     <Route path="failed-deliveries/*" element={<MenuPage slug="failed-deliveries" page={FailedDeliveries} />} />
     <Route path="reattempts/*" element={<MenuPage slug="reattempts" page={Reattempts} />} />

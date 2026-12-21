@@ -17,7 +17,7 @@ const deliveryManagementRoutes = (
   <Route path="delivery-management" element={<MenuGate moduleId="delivery-management" />}>
     <Route index element={<MenuHome />} />
     <Route path="delivery-lifecycle/*" element={<MenuPage slug="delivery-lifecycle" page={DeliveryLifecycle} />} />
-    <Route path="all-deliveries/*" element={<MenuPage slug="all-deliveries" page={AllDeliveries} />} />
+    <Route path="all-deliveries/*" element={<MenuPage slug="all-deliveries" page={AllDeliveries} depth={1} />} />
     <Route path="create-delivery/*" element={<MenuPage slug="create-delivery" page={CreateDelivery} />} />
     <Route path="scheduled-deliveries/*" element={<MenuPage slug="scheduled-deliveries" page={ScheduledDeliveries} />} />
     <Route path="slot-management/*" element={<MenuPage slug="slot-management" page={SlotManagement} />} />

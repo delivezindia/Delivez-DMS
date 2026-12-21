@@ -19,9 +19,9 @@ export function useMenuCount() {
     '/lastmile-dispatch/pending-allocation': c.DS || 0,
     '/lastmile-dispatch/riders-on-run': c.OFD || 0,
     '/exceptions-ndr/failed-deliveries': c.NDR || 0,
-    '/returns-rto/returns-and-exchanges': net.returns.filter((r) => !['Received at FC', 'QC failed'].includes(r.st)).length,
+    '/returns-rto/returns-and-exchanges': net.returns.filter((r) => !['Received at FC', 'QC failed', 'Cancelled'].includes(r.st)).length,
     '/pickup-management/pickup-requests': PICKUPS.filter((p) => p.st === 'Requested').length,
-    '/fleet-management/preventive-maintenance': scopeV(net.cityOK, '').filter((f) => f.st === 'Maintenance' || mntDue(f)).length,
+    '/fleet-management/preventive-maintenance': scopeV(net.cityOK, '', net.stations).filter((f) => f.st === 'Maintenance' || mntDue(f)).length,
     '/cod-finance/bank-deposits': depPending(net.drs).length,
   }
   return (path) => counts[path] || 0

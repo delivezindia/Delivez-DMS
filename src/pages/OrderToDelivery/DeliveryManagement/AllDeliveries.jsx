@@ -247,7 +247,7 @@ function DeliveryList({ readOnly }) {
       </Card>
 
       {selected.length > 0 && (
-        <div className="sticky top-16 z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-ink px-3 py-2 text-white">
+        <div className="sticky top-[var(--hdr-h,62px)] z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-ink px-3 py-2 text-white">
           <b>{selected.length} selected</b>
           {!readOnly && <Button small className="!border-[#444] !bg-brand !text-ink" onClick={guard(bulk.assign)}>Auto-assign riders</Button>}
           <Button small className="!border-[#444] !bg-[#222] !text-white" onClick={bulk.labels}>Print labels</Button>

@@ -1,6 +1,8 @@
 import { Children, cloneElement, isValidElement, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { AuthContext } from '@/context/AuthContext.jsx'
+import { tierIn } from '@/config/permissions.js'
 import { useToast } from './Toast.jsx'
+import { useLayer } from './layers.js'
 
 // Data table. cols = ['Label', 'Amount#'] — a trailing # right-aligns the column.
 // Artifact section 53 (tblEnhance): a table inside a card with 12 or more rows gets the shared
@@ -15,7 +17,6 @@ DB.tbs ??= {}
 DB.tvw ??= {}
 DB.tvn ??= 0
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(DB)) } catch { /* storage full or blocked */ } }
-const CSV_ROLES = ['super_admin', 'national_ops_head', 'city_ops_manager']
 const PER = 25
 const num = (s) => parseFloat(s.replace(/[₹,%\s]|kg|km|ms|h\b/g, ''))
 const label = (c) => (typeof c === 'string' ? (c.endsWith('#') ? c.slice(0, -1) : c) : '')
@@ -88,16 +89,14 @@ function Enhanced({ tkey, tref, cols, rows, className }) {
     txt.current = m
     setSig(JSON.stringify(m).length + ':' + Object.keys(m).join('|'))
   })
-  // Full screen: the card covers the window; Escape leaves it.
+  // Full screen: the card covers the window; Escape leaves it (when nothing is open above it).
   useEffect(() => {
     const card = tref.current?.closest('[data-card]')
     if (!card) return
     card.classList.toggle('tfs', !!st.fs)
-    if (!st.fs) return
-    const k = (e) => { if (e.key === 'Escape') { st.fs = 0; save(); redraw() } }
-    document.addEventListener('keydown', k)
-    return () => { document.removeEventListener('keydown', k); card.classList.remove('tfs') }
+    if (st.fs) return () => card.classList.remove('tfs')
   })
+  useLayer(!!st.fs, () => { st.fs = 0; save(); redraw() })
 
   const rk = (r, i) => String(r.key ?? i)
   const cell = (r, i, j) => txt.current[rk(r, i)]?.[j] ?? ''
@@ -137,6 +136,7 @@ function Enhanced({ tkey, tref, cols, rows, className }) {
   const hideCss = st.hid.map((j) => `[data-tbk="${CSS.escape(tkey)}"] tr > :nth-child(${j + 2}){display:none}`).join('')
   const btn = 'inline-flex min-h-[34px] items-center justify-center whitespace-nowrap rounded-lg border-[1.5px] border-line bg-white px-2.5 text-sm font-semibold text-ink hover:border-ink'
   const lk = 'font-semibold text-info hover:underline disabled:cursor-not-allowed disabled:opacity-45'
+  const pg = 'inline-grid size-8 place-items-center rounded-md align-middle text-base font-semibold text-info hover:bg-panel-2 disabled:cursor-not-allowed disabled:opacity-45'
 
   return (
     <>
@@ -160,11 +160,11 @@ function Enhanced({ tkey, tref, cols, rows, className }) {
         </select>
         <button type="button" className={btn} onClick={saveView}>Save view</button>
         <button type="button" className={btn} onClick={() => upd(() => { st.fs = st.fs ? 0 : 1 })}>{st.fs ? 'Exit full screen' : 'Full screen'}</button>
-        {CSV_ROLES.includes(role) && <button type="button" className={btn} onClick={() => copy(false)}>Export CSV</button>}
+        {tierIn(role, 'admin', 'city') && <button type="button" className={btn} onClick={() => copy(false)}>Export CSV</button>}
         <span className="ml-auto text-[13px] text-muted">
           {`${L.length} of ${rows.length}${sel.size || pages > 1 ? ' · ' : ''}`}
           {sel.size > 0 && <><b>{`${sel.size} selected`}</b>{' '}<button type="button" className={lk} onClick={() => copy(true)}>Copy selected</button>{pages > 1 && ' · '}</>}
-          {pages > 1 && <><button type="button" className={lk} disabled={!st.pg} onClick={() => upd(() => { st.pg-- })}>‹</button>{` page ${st.pg + 1}/${pages} `}<button type="button" className={lk} disabled={st.pg >= pages - 1} onClick={() => upd(() => { st.pg++ })}>›</button></>}
+          {pages > 1 && <><button type="button" aria-label="Previous page" className={pg} disabled={!st.pg} onClick={() => upd(() => { st.pg-- })}>‹</button>{` page ${st.pg + 1}/${pages} `}<button type="button" aria-label="Next page" className={pg} disabled={st.pg >= pages - 1} onClick={() => upd(() => { st.pg++ })}>›</button></>}
         </span>
       </div>
       <div className="overflow-x-auto">

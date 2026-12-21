@@ -19,7 +19,7 @@ const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
 const pick = (a) => a[Math.floor(Math.random() * a.length)]
 
 export const RET_R = ['Wrong size or fit', 'Wrong item delivered', 'Damaged in transit', 'Defective or not working', 'Not as described', 'No longer needed']
-export const RVB = { 'Pickup scheduled': 'y', 'Out for pickup': 'y', 'Awaiting forward leg': 'b', 'Picked up': 'b', 'In transit to FC': 'b', 'Received at FC': 'g', 'QC failed': 'r' }
+export const RVB = { 'Pickup scheduled': 'y', 'Out for pickup': 'y', 'Awaiting forward leg': 'b', 'Picked up': 'b', 'In transit to FC': 'b', 'Received at FC': 'g', 'QC failed': 'r', Cancelled: 'r' }
 export const RBINS = ['Restock', 'Refurbish', 'Damaged / scrap', 'Return to merchant']
 export const QC_COND = ['Unused, sealed', 'Unused, opened', 'Used, good', 'Damaged', 'Wrong item']
 // Screen state kept between visits (artifact S.ui): return QC forms, receiving scan result, new-request form.
@@ -129,13 +129,15 @@ export const requests = () =>
 export function rEl(x) {
   const o = fo(x.o)
   if (!o || !o.pod) return [0, 'Not delivered']
+  // One return per order: another request or Initiate return may already have raised it.
+  if (NETWORK.returns.some((r) => r.ord === o.id && r.rawb !== x.rv)) return [0, 'Return already raised']
   const d = (now() - o.pod.t) / 864e5
   if (d > 7) return [0, `Delivered ${Math.round(d)} days ago; window is 7 days`]
   if (o.items.some((i) => NORET.test(i.n)) && !/Damaged|Wrong item|Defective/.test(x.reason)) return [0, 'Item is not returnable for this reason']
   return [1, `Within 7-day window (day ${Math.max(1, Math.ceil(d))})`]
 }
 export function raOk(x, by) {
-  if (!rEl(x)[0]) return null
+  if (x.st !== 'Requested' || !rEl(x)[0]) return null
   const r = createRev(fo(x.o), 'Return', x.reason)
   r.auth = { by, t: now() }
   x.st = 'Approved'

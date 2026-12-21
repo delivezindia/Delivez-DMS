@@ -84,7 +84,7 @@ function CaseDetail({ readOnly }) {
   excSync(by)
   const c = getCase(id)
   const o = c && fo(c.o)
-  if (!c || !o) return <><PageHead title="Exception case" sub="" /><Empty>No cases</Empty></>
+  if (!c || !o) return <><PageHead title="Exception case" sub="" /><Empty>No exception case found for {id}. <Link to={BASE} className="font-semibold text-info">Back to Exception cases</Link></Empty></>
   const e = EXT[c.type]
   const need = c.res && e.ap[c.res]
   const od = isOver(c)

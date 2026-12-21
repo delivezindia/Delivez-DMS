@@ -2,7 +2,7 @@
 // task and notification panels) and for Control Tower › Notifications & approvals.
 // Approval decisions are kept for the session; approving an RTO approval returns the shipment to origin.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useNetwork } from '@/hooks/useNetwork.js'
+import { useTower } from '@/pages/Overview/ControlTower/components/shared.jsx'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
 import { HOUR } from '@/data/network.js'
@@ -30,7 +30,8 @@ const useInboxVersion = () => useSyncExternalStore(subscribe, () => ver, () => v
 
 /* ---------- what can be decided ---------- */
 // Each approval: id (decision key), ref (the record), kind, t, text, to (where to look), order.
-function approvalsOf({ orders, trips, drs, returns, transfers }) {
+// Trips and transfers follow the control tower scope (artifact TR() and STO()).
+function approvalsOf({ orders, T: trips, drs, returns, STO: transfers }) {
   const L = []
   trips
     .filter((t) => t.sealOk === false)
@@ -74,7 +75,7 @@ export const TASK_DEFS = [
 ]
 
 export function useInbox() {
-  const net = useNetwork()
+  const net = useTower()
   const { user } = useAuth()
   const v = useInboxVersion()
 
@@ -90,13 +91,13 @@ export function useInbox() {
       awb: c('NEW'),
       bag: c('RTD'),
       plan: MFS.filter((m) => !m.trip && FCS[m.fc] && m.ids.some((i) => ids.has(i))).length,
-      dep: net.trips.filter((t) => t.st === 'Planned').length,
+      dep: net.T.filter((t) => t.st === 'Planned').length,
       inb: c('INB'),
       sort: c('DS'),
       close: net.drs.filter((d) => d.st === 'Open' && d.ids.every((i) => st[i] !== 'OFD')).length,
       ndr: c('NDR'),
       rev: net.returns.filter((r) => r.st === 'Pickup scheduled').length,
-      sto: net.transfers.filter((x) => x.st === 'Draft').length,
+      sto: net.STO.filter((x) => x.st === 'Draft').length,
     }
     return TASK_DEFS.map(([k, text, go]) => ({ k, text, go, count: n[k] }))
   }, [net])

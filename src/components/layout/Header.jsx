@@ -1,5 +1,5 @@
 // Dark global header (artifact theme): sidebar button, brand, universal search, inbox icons and the scope bar.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Activity, Bell, CircleHelp, CircleUser, ListChecks, PanelLeft, Plus, Settings, SquareCheckBig } from 'lucide-react'
 import { useInbox } from '@/hooks/useApprovals.js'
@@ -33,6 +33,8 @@ function IconBtn({ id, pop, onPop, label, icon: Icon, count, className = '', chi
   )
 }
 
+const POP_LABEL = { qc: 'Quick create', health: 'System health', appr: 'Approval inbox', task: 'Task inbox', notif: 'Notifications', help: 'Help centre', set: 'Settings', me: 'User profile' }
+
 export default function Header({ onToggleSidebar, railHidden, drawerOpen }) {
   // rail visible: desktop = not hidden; phone = drawer open
   const railShown = window.innerWidth >= 1024 ? !railHidden : drawerOpen
@@ -52,13 +54,25 @@ export default function Header({ onToggleSidebar, railHidden, drawerOpen }) {
   const SYSTEM_HEALTH = systemHealth()
   const degraded = SYSTEM_HEALTH.some((h) => h.status !== 'Operational')
 
+  // Sticky bars and popovers under the header follow its real height (it wraps to two rows on phones).
+  const bar = useRef(null)
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const set = () => document.documentElement.style.setProperty('--hdr-h', `${el.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   const Panel = PANELS[pop]
-  const panelProps = { close, inbox }
+  const panelProps = { close, inbox, open: setPop }
   const btn = { pop, onPop: (id) => { setScopeOpen(false); setPop(id) } }
 
   return (
     <>
-      <div className="sticky top-0 z-40 flex text-[#f2f2ee] min-h-[58px] flex-wrap items-center gap-1 gap-y-2 border-b border-shell-line bg-shell px-3 py-2 md:flex-nowrap md:gap-2.5 lg:px-[1.6vw]">
+      <div ref={bar} className="sticky top-0 z-40 flex text-[#f2f2ee] min-h-[58px] flex-wrap items-center gap-1 gap-y-2 border-b border-shell-line bg-shell px-3 py-2 md:flex-nowrap md:gap-2.5 lg:px-[1.6vw]">
         <button
           onClick={onToggleSidebar}
           aria-controls="dms-sidebar"
@@ -93,7 +107,7 @@ export default function Header({ onToggleSidebar, railHidden, drawerOpen }) {
       </div>
 
       {Panel && (
-        <Popover label={pop} onClose={close}>
+        <Popover key={pop} label={POP_LABEL[pop]} onClose={close}>
           <Panel {...panelProps} />
         </Popover>
       )}

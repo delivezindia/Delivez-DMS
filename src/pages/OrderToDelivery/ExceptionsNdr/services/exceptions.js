@@ -5,6 +5,7 @@ import { NETWORK, ST } from '@/data/network.js'
 import { DISC, DISC_SEED, fo, gm } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { audit } from '@/data/security.js'
+import { tierIn } from '@/config/permissions.js'
 import { RULE, rto, setSt, stnName } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { createOrder } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { OUTBOX } from '@/pages/FinanceCustomers/CustomerExperience/services/cx.js'
@@ -31,9 +32,7 @@ export const ROOT = ['Packaging inadequate', 'Handling at hub', 'Rider error', '
 export const ACCT = ['Delivez operations', 'Rider', 'Hub team', 'Merchant', 'Carrier partner', 'No fault']
 export const DESKS = ['Customer experience desk', 'Quality desk', 'Finance desk']
 
-// Quality approval is for city operations or the network admin (artifact exAp: admin / city); any role that
-// can act on the screen may give a supervisor approval.
-const QUAL_ROLES = ['super_admin', 'national_ops_head', 'city_ops_manager']
+// Quality approval is for the admin and city tiers (artifact exAp); any role that can act on the screen may give a supervisor approval.
 
 /* ---------- cases ---------- */
 export const EXC = []
@@ -74,7 +73,7 @@ export function excSync(by = 'System') {
 export const excDue = (c) => c.t + EXT[c.type].sla * 36e5
 export const isOver = (c) => c.st !== 'Closed' && now() > excDue(c)
 // The case asked for, else the first open case, else the first case (artifact ex-case).
-export const getCase = (id) => EXC.find((c) => c.id === id) || EXC.find((c) => c.st !== 'Closed') || EXC[0]
+export const getCase = (id) => EXC.find((c) => c.id === id)
 
 function exApply(c, by) {
   const o = fo(c.o)
@@ -152,7 +151,7 @@ export const caseActions = {
     const need = EXT[c.type].ap[c.res]
     const by = user?.name ?? 'Unknown'
     aud(by, 'Approve', c)
-    if (need === 'Quality' && !QUAL_ROLES.includes(user?.role)) return { err: 'Quality approval needs city operations or the network admin' }
+    if (need === 'Quality' && !tierIn(user?.role, 'admin', 'city')) return { err: 'Quality approval needs city operations or the network admin' }
     c.ap = { k: need, by, t: now() }
     c.st = 'Resolved'
     exL(c, `${need} approval given`, by)

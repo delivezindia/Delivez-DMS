@@ -3,7 +3,7 @@
 //                          first sub-menu by default and lazy-loads the screens.
 //   <MenuPage slug page> – one sub-menu screen; passes mod / sub / readOnly to the page.
 import { Suspense, useEffect } from 'react'
-import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import { ShieldOff } from 'lucide-react'
 import { getModule } from '@/config/modules.js'
 import { permOf } from '@/config/permissions.js'
@@ -13,6 +13,7 @@ import { useStoreVersion } from '@/data/store.js'
 import Loader from '@/components/common/Loader.jsx'
 import ModulePlaceholder from '@/components/common/ModulePlaceholder.jsx'
 import ErrorBoundary from '@/components/common/ErrorBoundary.jsx'
+import NotFound from '@/pages/NotFound.jsx'
 
 export function MenuGate({ moduleId }) {
   const { user } = useAuth()
@@ -49,9 +50,12 @@ export function MenuHome() {
   return <Navigate to={mod.subs[0].slug} replace />
 }
 
-export function MenuPage({ slug, page: Page, props }) {
+// depth: path segments the screen itself handles below its slug (1 for list/:id screens, else 0).
+export function MenuPage({ slug, page: Page, props, depth = 0 }) {
   const { mod, readOnly } = useOutletContext()
+  const rest = useParams()['*'] ?? ''
   const sub = mod.subs.find((s) => s.slug === slug)
+  if (rest.split('/').filter(Boolean).length > depth) return <NotFound />
   if (!Page) return <ModulePlaceholder mod={mod} sub={sub} readOnly={readOnly} />
   // key: screens that share one component (e.g. service or stage pages) start fresh on each sub-menu
   return <Page key={slug} mod={mod} sub={sub} readOnly={readOnly} {...props} />

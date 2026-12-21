@@ -42,7 +42,7 @@ export function ServiceChips({ o }) {
 
 // Dark bar above a table for bulk actions.
 export const BulkBar = ({ children }) => (
-  <div className="sticky top-16 z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-ink px-3 py-2 text-white [&_button]:border-[#444] [&_button]:bg-[#222] [&_button]:text-white">
+  <div className="sticky top-[var(--hdr-h,62px)] z-[5] mb-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-ink px-3 py-2 text-white [&_button]:border-[#444] [&_button]:bg-[#222] [&_button]:text-white">
     {children}
   </div>
 )

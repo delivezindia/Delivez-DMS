@@ -2,6 +2,7 @@
 // auto-dispatch, reassignment with handover, crew-app task state, run sheets, inbound scan at the
 // station and delivery attempts. Mutates the sample network and calls bump().
 import { STATIONS } from '@/config/scope.js'
+import { TIER, tierIn } from '@/config/permissions.js'
 import { NETWORK, RIDERS, ST, VCOST } from '@/data/network.js'
 import { FLEET } from '@/data/fleet.js'
 import { fo, gm, gt, isHL } from '@/data/hub.js'
@@ -37,7 +38,8 @@ export const SLOG = [] // inbound scan log [tone, message, station]
 export const DSTOP = {} // crew id ('stn-Rn') → time the rider was stopped from dispatch
 export const CODHOLD = {} // rider → COD collection on hold
 export const SUP_CODE = '4321'
-export const APPROVERS = ['super_admin', 'national_ops_head', 'city_ops_manager']
+// Dispatch approvals: the network admin and city-level roles (artifact admin and city tiers).
+export const APPROVERS = Object.keys(TIER).filter((r) => tierIn(r, 'admin', 'city'))
 // Next run sheet id after the highest one in the network (artifact S.seq.drs).
 const nextDrs = () => `DRS${NETWORK.drs.reduce((m, d) => Math.max(m, +String(d.id).replace(/\D/g, '') || 0), 0) + 1}`
 
@@ -45,6 +47,17 @@ export const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 export function setSt(o, s, loc, note) {
   o.st = s
   o.ev.push({ t: now(), s, loc, note })
+  fwdLost(o)
+}
+// Exchange / replacement: when the new item is returned to origin or cancelled before delivery,
+// the linked return closes; the old item stays with the customer.
+export function fwdLost(o) {
+  if (!o.link || !['RTO', 'CXL'].includes(o.st)) return
+  const rv = NETWORK.returns.find((x) => x.id === o.link && x.st === 'Awaiting forward leg')
+  if (!rv) return
+  rv.st = 'Cancelled'
+  rv.cl = { d: 'Cancelled', t: now(), by: 'Delivez OMS' }
+  ;(rv.ev ??= []).push({ t: now(), note: `Closed · new item ${o.awb || o.id} ${o.st === 'RTO' ? 'returned to origin' : 'cancelled'}, old item not collected` })
 }
 export const otpOf = (o) => (o.otp ? String(o.otp) : String(1000 + Math.floor(h01(o.id + 'otp') * 8999)))
 export const sortCode = (o) => `${STATIONS[o.stn].city} · ${o.stn.split('-')[1]} · B${String((+o.pin.slice(-2) % 12) + 1).padStart(2, '0')}`
@@ -281,7 +294,7 @@ export const OVRR = ['Customer asked for this rider', 'Rider already in the area
 
 export function dapDecide(a, ok, user) {
   if (!APPROVERS.includes(user.role)) return { err: `Only city operations or the network admin can ${ok ? 'approve' : 'reject'}` }
-  if (ok && a.by === user.name && user.role !== 'super_admin') return { err: 'Someone other than the requester must approve' }
+  if (ok && a.by === user.name && !tierIn(user.role, 'admin')) return { err: 'Someone other than the requester must approve' }
   const os = a.ids.map(fo).filter(Boolean)
   Object.assign(a, { ap: user.name, at: now() })
   if (!ok) {

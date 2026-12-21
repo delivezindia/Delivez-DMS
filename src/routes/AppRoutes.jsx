@@ -5,6 +5,8 @@ import MainLayout from '@/components/layout/MainLayout.jsx'
 import ProtectedRoute from '@/components/auth/ProtectedRoute.jsx'
 import NotFound from '@/pages/NotFound.jsx'
 import Login from '@/pages/Auth/Login.jsx'
+import SearchResults from '@/pages/SearchResults.jsx'
+import { homePage } from '@/config/prefs.js'
 
 import controlTowerRoutes from './controlTowerRoutes.jsx'
 import deliveryManagementRoutes from './deliveryManagementRoutes.jsx'
@@ -47,7 +49,7 @@ export default function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<MainLayout />}>
-          <Route index element={<Navigate to="/control-tower" replace />} />
+          <Route index element={<Navigate to={homePage()} replace />} />
         {/* Overview */}
         {controlTowerRoutes}
         {/* Order to delivery */}
@@ -89,6 +91,7 @@ export default function AppRoutes() {
         {integrationsRoutes}
         {masterDataRoutes}
         {administrationRoutes}
+          <Route path="search" element={<SearchResults />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Route>

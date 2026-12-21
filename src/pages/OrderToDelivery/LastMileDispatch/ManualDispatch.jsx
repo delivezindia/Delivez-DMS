@@ -11,6 +11,7 @@ import { fT, inr, plural } from '@/utils/format.js'
 import { DSP, SLOG, closeDRS, createDRS, drsCash, drsPending, inbound, revFail, revNext, sortCode } from './services/dispatch.js'
 import { AttemptModal, StationSel, qcList, useDsp } from './components/parts.jsx'
 
+const MAX_CASH = 10000000
 const REV_BTN = { 'Pickup scheduled': 'Assign rider', 'Out for pickup': 'Pickup + QC', 'Picked up': 'Ship to FC' }
 
 export default function ManualDispatch({ readOnly }) {
@@ -51,8 +52,11 @@ export default function ManualDispatch({ readOnly }) {
     toast(`${id} issued with ${n} shipments`)
   }
   const closeGo = () => {
-    closeDRS(close, +cash)
-    toast(close.cash === close.cashExp ? `${close.id} closed, cash matched` : `${close.id} closed with ${inr(close.cashExp - close.cash)} short`, close.cash !== close.cashExp)
+    if (String(cash).trim() === '' || !Number.isFinite(+cash)) return toast('Enter the cash deposited by the rider', true)
+    if (+cash < 0) return toast('Cash deposited cannot be negative', true)
+    if (+cash > MAX_CASH) return toast(`Cash deposited cannot be more than ${inr(MAX_CASH)}`, true)
+    closeDRS(close, Math.round(+cash * 100) / 100)
+    toast(close.cash === close.cashExp ? `${close.id} closed, cash matched` : close.cash < close.cashExp ? `${close.id} closed with ${inr(close.cashExp - close.cash)} short` : `${close.id} closed with ${inr(close.cash - close.cashExp)} excess`, close.cash !== close.cashExp)
     setClose(null)
   }
 
@@ -157,7 +161,7 @@ export default function ManualDispatch({ readOnly }) {
             <dt className="text-muted">Cash COD due</dt><dd><b>{inr(drsCash(close))}</b></dd>
             <dt className="text-muted">Not attempted</dt><dd>{drsPending(close).length ? `${plural(drsPending(close).length, 'shipment')} will move to NDR` : 'None'}</dd>
           </dl>
-          <Field label="Cash deposited by rider (₹)"><input type="number" className={inputCls} value={cash} onChange={(e) => setCash(e.target.value)} /></Field>
+          <Field label="Cash deposited by rider (₹)"><input type="number" min="0" max={MAX_CASH} step="0.01" className={inputCls} value={cash} onChange={(e) => setCash(e.target.value)} /></Field>
         </Modal>
       )}
       {att && <AttemptModal o={att} onClose={() => setAtt(null)} toast={toast} />}
