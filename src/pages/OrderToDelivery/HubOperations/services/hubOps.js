@@ -32,6 +32,8 @@ const STO_DRV = ['Baldev Singh', 'Murugan S', 'Rajesh Yadav', 'Sukhwinder Gill',
 export const day0 = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
 export const CAPS = { stn: { store: 400, stage: 12 }, fc: { store: 2500, stage: 48 } }
 export const DOCKS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6']
+// Docks of one hub, as many as Hub master gives it (DOCKS alone stops at six).
+export const hubDocks = (n) => Array.from({ length: Math.max(1, n || 6) }, (_, i) => `D${i + 1}`)
 export const CONDS = ['Good', 'Damaged', 'Wet', 'Seal broken']
 export const DOUT = ['Found and reconciled', 'Re-routed to correct hub', 'Claim raised', 'Written off with approval', 'Reported to merchant']
 
@@ -344,7 +346,7 @@ export function yardList(f) {
 export function bookDock(f, t, kind) {
   const from = Math.max(NOW(), kind === 'Unloading' && t.st === 'Departed' ? t.eta : NOW())
   const dur = (kind === 'Loading' ? 75 : 60) * 60e3
-  const docks = DOCKS.slice(0, HMASTER[f]?.docks ?? 6)
+  const docks = hubDocks(HMASTER[f]?.docks)
   for (let s = Math.ceil(from / 9e5) * 9e5; s < from + 24 * 3600e3; s += 9e5) {
     const d = docks.find((dk) => !DAP.some((a) => a.f === f && a.dock === dk && a.st !== 'Done' && a.s < s + dur && a.e > s))
     if (d) {

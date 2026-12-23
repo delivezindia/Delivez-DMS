@@ -44,8 +44,8 @@ export default function PlanningHome() {
       </Card>
       <Kpis
         items={[
-          { v: L.filter((o) => !o.plan && o.st !== 'DS').length, l: 'Unplanned shipments', to: '/planning/shipment-planner' },
-          { v: L.filter((o) => o.st === 'DS').length, l: 'At station, ready to route', to: '/planning/shipment-pool' },
+          { v: L.filter((o) => stations.includes(o.stn) && !o.plan && o.st !== 'DS').length, l: 'Unplanned shipments', to: '/planning/shipment-planner' },
+          { v: L.filter((o) => stations.includes(o.stn) && o.st === 'DS').length, l: 'At station, ready to route', to: '/planning/shipment-pool' },
           { v: `${saved} km`, l: 'Saved by pooling' },
           { v: ROUTES.filter((r) => r.st === 'Published').length, l: 'Routes sent to dispatch', to: '/planning/route-builder' },
         ]}

@@ -2,7 +2,9 @@
 // bulk actions and a row menu. /all-deliveries/:id opens the shipment details.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { USE_API } from '@/config/env.js'
+import { LiveOrderList } from './components/LiveOrders.jsx'
 import { MoreHorizontal } from 'lucide-react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { BUSINESSES, FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
@@ -97,14 +99,33 @@ function RowMenu({ o, onRun, readOnly }) {
   )
 }
 
-function DeliveryList({ readOnly }) {
+// api mode: a "Live from WMS" tab next to the sample views; ?live=<stage> opens it (a link may open it directly)
+function DeliveryList(props) {
+  const [params, setParams] = useSearchParams()
+  if (!USE_API || !params.has('live')) return <SampleList {...props} onLive={USE_API ? () => setParams({ live: 'all' }) : null} />
+  return (
+    <>
+      <PageHead title="All deliveries · Live from WMS" sub="Orders the warehouse has packed and routed to a Delivez hub, read live from WMS and OMS." />
+      <div className="scroll-thin mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b-[1.5px] border-line">
+        {VIEWS.map(([k, l]) => (
+          <button key={k} onClick={() => setParams({}, { state: { view: k } })} className="-mb-[1.5px] shrink-0 border-b-[3px] border-transparent px-3.5 py-2.5 font-semibold text-muted hover:text-ink">{l}</button>
+        ))}
+        <button className="-mb-[1.5px] shrink-0 border-b-[3px] border-brand px-3.5 py-2.5 font-semibold text-ink">Live from WMS</button>
+      </div>
+      <LiveOrderList />
+    </>
+  )
+}
+
+function SampleList({ readOnly, onLive }) {
   const { orders, scope, cityOK } = useNetwork()
   const toast = useToast()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { run, modal } = useRecordActions({ readOnly })
   const [f, setF] = useState(EMPTY)
-  const [view, setView] = useState('')
+  const { state: navState } = useLocation()
+  const [view, setView] = useState(() => (VIEWS.some(([k]) => k === navState?.view) ? navState.view : ''))
   const [groups, setGroups] = useState(DEFAULT_GROUPS)
   const [page, setPage] = useState(0)
   const [sel, setSel] = useState(() => new Set())
@@ -215,6 +236,7 @@ function DeliveryList({ readOnly }) {
             {l}
           </button>
         ))}
+        {onLive && <button onClick={onLive} className="-mb-[1.5px] shrink-0 border-b-[3px] border-transparent px-3.5 py-2.5 font-semibold text-muted hover:text-ink">Live from WMS</button>}
       </div>
 
       <Card>

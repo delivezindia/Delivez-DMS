@@ -43,7 +43,7 @@ export default function PendingAllocation({ readOnly }) {
                   <Td><ServiceChips o={o} /></Td>
                   <Td className={h > 6 ? 'font-semibold text-accent' : ''}>{h} h</Td>
                   <Td>{r} <small>({rLoad(r, o.stn)} out)</small></Td>
-                  <Td>{!readOnly && <Button small variant="primary" onClick={() => al(o)}>Allocate</Button>}</Td>
+                  <Td>{!readOnly && !o.dapp && <Button small variant="primary" onClick={() => al(o)}>Allocate</Button>}</Td>
                 </tr>
               )
             })}

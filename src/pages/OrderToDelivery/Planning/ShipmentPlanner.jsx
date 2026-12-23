@@ -18,7 +18,8 @@ export default function ShipmentPlanner({ readOnly }) {
   const [k, setK] = useState('')
   const [pick, setPick] = useState({})
   const who = user?.roleLabel ?? 'Ops user'
-  const rows = L.filter((o) => !k || o.stn === k)
+  // "All stations" means the delivery stations in the header scope, not every station an in-scope FC ships to.
+  const rows = L.filter((o) => (k ? o.stn === k : stations.includes(o.stn)))
   const unplanned = rows.filter((o) => !o.plan && o.st !== 'DS').sort((a, b) => a.sla - b.sla)
   const planned = rows.filter((o) => o.plan).sort((a, b) => a.plan.d - b.plan.d)
 

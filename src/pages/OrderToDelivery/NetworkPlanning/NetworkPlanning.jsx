@@ -16,6 +16,8 @@ export default function NetworkPlanning({ readOnly }) {
   const now = simNet(LANES, '')
   const run = () => {
     if (f.sc === 'add' && f.a === f.b) return toast('Pick two different hubs', true)
+    // An existing corridor is not simulated as a new one (Add corridor refuses it too).
+    if (f.sc === 'add' && LANES.some(([x, y]) => (x === f.a && y === f.b) || (x === f.b && y === f.a))) { setSim(null); return toast('That corridor already exists', true) }
     setSim({ ...f, r: f.sc === 'add' ? simNet([...LANES, [f.a, f.b]], '') : simNet(LANES, f.a), lanes: f.sc === 'add' ? LANES.length + 1 : LANES.filter(([x, y]) => x !== f.a && y !== f.a).length })
   }
   const add = () => {

@@ -5,8 +5,15 @@ import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Button, Card, Empty, Field, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT, inr } from '@/utils/format.js'
 import { CHN, OPTS, RE_DAYS, SLOTS_RE, ndrAddress, ndrPickup, ndrReattempt, ndrRto, setOpt } from './services/exceptions.js'
+import { USE_API } from '@/config/env.js'
+import { LiveFailedDeliveries } from './components/LiveNdr.jsx'
 
-export default function FailedDeliveries({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function FailedDeliveries(props) {
+  return USE_API ? <LiveFailedDeliveries {...props} /> : <SampleFailedDeliveries {...props} />
+}
+
+function SampleFailedDeliveries({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const [dlg, setDlg] = useState(null) // { k: 're' | 'addr', o }

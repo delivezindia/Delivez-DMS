@@ -6,9 +6,16 @@ import { Badge, Button, Card, Empty, PageHead, Table, Td, inputCls, useToast } f
 import { fT, inr } from '@/utils/format.js'
 import { DEP, depNew, depOk, depPending, depVerify } from './services/finance.js'
 import { say, useFin } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBankDeposits } from './components/LiveCash.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function BankDeposits(props) {
+  return USE_API ? <LiveBankDeposits {...props} /> : <SampleBankDeposits {...props} />
+}
 
 /* ---------- Bank deposits ---------- */
-export default function BankDeposits({ readOnly }) {
+function SampleBankDeposits({ readOnly }) {
   const { stations, drs, user } = useFin()
   const toast = useToast()
   const [ref, setRef] = useState({})

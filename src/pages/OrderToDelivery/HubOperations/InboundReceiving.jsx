@@ -13,8 +13,15 @@ import { fT, plural } from '@/utils/format.js'
 import { HUB_UI, arrScan } from './services/hubOps.js'
 import { HT, Sub, useHub } from './components/parts.jsx'
 import { GrnModal } from './StockTransfers.jsx'
+import { USE_API } from '@/config/env.js'
+import LiveReceiving from './components/LiveReceiving.jsx'
 
-export default function InboundReceiving({ readOnly }) {
+// api mode: real WMS trips reaching Delivez hubs (same flow and text); sample mode: the reference screen as it was
+export default function InboundReceiving(props) {
+  return USE_API ? <LiveReceiving {...props} /> : <SampleInbound {...props} />
+}
+
+function SampleInbound({ readOnly }) {
   const { orders, MF, TR, STO } = useHub()
   const { user } = useAuth()
   const toast = useToast()

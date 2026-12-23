@@ -209,7 +209,7 @@ export async function api(path, opts = {}) {
 /* ── sign-in and password reset (no token) ── */
 export const authApi = {
   login: (identifier, password) => raw('/auth/login', { method: 'POST', body: { identifier, password } }),
-  verify: (challengeId, otp) => raw('/auth/verify-otp', { method: 'POST', body: { challengeId, otp } }),
+  verify: (challengeId, otp, remember = false) => raw('/auth/verify-otp', { method: 'POST', body: { challengeId, otp, remember: remember === true } }),
   resend: (challengeId) => raw('/auth/resend-otp', { method: 'POST', body: { challengeId } }),
   forgot: (identifier) => raw('/auth/password/forgot', { method: 'POST', body: { identifier } }),
   forgotResend: (challengeId) => raw('/auth/password/resend-otp', { method: 'POST', body: { challengeId } }),
@@ -254,4 +254,99 @@ export const adminApi = {
   saveSetting: (key, value) => api(`/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: { value } }),
   removeSetting: (key) => api(`/settings/${encodeURIComponent(key)}`, { method: 'DELETE' }),
   audit: (query) => api('/audit-log', { query }),
+}
+
+/* ── Order intake (step A, read-only): Delivez-network orders from WMS / OMS ── */
+export const ordersApi = {
+  summary: () => api('/orders/summary'),
+  list: (query) => api('/orders', { query }),
+  get: (orderId) => api(`/orders/${encodeURIComponent(orderId)}`),
+}
+
+/* ── Hub receiving (step B): Hub Operations › Inbound receiving ── */
+const tripPath = (dispatchNo, hubId) => `/receiving/trips/${encodeURIComponent(dispatchNo)}/hubs/${encodeURIComponent(hubId)}`
+export const receivingApi = {
+  list: (query) => api('/receiving/trips', { query }),
+  get: (dispatchNo, hubId) => api(tripPath(dispatchNo, hubId)),
+  arrive: (dispatchNo, hubId, body) => api(`${tripPath(dispatchNo, hubId)}/arrival`, { method: 'POST', body }),
+  bag: (dispatchNo, hubId, body) => api(`${tripPath(dispatchNo, hubId)}/bags`, { method: 'POST', body }),
+  shipment: (dispatchNo, hubId, body) => api(`${tripPath(dispatchNo, hubId)}/shipments`, { method: 'POST', body }),
+  close: (dispatchNo, hubId, body) => api(`${tripPath(dispatchNo, hubId)}/close`, { method: 'POST', body }),
+}
+
+/* ── Last mile (step C): riders, run sheets (DRS), POD ── */
+export const lastMileApi = {
+  hubs: () => api('/lastmile/hubs'),
+  riders: (query) => api('/riders', { query }),
+  addRider: (body) => api('/riders', { method: 'POST', body }),
+  saveRider: (code, body) => api(`/riders/${encodeURIComponent(code)}`, { method: 'PUT', body }),
+  ready: (hubId) => api('/lastmile/ready', { query: { hubId } }),
+  sheets: (query) => api('/run-sheets', { query }),
+  sheet: (runNo) => api(`/run-sheets/${encodeURIComponent(runNo)}`),
+  dispatch: (body) => api('/run-sheets', { method: 'POST', body }),
+  deliver: (runNo, orderId, body) => api(`/run-sheets/${encodeURIComponent(runNo)}/items/${encodeURIComponent(orderId)}/deliver`, { method: 'POST', body }),
+  fail: (runNo, orderId, body) => api(`/run-sheets/${encodeURIComponent(runNo)}/items/${encodeURIComponent(orderId)}/fail`, { method: 'POST', body }),
+  close: (runNo, body) => api(`/run-sheets/${encodeURIComponent(runNo)}/close`, { method: 'POST', body }),
+}
+
+/* Step D: NDR decisions, station counter pickup, return to origin, COD bank deposits and hub cash */
+export const exceptionsApi = {
+  ndr: (query) => api('/ndr', { query }),
+  act: (id, body) => api(`/ndr/${encodeURIComponent(id)}/action`, { method: 'POST', body }),
+  counter: (hubId, status) => api('/counter-pickups', { query: { hubId, ...(status ? { status } : {}) } }),
+  handover: (id, body) => api(`/counter-pickups/${encodeURIComponent(id)}/handover`, { method: 'POST', body }),
+  counterRto: (id, body) => api(`/counter-pickups/${encodeURIComponent(id)}/rto`, { method: 'POST', body: body || {} }),
+  rto: (query) => api('/rto', { query }),
+  rtoHandover: (body) => api('/rto/handover', { method: 'POST', body }),
+  rtoRetry: (orderId) => api(`/rto/${encodeURIComponent(orderId)}/wms-return`, { method: 'POST', body: {} }),
+}
+export const cashApi = {
+  deposits: (query) => api('/cash/deposits', { query }),
+  create: (body) => api('/cash/deposits', { method: 'POST', body }),
+  reference: (depositNo, body) => api(`/cash/deposits/${encodeURIComponent(depositNo)}/reference`, { method: 'PUT', body }),
+  decide: (depositNo, body) => api(`/cash/deposits/${encodeURIComponent(depositNo)}/decision`, { method: 'POST', body }),
+  hubs: (query) => api('/cash/hubs', { query }),
+}
+
+/* Step E (read-only): shipment tracking and custody, re-attempts, crew cash, OTP log */
+export const trackingApi = {
+  track: (code) => api(`/tracking/${encodeURIComponent(code)}`),
+  recent: () => api('/tracking/recent'),
+  reattempts: (query) => api('/reattempts', { query }),
+  crewCash: (query) => api('/cash/crew', { query }),
+  otpLog: (query) => api('/pod/otp-log', { query }),
+}
+
+// Reverse pickup (step G): customer returns collected by station riders
+const rvPath = (no, step) => `/reverse-pickups/${encodeURIComponent(no)}/${step}`
+export const reverseApi = {
+  list: (hubId) => api('/reverse-pickups', { query: hubId ? { hubId } : {} }),
+  assign: (no, riderCode) => api(rvPath(no, 'assign'), { method: 'POST', body: { riderCode } }),
+  pickedUp: (no, checks, note) => api(rvPath(no, 'picked-up'), { method: 'POST', body: { checks, note } }),
+  qcFailed: (no, note) => api(rvPath(no, 'qc-failed'), { method: 'POST', body: { note } }),
+  notPicked: (no, reason, note) => api(rvPath(no, 'not-picked'), { method: 'POST', body: { reason, note } }),
+  ship: (no) => api(rvPath(no, 'ship'), { method: 'POST' }),
+}
+
+// Control Tower (step E2): network overview, hub picker and one hub's board
+export const towerApi = {
+  overview: (query) => api('/tower/overview', { query }),
+  hubs: () => api('/tower/hubs'),
+  hub: (query) => api('/tower/hub', { query }),
+  national: (query) => api('/tower/national', { query }),
+  business: (query) => api('/tower/business', { query }),
+  city: (query) => api('/tower/city', { query }),
+  region: (query) => api('/tower/region', { query }),
+  slaRule: () => api('/tower/sla-rule'),
+}
+
+/* Alert centre + war room (step I-2): alerts from the live network, with their state kept on the server */
+const alertPath = (key, step) => `/alerts/${encodeURIComponent(key)}/${step}`
+export const alertsApi = {
+  list: (query) => api('/alerts', { query }),
+  raise: (body) => api('/alerts', { method: 'POST', body }),
+  acknowledge: (key, query) => api(alertPath(key, 'acknowledge'), { method: 'POST', body: {}, query }),
+  assign: (key, body, query) => api(alertPath(key, 'assign'), { method: 'POST', body, query }),
+  escalate: (key, query) => api(alertPath(key, 'escalate'), { method: 'POST', body: {}, query }),
+  resolve: (key, body, query) => api(alertPath(key, 'resolve'), { method: 'POST', body, query }),
 }

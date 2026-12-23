@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveAlertCentre } from './components/LiveAlerts.jsx'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Empty, Field, Kpis, LinkBtn, Modal, Note, PageHead, SevBadge, Table, Td, inputCls, useToast } from '@/components/ui'
@@ -22,7 +24,7 @@ function Due({ a, now }) {
   )
 }
 
-export default function AlertCentre({ readOnly }) {
+function SampleAlertCentre({ readOnly }) {
   const { alerts, update, raise, now } = useAlerts()
   const navigate = useNavigate()
   const openDrawer = useShipmentDrawer()
@@ -212,4 +214,9 @@ export default function AlertCentre({ readOnly }) {
       )}
     </>
   )
+}
+
+// api mode: alerts from the live network, kept on the server (components/LiveAlerts.jsx)
+export default function AlertCentre(props) {
+  return USE_API ? <LiveAlertCentre {...props} /> : <SampleAlertCentre {...props} />
 }

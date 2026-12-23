@@ -143,7 +143,7 @@ export default function Login() {
     e.preventDefault()
     if (otp.length !== OTP_LEN) return setError(`Enter the ${OTP_LEN}-digit code`)
     run(async () => {
-      const done = await verifyOtp(otp, account, purpose)
+      const done = await verifyOtp(otp, account, purpose, remember)
       if (purpose === 'reset') {
         setAccount(done)
         setNewPwd('')

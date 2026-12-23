@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { STATIONS } from '@/config/scope.js'
 import { RIDERS } from '@/data/network.js'
-import { BULK_RUNS, MERCHANT, PICKUPS, vNeed } from '@/data/pickups.js'
+import { BULK_RUNS, MERCHANT, PICKUPS, pkVehicles, vNeed } from '@/data/pickups.js'
+import { vehicleOk } from '@/data/fleet.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Field, Kpis, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { plural } from '@/utils/format.js'
@@ -30,7 +31,8 @@ export default function BulkPickup({ readOnly }) {
     toast(`${L.length} pickups consolidated into ${b.id}`)
   }
   const assign = () => {
-    if (!f.v) return setErr('Choose a vehicle that can carry the combined load')
+    // The list disables vehicles that are too small or inactive; this guards the save as well.
+    if (!f.v || !vehicleOk(pkVehicles(dlg.stn).find((x) => x.id === f.v), sumWt(runPickups(dlg)))) return setErr('Choose a vehicle that can carry the combined load')
     Object.assign(dlg, { st: 'Assigned', r: f.r, v: f.v })
     runPickups(dlg).forEach((p) => Object.assign(p, { r: f.r, v: f.v, st: 'Assigned' }))
     bump()

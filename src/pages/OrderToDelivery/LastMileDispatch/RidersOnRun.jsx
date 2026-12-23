@@ -7,9 +7,16 @@ import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Button, Card, Empty, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fT, inr } from '@/utils/format.js'
 import { DSP } from './services/dispatch.js'
+import { USE_API } from '@/config/env.js'
+import { LiveRidersOnRun } from './components/LiveLastMile.jsx'
 import { AttemptModal, Bar, StationSel, useDsp } from './components/parts.jsx'
 
-export default function RidersOnRun({ readOnly }) {
+// api mode: live run sheets and POD (same screen and wording); sample mode: the reference screen as it was
+export default function RidersOnRun(props) {
+  return USE_API ? <LiveRidersOnRun {...props} /> : <SampleRidersOnRun {...props} />
+}
+
+function SampleRidersOnRun({ readOnly }) {
   const { orders, stations, drs } = useDsp()
   const toast = useToast()
   const [att, setAtt] = useState(null)

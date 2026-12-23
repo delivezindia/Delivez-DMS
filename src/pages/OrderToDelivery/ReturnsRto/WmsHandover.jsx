@@ -4,8 +4,15 @@ import { Button, Card, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { RHOL, rtoIn, whGo } from './services/returns.js'
 import { RLink, Sub, useRR } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveWmsHandover } from './components/LiveRto.jsx'
 
-export default function WmsHandover({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function WmsHandover(props) {
+  return USE_API ? <LiveWmsHandover {...props} /> : <SampleWmsHandover {...props} />
+}
+
+function SampleWmsHandover({ readOnly }) {
   const { R, rtos } = useRR()
   const toast = useToast()
   const RR = R.filter((r) => ['Picked up', 'In transit to FC'].includes(r.st))

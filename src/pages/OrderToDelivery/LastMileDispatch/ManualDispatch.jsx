@@ -9,12 +9,19 @@ import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Badge, Button, Card, Empty, Field, Grid, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT, inr, plural } from '@/utils/format.js'
 import { DSP, SLOG, closeDRS, createDRS, drsCash, drsPending, inbound, revFail, revNext, sortCode } from './services/dispatch.js'
+import { USE_API } from '@/config/env.js'
+import { LiveStation } from './components/LiveLastMile.jsx'
 import { AttemptModal, StationSel, qcList, useDsp } from './components/parts.jsx'
 
 const MAX_CASH = 10000000
 const REV_BTN = { 'Pickup scheduled': 'Assign rider', 'Out for pickup': 'Pickup + QC', 'Picked up': 'Ship to FC' }
 
-export default function ManualDispatch({ readOnly }) {
+// api mode: live run sheets and POD (same screen and wording); sample mode: the reference screen as it was
+export default function ManualDispatch(props) {
+  return USE_API ? <LiveStation {...props} /> : <SampleStation {...props} />
+}
+
+function SampleStation({ readOnly }) {
   const { orders, stations, drs, k } = useDsp('ms')
   const toast = useToast()
   const [code, setCode] = useState('')

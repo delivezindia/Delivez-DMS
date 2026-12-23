@@ -28,11 +28,13 @@ export default function PickupVerification({ readOnly }) {
   const scan = (raw) => {
     const b = raw.trim().toUpperCase()
     if (!b) return
+    // A rejected scan is cleared too, so the next scan does not join onto it.
+    const bad = (msg) => { setCode(''); toast(msg, true) }
     // '-01' and '-1' are the same package, so the number is normalised before the duplicate check.
     const m = b.match(/^([A-Z]+\d+)-(\d+)$/)
-    if (!m || m[1] !== p.id || +m[2] < 1 || +m[2] > p.pk) return toast(`${b} is not part of ${p.id}`, true)
+    if (!m || m[1] !== p.id || +m[2] < 1 || +m[2] > p.pk) return bad(`${b} is not part of ${p.id}`)
     const key = `${p.id}-${+m[2]}`
-    if (p.sc.includes(key)) return toast(`${key} already scanned`, true)
+    if (p.sc.includes(key)) return bad(`${key} already scanned`)
     p.sc.push(key)
     p.cond[key] = 'Good'
     bump()

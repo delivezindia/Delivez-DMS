@@ -151,13 +151,14 @@ export function AuthProvider({ children }) {
   }, [])
 
   // Step 2: the one-time code. api: signin → { tokens, me } for startSession; reset → the challenge with its resetToken.
-  const verifyOtp = useCallback(async (otp, challenge, purpose = 'signin') => {
+  // remember ("Keep me signed in") asks the server for the longer session (it outlasts a night or a weekend)
+  const verifyOtp = useCallback(async (otp, challenge, purpose = 'signin', remember = false) => {
     if (USE_API) {
       if (purpose === 'reset') {
         const r = await authApi.forgotVerify(challenge.challengeId, otp)
         return { ...challenge, resetToken: r.resetToken }
       }
-      return authApi.verify(challenge.challengeId, otp)
+      return authApi.verify(challenge.challengeId, otp, remember)
     }
     await wait(400)
     if (otp !== DEMO_OTP) throw new Error('The code is incorrect or has expired')

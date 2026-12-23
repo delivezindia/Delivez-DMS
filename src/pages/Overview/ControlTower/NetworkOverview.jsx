@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useScope } from '@/context/ScopeContext.jsx'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { stnBlocked } from '@/config/permissions.js'
+import { USE_API } from '@/config/env.js'
 import { DATE_RANGES } from '@/config/scope.js'
 import { STATIONS, FULFILMENT_CENTRES } from '@/config/scope.js'
 import { HOUR, HUBS, NETWORK, PIPELINE, SKUS, ST, stationCity } from '@/data/network.js'
@@ -11,6 +12,7 @@ import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { fT } from '@/utils/format.js'
 import NetworkMap from './components/NetworkMap.jsx'
 import { countBy, useScopeLabel, useTower } from './components/shared.jsx'
+import { LiveNetworkOverview } from './components/LiveTower.jsx'
 
 const KPI = [
   ['NEW', 'New from WMS/OMS', '/delivery-management/all-deliveries'],
@@ -52,7 +54,7 @@ function pullOrders(stations) {
   }
 }
 
-export default function NetworkOverview({ readOnly }) {
+function SampleNetworkOverview({ readOnly }) {
   const { orders: O, T: trips, returns, STO: transfers, stations } = useTower()
   const { scope } = useScope()
   const { user } = useAuth()
@@ -82,6 +84,7 @@ export default function NetworkOverview({ readOnly }) {
       <div className="lg:[&>div]:grid-cols-4 min-[1400px]:[&>div]:grid-cols-8">
         <Kpis items={KPI.map(([s, l, to, tone]) => ({ v: c[s] || 0, l, to, tone }))} />
       </div>
+      {/* api mode: live counts of the WMS / OMS orders on the Delivez network (the tiles above are the sample data) */}
 
       <Grid>
         <Card title="Network now">
@@ -147,4 +150,9 @@ export default function NetworkOverview({ readOnly }) {
       <Note>Sample data generated for this demo. Connect the WMS and OMS order feeds (see WMS / OMS integration) to run on live orders.</Note>
     </>
   )
+}
+
+// api mode: the same screen on live shipments (step E2)
+export default function NetworkOverview(props) {
+  return USE_API ? <LiveNetworkOverview {...props} /> : <SampleNetworkOverview {...props} />
 }

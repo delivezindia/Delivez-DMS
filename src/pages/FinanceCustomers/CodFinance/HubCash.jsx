@@ -5,9 +5,16 @@ import { ymd2 } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 import { DEP, HCASH, h01, hcAck, isToday, now } from './services/finance.js'
 import { crew } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { useFin } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveHubCash } from './components/LiveCash.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function HubCash(props) {
+  return USE_API ? <LiveHubCash {...props} /> : <SampleHubCash {...props} />
+}
 
 /* ---------- Hub cash custody ---------- */
-export default function HubCash({ readOnly }) {
+function SampleHubCash({ readOnly }) {
   const { stations, drs, user } = useFin()
   const toast = useToast()
   return (

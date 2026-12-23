@@ -7,6 +7,8 @@ import { Badge, Bars, Card, Empty, Grid, Kpis, PageHead, Table, Td } from '@/com
 import { fmtN, inr, pct } from '@/utils/format.js'
 import CityMap from './components/CityMap.jsx'
 import { CcTabs, HeadSelect, ScopeNote, SetInHeader, countBy, useNow, useTower } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveCityDashboard } from './components/LiveDash.jsx'
 
 const hash = (s) => {
   let h = 2166136261
@@ -17,7 +19,7 @@ const hash = (s) => {
   return ((h >>> 0) % 10000) / 10000
 }
 
-export default function CityDashboard() {
+function SampleCityDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
   const net = useTower()
@@ -116,4 +118,9 @@ export default function CityDashboard() {
       <ScopeNote />
     </>
   )
+}
+
+// api mode: the same screen on live shipments (step I)
+export default function CityDashboard(props) {
+  return USE_API ? <LiveCityDashboard {...props} /> : <SampleCityDashboard {...props} />
 }

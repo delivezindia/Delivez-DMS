@@ -9,9 +9,16 @@ import { aiLog } from '@/pages/InsightsGovernance/AiAutomation/services/ai.js'
 import { RIDER_LIMIT, STATION_LIMIT, depPending, now, runCash } from './services/finance.js'
 import { Bar, RED, useFin } from './components/parts.jsx'
 import { P } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveCrewCash } from './components/LiveCash.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function CrewCash(props) {
+  return USE_API ? <LiveCrewCash {...props} /> : <SampleCrewCash {...props} />
+}
 
 /* ---------- Crew cash custody ---------- */
-export default function CrewCash({ readOnly }) {
+function SampleCrewCash({ readOnly }) {
   const { stations, drs, user } = useFin()
   const toast = useToast()
   // Crew cash ledger: per rider and station over the run sheets in scope.

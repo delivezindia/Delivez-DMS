@@ -1,10 +1,13 @@
+import { useEffect, useState } from 'react'
+import { USE_API } from '@/config/env.js'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { SLA_H } from '@/data/network.js'
 import { inr } from '@/utils/format.js'
 import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { CHN, OPTS, setOpt } from '@/pages/OrderToDelivery/ExceptionsNdr/services/exceptions.js'
-import { Card, Field, Grid, PageHead, Table, Td, useToast } from '@/components/ui'
+import { Card, Field, Grid, LinkBtn, PageHead, Table, Td, useToast } from '@/components/ui'
 import { setRule, setSlaH } from './services/admin.js'
+import { loadRules, saveNdrRule, saveSlaHours } from './services/adminRemote.js'
 import { ChgInput, Frm, say } from './components/shared.jsx'
 
 /* ---------- Rules (artifact ad-rules) ---------- */
@@ -15,25 +18,52 @@ const G = {
   'Proof of delivery': [['photoCod', 'Photo needed for COD from (₹)', { min: 0, step: 500 }], ['sigVal', 'Signature needed from value (₹)', { min: 0, step: 1000 }]],
 }
 const CK = { Exceptions: ['autoRto', 'Move to RTO automatically after the last attempt'], 'Proof of delivery': ['otpAll', 'OTP required on every delivery'] }
+// api mode: these rules are the server's (settings "ndr.rules" and "sla.delivery"); the rest stay on this device
+const SRV = new Set(['maxAtt', 'autoRto'])
 
 export default function Rules({ readOnly }) {
   useNetwork()
   const toast = useToast()
+  const [srv, setSrv] = useState(null) // { maxAtt, autoRto, hours } from the server
+  const [busy, setBusy] = useState(false)
+  const [lerr, setLerr] = useState('')
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!USE_API) return
+    let live = true
+    setLerr('')
+    loadRules().then((r) => live && setSrv(r), (e) => live && setLerr(e.message || 'Could not load the rules'))
+    return () => { live = false }
+  }, [tick])
+  const lock = USE_API && (!srv || busy) // nothing to change until the server's values are known, one save at a time
+  const run = async (p, apply) => {
+    setBusy(true)
+    const r = await p
+    setBusy(false)
+    if (!r.err) setSrv((s) => apply(s, r))
+    say(toast, r)
+  }
+  const ruleVal = (k) => (USE_API && SRV.has(k) ? (srv ? (k === 'autoRto' ? (srv.autoRto ? 1 : 0) : srv[k]) : '') : RULE[k])
+  const setR = (k, v) => (USE_API && SRV.has(k) ? run(saveNdrRule(k, v), (s, r) => ({ ...s, ...r.rule })) : say(toast, setRule(k, v)))
+  const slaVal = (k) => (USE_API ? (srv ? srv.hours[k] : '') : SLA_H[k])
+  const setH = (k, v) => (USE_API ? run(saveSlaHours(k, v), (s, r) => ({ ...s, hours: r.hours })) : say(toast, setSlaH(k, v)))
+  const off = (k) => readOnly || (USE_API && SRV.has(k) && lock)
   return (
     <>
       <PageHead title="Rules" sub="Business rules used across dispatch, exceptions and proof of delivery." />
+      {lerr && <Card><p className="text-[14.5px] text-muted">{lerr} <LinkBtn onClick={() => setTick((t) => t + 1)}>Try again</LinkBtn></p></Card>}
       <Grid>
         {Object.entries(G).map(([g, L]) => (
           <Card key={g} title={g}>
             <Frm>
-              {L.map(([k, l, x]) => <Field key={k} label={l}><ChgInput type="number" {...x} disabled={readOnly} value={RULE[k]} onCommit={(v) => say(toast, setRule(k, v))} /></Field>)}
+              {L.map(([k, l, x]) => <Field key={k} label={l}><ChgInput type="number" {...x} disabled={off(k)} value={ruleVal(k)} onCommit={(v) => setR(k, v)} /></Field>)}
             </Frm>
-            {CK[g] && <label className="flex items-center gap-2 text-[14.5px]"><input type="checkbox" className="size-4" disabled={readOnly} checked={!!RULE[CK[g][0]]} onChange={(e) => say(toast, setRule(CK[g][0], e.target.checked))} /> <span>{CK[g][1]}</span></label>}
+            {CK[g] && <label className="flex items-center gap-2 text-[14.5px]"><input type="checkbox" className="size-4" disabled={off(CK[g][0])} checked={!!ruleVal(CK[g][0])} onChange={(e) => setR(CK[g][0], e.target.checked)} /> <span>{CK[g][1]}</span></label>}
           </Card>
         ))}
         <Card title="Delivery SLAs (hours)">
           <Frm>
-            {Object.keys(SLA_H).map((k) => <Field key={k} label={k}><ChgInput type="number" min={1} disabled={readOnly} value={SLA_H[k]} onCommit={(v) => say(toast, setSlaH(k, v))} /></Field>)}
+            {Object.keys(SLA_H).map((k) => <Field key={k} label={k}><ChgInput type="number" min={1} max={720} disabled={readOnly || lock} value={slaVal(k)} onCommit={(v) => setH(k, v)} /></Field>)}
           </Frm>
           <p className="text-[13.5px] text-muted">Applies to new orders.</p>
         </Card>

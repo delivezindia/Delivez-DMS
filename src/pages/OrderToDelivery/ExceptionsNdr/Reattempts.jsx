@@ -4,8 +4,15 @@ import { RULE, allocate1, sugR } from '@/pages/OrderToDelivery/LastMileDispatch/
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { StatusBadge } from '@/components/ui/Badge.jsx'
 import { Button, Card, PageHead, Table, Td, useToast } from '@/components/ui'
+import { USE_API } from '@/config/env.js'
+import { LiveReattempts } from './components/LiveNdr.jsx'
 
-export default function Reattempts({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function Reattempts(props) {
+  return USE_API ? <LiveReattempts {...props} /> : <SampleReattempts {...props} />
+}
+
+function SampleReattempts({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const L = orders.filter((o) => o.att > 0 && ['DS', 'OFD', 'HOLD'].includes(o.st))

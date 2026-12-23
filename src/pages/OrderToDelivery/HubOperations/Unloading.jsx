@@ -3,7 +3,7 @@ import { HMASTER, UNL, addDisc, bagOf, dest, fo, gm, hubCity, hubKind, tripWt } 
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, PageHead, Td, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
-import { CONDS, DOCKS } from './services/hubOps.js'
+import { CONDS, hubDocks } from './services/hubOps.js'
 import { HT, HubSelect, useHub } from './components/parts.jsx'
 
 export default function Unloading({ readOnly }) {
@@ -14,7 +14,7 @@ export default function Unloading({ readOnly }) {
     .filter((t) => (kd === 'ds' ? t.to === k : kd === 'gw' ? t.to === k || (hubCity(t.to) === k && t.kind === 'Line-haul') : false))
     .filter((t) => t.st === 'Departed' || (t.st === 'Arrived' && Date.now() - (t.arr || 0) < 864e5))
     .slice(-12)
-  const docks = DOCKS.slice(0, HMASTER[k].docks)
+  const docks = hubDocks(HMASTER[k].docks)
 
   return (
     <>

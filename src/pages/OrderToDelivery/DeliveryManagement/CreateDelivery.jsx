@@ -126,10 +126,11 @@ function price(w) {
 }
 
 const From = ({ v }) => (v ? <Badge tone="g">From {v}</Badge> : null)
+// A value set by an import that the business's list lacks is still shown as it is, not as the first option.
 const Sel = ({ label, value, onChange, options, locked }) => (
   <Field label={<>{label} <From v={locked} /></>}>
     <select className={inputCls} value={value} disabled={!!locked} onChange={(e) => onChange(e.target.value)}>
-      {options.map((o) => (Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o}>{o}</option>))}
+      {(value && !options.some((o) => (Array.isArray(o) ? o[0] : o) === value) ? [...options, value] : options).map((o) => (Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o}>{o}</option>))}
     </select>
   </Field>
 )

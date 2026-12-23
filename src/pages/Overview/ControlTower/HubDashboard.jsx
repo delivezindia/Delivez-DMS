@@ -7,6 +7,8 @@ import { Bars, Card, Empty, Grid, Kpis, PageHead, StatusBadge } from '@/componen
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { fT } from '@/utils/format.js'
 import { CcTabs, HeadSelect, ScopeNote, SetInHeader, useNow, useTower } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveHubDashboard } from './components/LiveTower.jsx'
 
 // Inbound / outbound list: reference, detail, time, note (no header row).
 const MiniTable = ({ rows, empty }) =>
@@ -29,7 +31,7 @@ const MiniTable = ({ rows, empty }) =>
     <Empty>{empty}</Empty>
   )
 
-export default function HubDashboard() {
+function SampleHubDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
   const net = useTower()
@@ -145,4 +147,9 @@ export default function HubDashboard() {
       <ScopeNote />
     </>
   )
+}
+
+// api mode: the same screen on live shipments (step E2)
+export default function HubDashboard(props) {
+  return USE_API ? <LiveHubDashboard {...props} /> : <SampleHubDashboard {...props} />
 }

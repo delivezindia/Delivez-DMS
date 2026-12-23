@@ -5,6 +5,13 @@ import { useNetwork } from '@/hooks/useNetwork.js'
 import { Card, Empty, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { POD_UI, cocFind, cocPick, custodyChain } from './services/pod.js'
+import { USE_API } from '@/config/env.js'
+import { LiveChainOfCustody } from '@/pages/OrderToDelivery/LiveTracking/components/LiveTracking.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function ChainOfCustody(props) {
+  return USE_API ? <LiveChainOfCustody {...props} /> : <SampleChainOfCustody {...props} />
+}
 
 // AWB box: looks the shipment up when the entry is committed (the input's native change event:
 // Enter, leaving the box or picking from the list), as the artifact.
@@ -30,7 +37,7 @@ function AwbBox({ o, L, toast }) {
   )
 }
 
-export default function ChainOfCustody() {
+function SampleChainOfCustody() {
   const { orders } = useNetwork()
   const toast = useToast()
   const L = orders.filter((o) => o.awb)

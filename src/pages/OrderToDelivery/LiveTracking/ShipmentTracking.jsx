@@ -7,8 +7,15 @@ import { StatusBadge } from '@/components/ui/Badge.jsx'
 import { Badge, Button, Card, Empty, LinkBtn, PageHead, inputCls } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { LT_UI, STEPS, findShipment, h01, stepOf } from './services/tracking.js'
+import { USE_API } from '@/config/env.js'
+import { LiveShipmentTracking } from './components/LiveTracking.jsx'
 
-export default function ShipmentTracking() {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function ShipmentTracking(props) {
+  return USE_API ? <LiveShipmentTracking {...props} /> : <SampleShipmentTracking {...props} />
+}
+
+function SampleShipmentTracking() {
   const { orders } = useNetwork()
   const [q, setQ] = useState(LT_UI.q)
   const go = (v) => { LT_UI.q = v.trim(); setQ(LT_UI.q); bump() }

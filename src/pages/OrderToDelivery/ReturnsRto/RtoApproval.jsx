@@ -3,8 +3,15 @@ import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Badge, Button, Card, Empty, PageHead, Table, Td, useToast } from '@/components/ui'
 import { rtoNo, rtoOk } from './services/returns.js'
 import { Sub, useRR } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveRtoApproval } from '@/pages/OrderToDelivery/ExceptionsNdr/components/LiveNdr.jsx'
 
-export default function RtoApproval({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function RtoApproval(props) {
+  return USE_API ? <LiveRtoApproval {...props} /> : <SampleRtoApproval {...props} />
+}
+
+function SampleRtoApproval({ readOnly }) {
   const { orders, user } = useRR()
   const toast = useToast()
   const L = orders.filter((o) => o.st === 'NDR')

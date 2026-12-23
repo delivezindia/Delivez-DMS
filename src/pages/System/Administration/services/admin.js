@@ -115,10 +115,22 @@ export const ENT = [
   ['Delivez Mobility Private Limited', '29AAACM••••1Z2', 'Bengaluru', 'Delivez Go, Move'],
   ['Delivez Quick Commerce Private Limited', '29AAACQ••••1Z8', 'Bengaluru', 'Delivez Now, One'],
 ]
+/** a real GSTIN: state code, PAN (5 letters, 4 digits, 1 letter), entity number, Z and the mod-36 check character */
+const GST_CH = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+export function isGstin(raw) {
+  const g = String(raw || '').toUpperCase()
+  if (!/^(0[1-9]|[12][0-9]|3[0-8]|97|99)[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return false
+  let s = 0
+  for (let i = 0; i < 14; i++) {
+    const p = GST_CH.indexOf(g[i]) * (i % 2 ? 2 : 1)
+    s += Math.floor(p / 36) + (p % 36)
+  }
+  return GST_CH[(36 - (s % 36)) % 36] === g[14]
+}
 export function entNew(v, by) {
   v = v.map((x) => x.trim())
   if (!v[0]) return { err: 'Name is required' }
-  if (!/^[0-9A-Z]{15}$/.test(v[1].toUpperCase())) return { err: 'GSTIN must be 15 letters and digits' }
+  if (!isGstin(v[1])) return { err: 'GSTIN must be 15 letters and digits' }
   v[1] = `${v[1].toUpperCase().slice(0, 5)}••••${v[1].slice(-3).toUpperCase()}`
   ENT.push(v)
   audit(by, 'Save', '', 'Administration')

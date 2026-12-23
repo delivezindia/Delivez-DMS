@@ -6,8 +6,10 @@ import { hubCity, tripOrders } from '@/data/hub.js'
 import { Bars, Card, Chip, Empty, Grid, Kpis, LinkBtn, Meter, PageHead, SlaBadge, Table, Td } from '@/components/ui'
 import { fmtN, inr, pct } from '@/utils/format.js'
 import { CcTabs, HeadSelect, ScopeNote, SetInHeader, allocOf, tripWtOf, useOpenIn, useTower } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveRegionalDashboard } from './components/LiveDash.jsx'
 
-export default function RegionalDashboard() {
+function SampleRegionalDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
   const openIn = useOpenIn()
@@ -140,4 +142,9 @@ export default function RegionalDashboard() {
       <ScopeNote />
     </>
   )
+}
+
+// api mode: the same screen on live shipments (step I)
+export default function RegionalDashboard(props) {
+  return USE_API ? <LiveRegionalDashboard {...props} /> : <SampleRegionalDashboard {...props} />
 }

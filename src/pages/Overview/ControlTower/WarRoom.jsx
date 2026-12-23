@@ -1,4 +1,6 @@
 // Dark operations wall: KPI strip, national map, critical events and response teams.
+import { USE_API } from '@/config/env.js'
+import { LiveWarRoom } from './components/LiveAlerts.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CITIES } from '@/config/scope.js'
@@ -61,7 +63,7 @@ function WarMap({ orders, trips, alerts, now }) {
   )
 }
 
-export default function WarRoom() {
+function SampleWarRoom() {
   const { orders, T: trips } = useTower()
   const label = useScopeLabel()
   const { alerts, now } = useAlerts()
@@ -180,4 +182,9 @@ export default function WarRoom() {
       </div>
     </div>
   )
+}
+
+// api mode: alerts from the live network, kept on the server (components/LiveAlerts.jsx)
+export default function WarRoom(props) {
+  return USE_API ? <LiveWarRoom {...props} /> : <SampleWarRoom {...props} />
 }

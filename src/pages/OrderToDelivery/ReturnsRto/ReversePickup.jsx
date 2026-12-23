@@ -3,8 +3,10 @@ import { Button, Card, Empty, PageHead, Table, Td, useToast } from '@/components
 import { fT } from '@/utils/format.js'
 import { assignPickup, itemOf, pickedUp } from './services/returns.js'
 import { RLink, selCls, useRR } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveReversePickup } from '@/pages/OrderToDelivery/LastMileDispatch/components/LiveReverse.jsx'
 
-export default function ReversePickup({ readOnly }) {
+function SampleReversePickup({ readOnly }) {
   const { R, user } = useRR()
   const toast = useToast()
   const L = R.filter((r) => ['Pickup scheduled', 'Out for pickup'].includes(r.st))
@@ -32,4 +34,9 @@ export default function ReversePickup({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the same screen on live returns (step G)
+export default function ReversePickup(props) {
+  return USE_API ? <LiveReversePickup {...props} /> : <SampleReversePickup {...props} />
 }

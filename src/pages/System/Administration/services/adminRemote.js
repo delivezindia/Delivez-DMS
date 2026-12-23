@@ -3,8 +3,9 @@
 import { ALL_MODULES } from '@/config/modules.js'
 import { PERM_OVR, permDefault, permOf, registerRole, tierOf } from '@/config/permissions.js'
 import { bump } from '@/data/store.js'
-import { adminApi } from '@/services/dmsApi.js'
-import { ENT, roleName } from './admin.js'
+import { SLA_H } from '@/data/network.js'
+import { adminApi, towerApi } from '@/services/dmsApi.js'
+import { ENT, isGstin, roleName } from './admin.js'
 
 const PLAB_OF = { edit: 'Edit', view: 'View', none: 'None' }
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
@@ -155,7 +156,7 @@ export async function loadEntities() {
 export async function entNewRemote(v) {
   v = v.map((x) => x.trim())
   if (!v[0]) return { err: 'Name is required' }
-  if (!/^[0-9A-Z]{15}$/.test(v[1].toUpperCase())) return { err: 'GSTIN must be 15 letters and digits' }
+  if (!isGstin(v[1])) return { err: 'GSTIN must be 15 letters and digits' }
   v[1] = `${v[1].toUpperCase().slice(0, 5)}••••${v[1].slice(-3).toUpperCase()}`
   try {
     // append to the list as the server has it now, so an entity another admin just added isn't overwritten;
@@ -265,6 +266,63 @@ export async function deleteRole(key) {
   try {
     await adminApi.deleteRole(key)
     return { msg: 'Role deleted' }
+  } catch (e) {
+    return errOf(e)
+  }
+}
+
+/* ---------- rules the server reads (Rules: attempts before RTO, auto RTO, delivery SLA hours) ---------- */
+// "ndr.rules" { maxAttempts, autoRto } and "sla.delivery" { hours } are read by the DMS backend (failed deliveries, NDR, SLA);
+// the other rules on the screen stay on this device as before.
+const NDR_KEY = 'ndr.rules'
+const SLA_KEY = 'sla.delivery'
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v)
+const SLA_DEF = { ...SLA_H } // the built-in hours (the server's defaults), before any change on this device
+const ndrOf = (v) => {
+  const n = isObj(v) ? v : {}
+  return { maxAtt: Number.isInteger(n.maxAttempts) && n.maxAttempts >= 1 && n.maxAttempts <= 10 ? n.maxAttempts : 3, autoRto: n.autoRto === undefined ? true : !!n.autoRto }
+}
+// the same defaults and checks as the server's slaRule
+const hoursOf = (v) => {
+  const h = isObj(v) && isObj(v.hours) ? v.hours : {}
+  return Object.fromEntries(Object.keys(SLA_DEF).map((k) => [k, Number.isInteger(h[k]) && h[k] >= 1 && h[k] <= 720 ? h[k] : SLA_DEF[k]]))
+}
+
+/** { maxAtt, autoRto, hours } as the server applies them */
+export async function loadRules() {
+  const list = await adminApi.settings()
+  const by = Object.fromEntries((Array.isArray(list) ? list : []).map((r) => [r.key, r.value]))
+  // the SLA the server applies; without control-tower access the saved setting gives the same result
+  const rule = await towerApi.slaRule().catch(() => null)
+  return { ...ndrOf(by[NDR_KEY]), hours: isObj(rule?.hours) ? { ...hoursOf(by[SLA_KEY]), ...rule.hours } : hoursOf(by[SLA_KEY]) }
+}
+
+/** saves attempts before RTO (k = 'maxAtt') or auto RTO (k = 'autoRto'); returns { msg } / { err } and the saved rules */
+export async function saveNdrRule(k, v) {
+  let patch
+  if (k === 'maxAtt') {
+    const n = Number(v)
+    if (!Number.isInteger(n) || n < 1 || n > 5) return { err: 'Attempts before RTO must be a whole number from 1 to 5' }
+    patch = { maxAttempts: n }
+  } else patch = { autoRto: !!v }
+  try {
+    // only the changed field: the server merges it with what is saved now (another admin's change stays)
+    const d = await adminApi.saveSetting(NDR_KEY, patch)
+    return { msg: 'Rule saved', rule: ndrOf(d?.value) }
+  } catch (e) {
+    return errOf(e)
+  }
+}
+
+/** saves one service's delivery SLA (whole hours, 1–720); the other services keep what the server has now */
+export async function saveSlaHours(svc, v) {
+  const n = Number(v)
+  if (!(svc in SLA_DEF)) return { err: 'Unknown service' }
+  if (!Number.isInteger(n) || n < 1 || n > 720) return { err: 'SLA must be a whole number of hours from 1 to 720' }
+  try {
+    // only this service: the server adds it to the hours in force now, as a new version
+    const d = await adminApi.saveSetting(SLA_KEY, { hours: { [svc]: n } })
+    return { msg: 'SLA saved', hours: hoursOf(d?.value) }
   } catch (e) {
     return errOf(e)
   }

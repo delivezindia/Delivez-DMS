@@ -7,11 +7,13 @@ import { Button, Card, Empty, Kpis, PageHead, SlaBadge, StatusBadge, Table, Td }
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { fT, fmtN, inr, pct } from '@/utils/format.js'
 import { CcTabs, ScopeNote, SetInHeader } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBusinessDashboard } from './components/LiveDash.jsx'
 
 const CH = { biz: 'B2B', exp: 'E-commerce', one: 'D2C' }
 const share = (a, b) => (b ? Math.round((a / b) * 100) : null)
 
-export default function BusinessDashboard() {
+function SampleBusinessDashboard() {
   const { scope } = useScope()
   const [params, setParams] = useSearchParams()
   const net = useNetwork()
@@ -116,4 +118,9 @@ export default function BusinessDashboard() {
       <ScopeNote />
     </>
   )
+}
+
+// api mode: the same screen on live shipments (step I)
+export default function BusinessDashboard(props) {
+  return USE_API ? <LiveBusinessDashboard {...props} /> : <SampleBusinessDashboard {...props} />
 }

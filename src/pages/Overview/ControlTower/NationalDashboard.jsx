@@ -5,10 +5,12 @@ import { MFS } from '@/data/hub.js'
 import { Bars, Card, Grid, Kpis, LinkBtn, PageHead, SlaBadge, Table, Td } from '@/components/ui'
 import { fmtN, inr, pct } from '@/utils/format.js'
 import { CcTabs, ScopeNote, allocOf, useOpenIn, useTower } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveNationalDashboard } from './components/LiveDash.jsx'
 
 const BIZ_CH = [['biz', 'B2B'], ['exp', 'E-commerce'], ['one', 'D2C']]
 
-export default function NationalDashboard() {
+function SampleNationalDashboard() {
   const { orders: L, T, drs } = useTower()
   const openIn = useOpenIn()
   const m = metrics(L)
@@ -124,4 +126,9 @@ export default function NationalDashboard() {
       <ScopeNote />
     </>
   )
+}
+
+// api mode: the same screen on live shipments (step I)
+export default function NationalDashboard(props) {
+  return USE_API ? <LiveNationalDashboard {...props} /> : <SampleNationalDashboard {...props} />
 }

@@ -3,7 +3,7 @@ import { HMASTER, hubCity, hubName } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, PageHead, Td, useToast } from '@/components/ui'
 import { fD, fT } from '@/utils/format.js'
-import { DAP, DOCKS, DSBK, YARD, bookDock, day0, dockBoard, h01, yardList } from './services/hubOps.js'
+import { DAP, DSBK, hubDocks, YARD, bookDock, day0, dockBoard, h01, yardList } from './services/hubOps.js'
 import { FacSelect, HT, useHub } from './components/parts.jsx'
 
 const BLK = { in: 'bg-brand', out: 'bg-[#6edb9c]', cold: 'bg-[#8ab9ea]', ret: 'bg-[#b8b8b8]' }
@@ -26,7 +26,8 @@ export default function DockManagement({ readOnly }) {
   const hh = (h) => `${String(h % 24).padStart(2, '0')}:00`
   const pct = (t) => ((Math.min(Math.max(t, w0), w1) - w0) / (w1 - w0)) * 100
   const sample = dockBoard(f)
-  const real = mine.map((a) => ({ dock: Math.max(0, DOCKS.indexOf(a.dock)), s: a.s, e: a.e, k: a.kind === 'Loading' ? 'Loading' : 'Receiving', label: a.trip }))
+  const docks = hubDocks(HMASTER[f]?.docks)
+  const real = mine.map((a) => ({ dock: Math.max(0, docks.indexOf(a.dock)), s: a.s, e: a.e, k: a.kind === 'Loading' ? 'Loading' : 'Receiving', label: a.trip }))
   const blocks = [...sample.filter((b) => !real.some((r) => r.dock === b.dock && r.s < b.e && r.e > b.s)), ...real].filter((b) => b.e > w0 && b.s < w1)
   const nd = Math.min(5, HMASTER[f]?.docks ?? 5)
   const nowX = pct(Date.now())
@@ -77,7 +78,7 @@ export default function DockManagement({ readOnly }) {
           <table className="border-collapse text-xs">
             <thead><tr><th className="border border-line p-1">Dock</th>{Array.from({ length: 17 }, (_, i) => <th key={i} className="min-w-[34px] border border-line p-1">{String(6 + i).padStart(2, '0')}</th>)}</tr></thead>
             <tbody>
-              {DOCKS.map((d) => (
+              {docks.map((d) => (
                 <tr key={d}>
                   <td className="border border-line p-1 font-bold">{d}</td>
                   {Array.from({ length: 17 }, (_, i) => {

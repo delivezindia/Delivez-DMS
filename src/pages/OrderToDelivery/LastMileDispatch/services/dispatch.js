@@ -321,7 +321,8 @@ export function dapDecide(a, ok, user) {
 export function autoPlan(stations, orders) {
   const out = []
   stations.forEach((k) => {
-    const L = orders.filter((o) => o.st === 'DS' && o.stn === k && !o.hold && !heldReason(o)).sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) || a.pin.localeCompare(b.pin))
+    // A shipment already sent for dispatch approval waits for that decision, not a second request.
+    const L = orders.filter((o) => o.st === 'DS' && o.stn === k && !o.hold && !o.dapp && !heldReason(o)).sort((a, b) => (b.slot ? 1 : 0) - (a.slot ? 1 : 0) || a.pin.localeCompare(b.pin))
     if (!L.length) return
     const P = RIDERS[k]
       .filter((r) => !stopped(r, k))

@@ -3,8 +3,15 @@ import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Card, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { otpRetry, otpTries } from './services/pod.js'
+import { USE_API } from '@/config/env.js'
+import { LiveOtp } from './components/LivePod.jsx'
 
-export default function Otp() {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function Otp(props) {
+  return USE_API ? <LiveOtp {...props} /> : <SampleOtp {...props} />
+}
+
+function SampleOtp() {
   const { orders } = useNetwork()
   // Every delivery in scope, in shipment order, as the artifact OTP log.
   const D = orders.filter((o) => o.st === 'DEL' && o.pod)

@@ -80,9 +80,25 @@ function ncList(net, approvals, now) {
   return L.sort((a, b) => b.t - a.t)
 }
 
-// Acknowledgement, ownership and resolution per notification, kept for the session with the sample data.
+// Acknowledgement, ownership and resolution per notification, saved on this device like the artifact (S.ncs),
+// so a reload keeps them.
 localStorage.removeItem('dms_nc') // state saved by earlier builds no longer matches the reseeded data
-let NCS = {}
+const NC_KEY = 'dms_nc2'
+let NCS = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(NC_KEY))
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {}
+  } catch {
+    return {}
+  }
+})()
+const saveNcs = () => {
+  try {
+    localStorage.setItem(NC_KEY, JSON.stringify(NCS))
+  } catch {
+    /* storage full or blocked: kept for this session only */
+  }
+}
 
 const tabCls = (on) => `-mb-[1.5px] shrink-0 border-b-[3px] px-3.5 py-2.5 font-semibold ${on ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink'}`
 
@@ -104,6 +120,7 @@ export default function NotificationsApprovals() {
   const patch = (id, fn) =>
     setX((p) => {
       NCS = { ...p, [id]: fn({ ...p[id] }) }
+      saveNcs()
       return NCS
     })
   const ack = (id) => patch(id, (x) => ({ ...x, ack: Date.now(), ackBy: me }))
