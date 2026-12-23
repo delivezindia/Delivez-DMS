@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-ssr
+.git
+.vscode
+.idea
+.claude
+*.log
+# .env is NOT ignored: the build reads VITE_DMS_API_URL from it
