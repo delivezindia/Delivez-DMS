@@ -224,6 +224,18 @@ export function AuthProvider({ children }) {
     dropLocal()
   }, [dropLocal])
 
+  // api: the business rules of Administration › Rules ("ops.rules") are the server's, the same on every device:
+  // loaded once per signed-in user, before the screens that use them (dispatch, planning, POD checks) need them
+  const uid = user?.id
+  useEffect(() => {
+    if (!USE_API || uid == null) return
+    import('@/pages/System/Administration/services/opsRules.js')
+      .then((m) => m.syncOpsRules())
+      .catch(() => {
+        /* offline or no access yet: the built-in values stay until the next sign-in or Rules visit */
+      })
+  }, [uid])
+
   // api: the server ended the session (expired, signed out elsewhere, access removed) → back to sign-in.
   useEffect(() => (USE_API ? onSessionEnd(() => dropLocal()) : undefined), [dropLocal])
 

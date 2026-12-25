@@ -6,6 +6,7 @@ import { bump } from '@/data/store.js'
 import { SLA_H } from '@/data/network.js'
 import { adminApi, towerApi } from '@/services/dmsApi.js'
 import { ENT, isGstin, roleName } from './admin.js'
+import { OPS_KEY, applyOps, opsOf } from './opsRules.js'
 
 const PLAB_OF = { edit: 'Edit', view: 'View', none: 'None' }
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
@@ -273,7 +274,7 @@ export async function deleteRole(key) {
 
 /* ---------- rules the server reads (Rules: attempts before RTO, auto RTO, delivery SLA hours) ---------- */
 // "ndr.rules" { maxAttempts, autoRto } and "sla.delivery" { hours } are read by the DMS backend (failed deliveries, NDR, SLA);
-// the other rules on the screen stay on this device as before.
+// the other rules on the screen are "ops.rules" (opsRules.js), shared by every device.
 const NDR_KEY = 'ndr.rules'
 const SLA_KEY = 'sla.delivery'
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v)
@@ -294,7 +295,11 @@ export async function loadRules() {
   const by = Object.fromEntries((Array.isArray(list) ? list : []).map((r) => [r.key, r.value]))
   // the SLA the server applies; without control-tower access the saved setting gives the same result
   const rule = await towerApi.slaRule().catch(() => null)
-  return { ...ndrOf(by[NDR_KEY]), hours: isObj(rule?.hours) ? { ...hoursOf(by[SLA_KEY]), ...rule.hours } : hoursOf(by[SLA_KEY]) }
+  return {
+    ...ndrOf(by[NDR_KEY]),
+    hours: isObj(rule?.hours) ? { ...hoursOf(by[SLA_KEY]), ...rule.hours } : hoursOf(by[SLA_KEY]),
+    ops: applyOps(opsOf(by[OPS_KEY])),
+  }
 }
 
 /** saves attempts before RTO (k = 'maxAtt') or auto RTO (k = 'autoRto'); returns { msg } / { err } and the saved rules */

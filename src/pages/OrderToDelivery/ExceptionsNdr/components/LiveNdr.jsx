@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { exceptionsApi, lastMileApi, trackingApi } from '@/services/dmsApi.js'
 import { StatusBadge } from '@/components/ui/Badge.jsx'
 import { Badge, Button, Card, Empty, Field, LinkBtn, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { fT, inr } from '@/utils/format.js'
+import { fD, fT, inr } from '@/utils/format.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { permOf } from '@/config/permissions.js'
 import { HubSel, once, useHubs } from '@/pages/OrderToDelivery/LastMileDispatch/components/LiveLastMile.jsx'
@@ -200,7 +200,7 @@ export function LiveReattempts({ readOnly }) {
             return (
               <tr key={o.orderId}>
                 <Td><span className="font-mono">{o.awb || o.orderId}</span>{o.awb && <small className="ml-1 font-mono text-muted">{o.orderId}</small>}<br /><small className="text-muted">{o.consignee}</small></Td>
-                <Td>{Math.min(o.attempts + 1, max)} of {max}</Td><Td>{o.lastFail}</Td><Td>{o.slot ? `${o.reattemptOn ? `${o.reattemptOn} · ` : ''}${o.slot}` : 'Next run'}</Td><Td>{o.hub?.name}</Td>
+                <Td>{Math.min(o.attempts + 1, max)} of {max}</Td><Td>{o.lastFail}</Td><Td>{o.slot ? `${o.reattemptOn ? `${fD(`${o.reattemptOn}T00:00`)} · ` : ''}${o.slot}` : 'Next run'}</Td><Td>{o.hub?.name}</Td>
                 <Td><StatusBadge st={o.st} /></Td>
                 <Td>{o.st === 'DS' && canDispatch && (r ? <Button small variant="primary" onClick={() => add(o, r)}>Add to {r.name}</Button> : <small className="text-muted">{o.triedOnOpenSheetOf ? 'Close the current run sheet first' : 'No rider at this station'}</small>)}</Td>
               </tr>

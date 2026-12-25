@@ -3,8 +3,10 @@ import { MERCHANT, PICKUPS, merOf } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Kpis, Meter, PageHead, Table, Td, useToast } from '@/components/ui'
 import { ago } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
+import { USE_API } from '@/config/env.js'
+import { LiveMerchantReadiness } from './components/LivePickups.jsx'
 
-export default function MerchantReadiness({ readOnly }) {
+function SampleMerchantReadiness({ readOnly }) {
   const { orders, stations } = useNetwork()
   const toast = useToast()
   const os = orders.filter((o) => o.st === 'NEW' && o.rdm === 'Merchant')
@@ -71,4 +73,9 @@ export default function MerchantReadiness({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the same screen on the server's pickups
+export default function MerchantReadiness(props) {
+  return USE_API ? <LiveMerchantReadiness {...props} /> : <SampleMerchantReadiness {...props} />
 }

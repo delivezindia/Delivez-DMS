@@ -5,8 +5,10 @@ import { MER, PKSLOTS, addPickup, day0, nextPkId } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Field, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { CargoCell, PickupBadge, usePickupDialogs, usePickups } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LivePickupRequests } from './components/LivePickups.jsx'
 
-export default function PickupRequests({ readOnly }) {
+function SamplePickupRequests({ readOnly }) {
   const { pickups, stations } = usePickups()
   const toast = useToast()
   const navigate = useNavigate()
@@ -93,4 +95,9 @@ export default function PickupRequests({ readOnly }) {
       )}
     </>
   )
+}
+
+// api mode: the same screen on the server's pickups
+export default function PickupRequests(props) {
+  return USE_API ? <LivePickupRequests {...props} /> : <SamplePickupRequests {...props} />
 }

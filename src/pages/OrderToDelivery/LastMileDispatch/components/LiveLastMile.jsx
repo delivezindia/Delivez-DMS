@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext.jsx'
 import { permOf } from '@/config/permissions.js'
 import { exceptionsApi, lastMileApi } from '@/services/dmsApi.js'
 import { Badge, Button, Card, Empty, Field, Grid, LinkBtn, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
-import { fT, inr, plural } from '@/utils/format.js'
+import { fD, fT, inr, plural } from '@/utils/format.js'
 import { Bar, selCls } from './parts.jsx'
 import { ReverseCard } from './LiveReverse.jsx'
 
@@ -165,7 +165,7 @@ export function LiveStation({ readOnly }) {
                   <Td><input type="checkbox" className="size-4" aria-label={`Select ${o.orderId}`} disabled={readOnly || Boolean(o.blocked)} checked={sel.includes(o.orderId)} onChange={(e) => setSel((s) => (e.target.checked ? [...s, o.orderId] : s.filter((x) => x !== o.orderId)))} /></Td>
                   <Td><span className="font-mono">{o.awb || o.orderId}</span><br /><small className="font-mono text-muted">{o.orderId}</small>
                     {o.attempts > 0 && <><br /><small className="font-semibold text-accent">Attempt {o.attempts + 1} · last: {o.lastFail}</small></>}
-                    {(o.reattemptOn || o.addressChanged) && <><br /><small className="text-muted">{o.addressChanged ? 'Address updated · ' : ''}{o.reattemptOn ? `Re-attempt ${o.reattemptOn}${o.slot ? ` · ${o.slot}` : ''}` : ''}</small></>}
+                    {(o.reattemptOn || o.addressChanged) && <><br /><small className="text-muted">{o.addressChanged ? 'Address updated · ' : ''}{o.reattemptOn ? `Re-attempt ${fD(`${o.reattemptOn}T00:00`)}${o.slot ? ` · ${o.slot}` : ''}` : ''}</small></>}
                     {o.blocked && <><br /><small className="font-semibold text-accent">{o.blocked}</small></>}
                   </Td>
                   <Td>{o.area || o.city}</Td>
@@ -382,8 +382,8 @@ function CounterModal({ c, setC, toast, onDone }) {
     if (c.idLast4 && !/^\d{4}$/.test(c.idLast4)) return setC({ ...c, err: 'Enter only the last 4 digits of the ID' })
     if (o.otpOnOrder && !/^\d{4,8}$/.test(c.otp.trim())) return setC({ ...c, err: 'Ask the customer for the delivery OTP' })
     try {
-      await exceptionsApi.handover(o.id, { receiverName: c.rcv.trim(), relation: c.rel, ...(c.idLast4 ? { idType: c.idType, idLast4: c.idLast4 } : {}), ...(o.payment === 'COD' ? { payMode: c.pm } : {}), ...(c.otp.trim() ? { otp: c.otp.trim() } : {}) })
-      toast(`${o.awb || o.orderId} collected at counter`)
+      const r = await exceptionsApi.handover(o.id, { receiverName: c.rcv.trim(), relation: c.rel, ...(c.idLast4 ? { idType: c.idType, idLast4: c.idLast4 } : {}), ...(o.payment === 'COD' ? { payMode: c.pm } : {}), ...(c.otp.trim() ? { otp: c.otp.trim() } : {}) })
+      toast(r?.closed ? r.message : `${o.awb || o.orderId} collected at counter`, Boolean(r?.closed)) // closed in OMS meanwhile: the server's reason
       close()
       onDone()
     } catch (e) { setC((x) => x && { ...x, err: e.message }) }
@@ -391,7 +391,7 @@ function CounterModal({ c, setC, toast, onDone }) {
   const rto = () => run(async () => {
     try {
       const r = await exceptionsApi.counterRto(o.id)
-      toast(`${o.awb || o.orderId} return to origin${r.wms?.wmsReturnNo ? ` · WMS ${r.wms.wmsReturnNo}` : ''}`, true)
+      toast(r?.closed ? r.message : `${o.awb || o.orderId} return to origin${r.wms?.wmsReturnNo ? ` · WMS ${r.wms.wmsReturnNo}` : ''}`, true)
       close()
       onDone()
     } catch (e) { setC((x) => x && { ...x, err: e.message }) }

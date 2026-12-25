@@ -328,6 +328,17 @@ export const reverseApi = {
   ship: (no) => api(rvPath(no, 'ship'), { method: 'POST' }),
 }
 
+// Sidebar badges: live work-queue counts for the menus the role can view, keyed by sub-menu path
+export const menuApi = {
+  counts: () => api('/menu-counts'),
+}
+
+// Header inboxes (Approval inbox, Task inbox, Notifications) on live data; an approval decision is saved for everyone
+export const inboxApi = {
+  get: () => api('/inbox'),
+  decide: (key, decision) => api(`/approvals/${encodeURIComponent(key)}/decision`, { method: 'POST', body: { decision } }),
+}
+
 // Control Tower (step E2): network overview, hub picker and one hub's board
 export const towerApi = {
   overview: (query) => api('/tower/overview', { query }),
@@ -349,4 +360,34 @@ export const alertsApi = {
   assign: (key, body, query) => api(alertPath(key, 'assign'), { method: 'POST', body, query }),
   escalate: (key, query) => api(alertPath(key, 'escalate'), { method: 'POST', body: {}, query }),
   resolve: (key, body, query) => api(alertPath(key, 'resolve'), { method: 'POST', body, query }),
+}
+
+// Pickup management (step P): merchant pickups, the first mile
+const pkPath = (no, step) => `/pickups/${encodeURIComponent(no)}/${step}`
+const post = (path, body) => api(path, { method: 'POST', body: body || {} })
+export const pickupApi = {
+  list: (hubId) => api('/pickups', { query: hubId ? { hubId } : {} }),
+  create: (body) => post('/pickups', body),
+  approve: (no) => post(pkPath(no, 'approve')),
+  schedule: (no, body) => post(pkPath(no, 'schedule'), body),
+  fail: (no, body) => post(pkPath(no, 'fail'), body),
+  editFailure: (no, body) => api(pkPath(no, 'failure'), { method: 'PUT', body }),
+  retry: (no) => post(pkPath(no, 'retry')),
+  escalate: (no) => post(pkPath(no, 'escalate')),
+  scan: (no, barcode) => post(pkPath(no, 'scan'), { barcode }),
+  condition: (no, barcode, cond) => post(pkPath(no, 'condition'), { barcode, cond }),
+  confirm: (no, short) => post(pkPath(no, 'confirm'), { short }),
+  allocate: (hubId) => post('/pickups/allocate', hubId ? { hubId } : {}),
+  handover: (hubId, riderCode) => post('/pickups/handover', { hubId, riderCode }),
+  consolidate: (hubId, ids) => post('/pickup-bulks', { hubId, ids }),
+  assignBulk: (no, body) => post(`/pickup-bulks/${encodeURIComponent(no)}/assign`, body),
+  schedules: () => api('/pickup-schedules'),
+  generate: () => post('/pickup-schedules/generate'),
+  editSchedule: (id, body) => api(`/pickup-schedules/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+  reserve: (id) => post(`/pickup-schedules/${encodeURIComponent(id)}/reserve`),
+  setActive: (id, on) => api(`/pickup-schedules/${encodeURIComponent(id)}/active`, { method: 'PUT', body: { on } }),
+  merchants: () => api('/pickup-merchants'),
+  hold: (id) => post(`/pickup-merchants/${encodeURIComponent(id)}/hold`),
+  release: (id) => post(`/pickup-merchants/${encodeURIComponent(id)}/release`),
+  notify: (id) => post(`/pickup-merchants/${encodeURIComponent(id)}/notify`),
 }

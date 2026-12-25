@@ -4,10 +4,12 @@ import { bump } from '@/data/store.js'
 import { Button, Card, Empty, PageHead, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
 import { PickupBadge, usePickupDialogs, usePickups } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveFailedPickups } from './components/LivePickups.jsx'
 
 const selCls = 'min-h-[42px] rounded-lg border-[1.5px] border-line bg-white px-2.5'
 
-export default function FailedPickups({ readOnly }) {
+function SampleFailedPickups({ readOnly }) {
   const { pickups } = usePickups()
   const toast = useToast()
   const { openFail, modal } = usePickupDialogs()
@@ -79,4 +81,9 @@ export default function FailedPickups({ readOnly }) {
       {modal}
     </>
   )
+}
+
+// api mode: the same screen on the server's pickups
+export default function FailedPickups(props) {
+  return USE_API ? <LiveFailedPickups {...props} /> : <SampleFailedPickups {...props} />
 }

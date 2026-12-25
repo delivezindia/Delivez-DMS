@@ -7,11 +7,13 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Field, Kpis, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { plural } from '@/utils/format.js'
 import { VehicleOptions, usePickups } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBulkPickup } from './components/LivePickups.jsx'
 
 const runPickups = (b) => b.ids.map((id) => PICKUPS.find((p) => p.id === id)).filter(Boolean)
 const sumWt = (L) => L.reduce((a, p) => a + p.wt, 0)
 
-export default function BulkPickup({ readOnly }) {
+function SampleBulkPickup({ readOnly }) {
   const { pickups, stations } = usePickups()
   const toast = useToast()
   const [dlg, setDlg] = useState(null)
@@ -107,4 +109,9 @@ export default function BulkPickup({ readOnly }) {
       )}
     </>
   )
+}
+
+// api mode: the same screen on the server's pickups
+export default function BulkPickup(props) {
+  return USE_API ? <LiveBulkPickup {...props} /> : <SampleBulkPickup {...props} />
 }

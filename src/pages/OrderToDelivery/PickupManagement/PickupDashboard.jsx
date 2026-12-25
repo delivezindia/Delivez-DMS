@@ -7,10 +7,12 @@ import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Field, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { plural } from '@/utils/format.js'
 import { CargoCell, PickupBadge, usePickups } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LivePickupDashboard } from './components/LivePickups.jsx'
 
 const STATS = ['Pending', 'Assigned', 'Completed', 'Missed']
 
-export default function PickupDashboard({ readOnly }) {
+function SamplePickupDashboard({ readOnly }) {
   const { pickups, stations } = usePickups()
   const toast = useToast()
   const [f, setF] = useState({ stn: '', st: '', mer: '' })
@@ -121,4 +123,9 @@ export default function PickupDashboard({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the same screen on the server's pickups
+export default function PickupDashboard(props) {
+  return USE_API ? <LivePickupDashboard {...props} /> : <SamplePickupDashboard {...props} />
 }

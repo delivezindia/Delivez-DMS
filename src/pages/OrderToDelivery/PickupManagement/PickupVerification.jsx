@@ -4,11 +4,13 @@ import { PKCOND } from '@/data/pickups.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Empty, Field, Grid, Kpis, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { usePickups } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LivePickupVerification } from './components/LivePickups.jsx'
 
 const SHORT = ['Merchant handed fewer packages', 'Packages not ready', 'Package rejected for damage']
 const SUB = 'Scan each package at the merchant, record its condition and confirm handover with the merchant’s OTP.'
 
-export default function PickupVerification({ readOnly }) {
+function SamplePickupVerification({ readOnly }) {
   const { pickups } = usePickups()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
@@ -124,4 +126,9 @@ export default function PickupVerification({ readOnly }) {
       </Grid>
     </>
   )
+}
+
+// api mode: the same screen on the server's pickups
+export default function PickupVerification(props) {
+  return USE_API ? <LivePickupVerification {...props} /> : <SamplePickupVerification {...props} />
 }

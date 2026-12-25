@@ -1,64 +1,69 @@
-// Notifications, approvals and tasks for the current scope: one source for the header inboxes (approval,
+// Notifications, approvals and tasks for the signed-in user's scope: one source for the header inboxes (approval,
 // task and notification panels) and for Control Tower › Notifications & approvals.
-// Approval decisions are kept for the session; approving an RTO approval returns the shipment to origin.
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useTower } from '@/pages/Overview/ControlTower/components/shared.jsx'
-import { useAuth } from '@/context/AuthContext.jsx'
-import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
-import { HOUR } from '@/data/network.js'
-import { MFS } from '@/data/hub.js'
-import { inr } from '@/utils/format.js'
+// Live from the DMS backend (GET /inbox): approvals wait until someone decides them (saved for everyone;
+// approving an RTO approval returns the shipment to origin), tasks are open work per step, and the
+// notifications are the last 48 h of trip departures, hub arrivals, deliveries, failed attempts and RTOs.
+// Loaded when a header mounts, again on page change (at most every 10 s), when the tab comes back into view,
+// after a decision, and every 60 s while it is open. The read mark stays on this device.
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useLocation } from 'react-router-dom'
+import { inboxApi } from '@/services/dmsApi.js'
+import { refreshMenuCounts } from '@/data/menuCounts.js'
 
-/* ---------- decisions and read state (shared by every component) ---------- */
-// Decisions live with the in-memory sample data, so a reload resets both together (the read mark stays on this device).
-const KEY = 'dms_approvals'
 const SEEN_KEY = 'dms_notif_seen'
-localStorage.removeItem(KEY) // decisions saved by earlier builds no longer match the reseeded data
-let decisions = {}
+localStorage.removeItem('dms_approvals') // decisions kept on the device by earlier builds: decisions are on the server now
+const EVERY_MS = 60_000
+const MIN_GAP_MS = 10_000
+
+/* ---------- one shared copy for every component ---------- */
+let data = { approvals: [], tasks: {}, events: [] }
 let seen = +localStorage.getItem(SEEN_KEY) || 0
 let ver = 0
+let at = 0
+let busy = null
 const subs = new Set()
 const emit = () => {
   ver++
   subs.forEach((f) => f())
 }
+const ms = (v) => (v ? new Date(v).getTime() : 0)
+
+const load = (force = false) => {
+  if (busy || (!force && Date.now() - at < MIN_GAP_MS)) return busy
+  busy = inboxApi
+    .get()
+    .then((d) => {
+      data = {
+        approvals: (d?.approvals || []).map((a) => ({ ...a, t: ms(a.t) })),
+        tasks: d?.tasks || {},
+        events: (d?.events || []).map((e) => ({ ...e, t: ms(e.t) })),
+      }
+      at = Date.now()
+      emit()
+    })
+    .catch(() => {}) // a failed load keeps the last inbox; the next one tries again
+    .finally(() => { busy = null })
+  return busy
+}
+
+let timer = 0
+const onShow = () => document.visibilityState === 'visible' && load()
 const subscribe = (f) => {
   subs.add(f)
-  return () => subs.delete(f)
+  if (subs.size === 1) {
+    load(true)
+    timer = setInterval(() => document.visibilityState === 'visible' && load(true), EVERY_MS)
+    document.addEventListener('visibilitychange', onShow)
+  }
+  return () => {
+    subs.delete(f)
+    if (!subs.size) {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onShow)
+    }
+  }
 }
 const useInboxVersion = () => useSyncExternalStore(subscribe, () => ver, () => ver)
-
-/* ---------- what can be decided ---------- */
-// Each approval: id (decision key), ref (the record), kind, t, text, to (where to look), order.
-// Trips and transfers follow the control tower scope (artifact TR() and STO()).
-function approvalsOf({ orders, T: trips, drs, returns, STO: transfers }) {
-  const L = []
-  trips
-    .filter((t) => t.sealOk === false)
-    .forEach((t) => L.push({ id: `SEAL:${t.id}`, ref: t.id, kind: 'Seal exception', t: t.arr, text: `${t.id} arrived at ${t.to} with seal ${t.sealIn || '?'} instead of ${t.seal}`, to: '/transport-management/line-haul-and-feeder-trips' }))
-  transfers
-    .filter((x) => x.st === 'Received with variance')
-    .forEach((x) => L.push({ id: `STO:${x.id}`, ref: x.id, kind: 'Transfer write-off', t: x.arr, text: `${x.id}: write off ${x.short ?? 0} units short or damaged (${x.from} → ${x.to})`, to: '/hub-operations/stock-transfers' }))
-  drs
-    .filter((d) => d.st === 'Closed' && d.cash < d.cashExp)
-    .forEach((d) => L.push({ id: `CASH:${d.id}`, ref: d.id, kind: 'COD cash short', t: d.ct, text: `${d.id} · ${d.rider} deposited ${inr(d.cash)} of ${inr(d.cashExp)}`, to: '/lastmile-dispatch/manual-dispatch' }))
-  orders
-    .filter((o) => o.st === 'NDR' && o.att >= 2)
-    .forEach((o) =>
-      L.push({ id: `RTO:${o.id}:${o.att}`, ref: o.awb || o.id, kind: 'RTO approval', t: o.ndr?.t, text: `${o.awb}: ${o.att} failed attempts (${o.ndr?.r ?? '—'}). Approve return to origin?`, to: '/exceptions-ndr/failed-deliveries', order: o.id, ent: o }),
-    )
-  returns
-    .filter((r) => r.st === 'QC failed')
-    .forEach((r) => L.push({ id: `QC:${r.id}`, ref: r.id, kind: 'Refund rejection', t: r.t, text: `${r.id}: doorstep QC failed. Confirm refund rejection to OMS`, to: '/returns-rto/returns-and-exchanges' }))
-  return L.sort((a, b) => (b.t || 0) - (a.t || 0))
-}
-
-/* ---------- notifications ---------- */
-const eventsOf = (orders, now) =>
-  orders
-    .flatMap((o) => o.ev.filter((e) => ['DEL', 'NDR', 'RTO', 'LH', 'INB'].includes(e.s) && now - e.t < 48 * HOUR).map((e) => ({ ...e, o })))
-    .sort((a, b) => b.t - a.t)
-    .slice(0, 20)
 
 /* ---------- tasks ---------- */
 export const TASK_DEFS = [
@@ -75,47 +80,28 @@ export const TASK_DEFS = [
 ]
 
 export function useInbox() {
-  const net = useTower()
-  const { user } = useAuth()
   const v = useInboxVersion()
+  const { pathname } = useLocation()
+  useEffect(() => { load() }, [pathname]) // an action on one screen shows in the inboxes after moving on
 
-  const all = useMemo(() => approvalsOf(net), [net])
-  const events = useMemo(() => eventsOf(net.orders, Date.now()), [net])
-  // `v` re-renders this hook when a decision is made anywhere (header or page).
-  const pending = all.filter((a) => !decisions[a.id])
-  const tasks = useMemo(() => {
-    const c = (st) => net.orders.filter((o) => o.st === st).length
-    const ids = new Set(net.orders.map((o) => o.id))
-    const st = Object.fromEntries(net.orders.map((o) => [o.id, o.st]))
-    const n = {
-      awb: c('NEW'),
-      bag: c('RTD'),
-      plan: MFS.filter((m) => !m.trip && FCS[m.fc] && m.ids.some((i) => ids.has(i))).length,
-      dep: net.T.filter((t) => t.st === 'Planned').length,
-      inb: c('INB'),
-      sort: c('DS'),
-      close: net.drs.filter((d) => d.st === 'Open' && d.ids.every((i) => st[i] !== 'OFD')).length,
-      ndr: c('NDR'),
-      rev: net.returns.filter((r) => r.st === 'Pickup scheduled').length,
-      sto: net.STO.filter((x) => x.st === 'Draft').length,
-    }
-    return TASK_DEFS.map(([k, text, go]) => ({ k, text, go, count: n[k] }))
-  }, [net])
+  // `v` re-renders this hook when the inbox loads or a decision is made anywhere (header or page).
+  const { approvals: pending, events } = data
+  const tasks = useMemo(() => TASK_DEFS.map(([k, text, go]) => ({ k, text, go, count: Number(data.tasks[k]) || 0 })), [v]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Approve or reject. Returns an error message, or '' when done.
-  const decide = useCallback(
-    async (a, d) => {
-      if (d === 'Approved' && a.kind === 'RTO approval' && a.ent?.st === 'NDR') {
-        // Artifact apOk: the approval inbox returns the shipment to origin directly.
-        const { rto } = await import('@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js')
-        rto(a.ent, 'RTO approved from approval inbox')
-      }
-      decisions = { ...decisions, [a.id]: { d, t: Date.now(), by: user?.name || 'Demo user' } }
-      emit()
-      return ''
-    },
-    [user],
-  )
+  const decide = useCallback(async (a, d) => {
+    try {
+      await inboxApi.decide(a.id, d)
+    } catch (e) {
+      load(true)
+      return e?.message || 'Cannot reach the server. Check your connection and try again.' // the API's own wording
+    }
+    data = { ...data, approvals: data.approvals.filter((x) => x.id !== a.id) }
+    emit()
+    load(true)
+    refreshMenuCounts() // an approved RTO leaves the NDR queue
+    return ''
+  }, [])
   const markAllRead = useCallback(() => {
     seen = Date.now()
     localStorage.setItem(SEEN_KEY, String(seen))

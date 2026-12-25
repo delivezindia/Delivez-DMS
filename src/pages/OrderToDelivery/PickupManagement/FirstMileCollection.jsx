@@ -3,8 +3,10 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { usePickups } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveFirstMileCollection } from './components/LivePickups.jsx'
 
-export default function FirstMileCollection({ readOnly }) {
+function SampleFirstMileCollection({ readOnly }) {
   const { pickups } = usePickups()
   const toast = useToast()
   const runs = {}
@@ -47,4 +49,9 @@ export default function FirstMileCollection({ readOnly }) {
       )}
     </>
   )
+}
+
+// api mode: the same screen on the server's pickups
+export default function FirstMileCollection(props) {
+  return USE_API ? <LiveFirstMileCollection {...props} /> : <SampleFirstMileCollection {...props} />
 }

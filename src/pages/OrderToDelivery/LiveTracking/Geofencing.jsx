@@ -1,4 +1,6 @@
 import { STATIONS } from '@/config/scope.js'
+import { USE_API } from '@/config/env.js'
+import { saveOpsRule } from '@/pages/System/Administration/services/opsRules.js'
 import { RIDERS } from '@/data/network.js'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
@@ -11,6 +13,17 @@ export default function Geofencing({ readOnly }) {
   const { orders, stations } = useNetwork()
   const toast = useToast()
   const br = podBreaches(orders)
+  // api mode: the tolerance is the server's (shared with Administration › Rules); a refused value goes back
+  const saveTol = async (el) => {
+    if (+el.value === RULE.gpsTol) return
+    if (!USE_API) {
+      setTol(el.value)
+      return toast('Rule saved')
+    }
+    const r = await saveOpsRule('gpsTol', el.value)
+    if (r.err) el.value = RULE.gpsTol
+    toast(r.err || r.msg, !!r.err)
+  }
 
   return (
     <>
@@ -31,7 +44,7 @@ export default function Geofencing({ readOnly }) {
         <Card title="POD location check">
           <p className="mb-2 text-[13.5px] text-muted">Deliveries marked more than the tolerance away from the geocoded address.</p>
           <Field label="Tolerance (km)">
-            <input type="number" min="0.1" step="0.1" className={`${inputCls} max-w-[140px]`} key={RULE.gpsTol} defaultValue={RULE.gpsTol} disabled={readOnly} onBlur={(e) => { if (+e.target.value === RULE.gpsTol) return; setTol(e.target.value); toast('Rule saved') }} />
+            <input type="number" min="0.1" step="0.1" className={`${inputCls} max-w-[140px]`} key={RULE.gpsTol} defaultValue={RULE.gpsTol} disabled={readOnly} onBlur={(e) => saveTol(e.target)} />
           </Field>
             <Table empty cols={['Shipment', 'Rider', 'Distance from address#', 'When']}>
               {br.map(({ o, km }) => (

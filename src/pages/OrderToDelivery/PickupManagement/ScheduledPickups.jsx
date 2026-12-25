@@ -7,8 +7,10 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Field, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { plural } from '@/utils/format.js'
 import { Sub, VehicleOptions, usePickups } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveScheduledPickups } from './components/LivePickups.jsx'
 
-export default function ScheduledPickups({ readOnly }) {
+function SampleScheduledPickups({ readOnly }) {
   const { pickups, stations } = usePickups()
   const toast = useToast()
   const navigate = useNavigate()
@@ -145,4 +147,9 @@ export default function ScheduledPickups({ readOnly }) {
       )}
     </>
   )
+}
+
+// api mode: the same screen on the server's pickups
+export default function ScheduledPickups(props) {
+  return USE_API ? <LiveScheduledPickups {...props} /> : <SampleScheduledPickups {...props} />
 }

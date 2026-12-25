@@ -115,7 +115,7 @@ export default function Navigation({ hidden: collapsed, mobileOpen, onCloseMobil
   const { pathname } = useLocation()
   const { user } = useAuth()
   useStoreVersion() // permission overrides from Administration › Permissions
-  const menuCount = useMenuCount() // sidebar badges (some follow the header scope)
+  const menuCount = useMenuCount() // sidebar badges (live counts in the user's access scope)
   const { mod: activeMod, sub: activeSub } = findLocation(pathname)
   const activeId = activeMod?.id ?? null
   const [openId, setOpenId] = useState(activeId) // the one expanded module

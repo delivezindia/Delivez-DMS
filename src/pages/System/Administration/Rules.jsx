@@ -8,6 +8,7 @@ import { CHN, OPTS, setOpt } from '@/pages/OrderToDelivery/ExceptionsNdr/service
 import { Card, Field, Grid, LinkBtn, PageHead, Table, Td, useToast } from '@/components/ui'
 import { setRule, setSlaH } from './services/admin.js'
 import { loadRules, saveNdrRule, saveSlaHours } from './services/adminRemote.js'
+import { OPS, saveOpsRule } from './services/opsRules.js'
 import { ChgInput, Frm, say } from './components/shared.jsx'
 
 /* ---------- Rules (artifact ad-rules) ---------- */
@@ -18,8 +19,9 @@ const G = {
   'Proof of delivery': [['photoCod', 'Photo needed for COD from (₹)', { min: 0, step: 500 }], ['sigVal', 'Signature needed from value (₹)', { min: 0, step: 1000 }]],
 }
 const CK = { Exceptions: ['autoRto', 'Move to RTO automatically after the last attempt'], 'Proof of delivery': ['otpAll', 'OTP required on every delivery'] }
-// api mode: these rules are the server's (settings "ndr.rules" and "sla.delivery"); the rest stay on this device
-const SRV = new Set(['maxAtt', 'autoRto'])
+// api mode: every rule here is the server's: "ndr.rules", "sla.delivery" and "ops.rules" (the other 7)
+const NDR = new Set(['maxAtt', 'autoRto'])
+const SRV = new Set([...NDR, ...OPS])
 
 export default function Rules({ readOnly }) {
   useNetwork()
@@ -43,8 +45,15 @@ export default function Rules({ readOnly }) {
     if (!r.err) setSrv((s) => apply(s, r))
     say(toast, r)
   }
-  const ruleVal = (k) => (USE_API && SRV.has(k) ? (srv ? (k === 'autoRto' ? (srv.autoRto ? 1 : 0) : srv[k]) : '') : RULE[k])
-  const setR = (k, v) => (USE_API && SRV.has(k) ? run(saveNdrRule(k, v), (s, r) => ({ ...s, ...r.rule })) : say(toast, setRule(k, v)))
+  const srvVal = (k) => {
+    const v = NDR.has(k) ? srv[k] : srv.ops[k]
+    return typeof v === 'boolean' ? (v ? 1 : 0) : v
+  }
+  const ruleVal = (k) => (USE_API && SRV.has(k) ? (srv ? srvVal(k) : '') : RULE[k])
+  const setR = (k, v) => {
+    if (!USE_API || !SRV.has(k)) return say(toast, setRule(k, v))
+    return NDR.has(k) ? run(saveNdrRule(k, v), (s, r) => ({ ...s, ...r.rule })) : run(saveOpsRule(k, v), (s, r) => ({ ...s, ops: r.ops }))
+  }
   const slaVal = (k) => (USE_API ? (srv ? srv.hours[k] : '') : SLA_H[k])
   const setH = (k, v) => (USE_API ? run(saveSlaHours(k, v), (s, r) => ({ ...s, hours: r.hours })) : say(toast, setSlaH(k, v)))
   const off = (k) => readOnly || (USE_API && SRV.has(k) && lock)

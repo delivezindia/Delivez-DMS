@@ -67,7 +67,7 @@ export function RevModal({ r, reasons, onClose, onDone }) {
   }
   return (
     <Modal title={`Pickup ${r.returnNo} · ${r.type}`} onClose={onClose} footer={<><Button variant="red" onClick={fail}>QC failed · cancel pickup</Button><Button variant="primary" onClick={ok}>QC passed · picked up</Button></>}>
-      <p className="mb-3 text-[14.5px]">{r.customer} · {r.address}{r.city ? `, ${r.city}` : ''}{r.pincode ? ` ${r.pincode}` : ''}<br /><small className="text-muted">Reason: {r.reason || '—'} · rider {r.rider?.name || '—'}{r.phoneMasked ? ` · ${r.phoneMasked}` : ''}</small></p>
+      <p className="mb-3 text-[14.5px]">{r.customer} · {place(r)}{r.pincode ? ` ${r.pincode}` : ''}<br /><small className="text-muted">Reason: {r.reason || '—'} · rider {r.rider?.name || '—'}{r.phoneMasked ? ` · ${r.phoneMasked}` : ''}</small></p>
       {r.item && <p className="mb-3 text-[14px]"><small className="text-muted">Item</small><br />{r.item}</p>}
       <fieldset className="mb-3 rounded-lg border border-line px-3 pb-2">
         <legend className="px-1 text-[13.5px] font-semibold">Doorstep QC</legend>
@@ -104,7 +104,7 @@ function AssignModal({ r, riders, onClose, onDone }) {
   })
   return (
     <Modal title={`Assign ${r.returnNo}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={go}>Assign rider</Button></>}>
-      <p className="mb-3 text-[14.5px]">{r.type} · {r.customer}<br /><small className="text-muted">{r.address}{r.city ? `, ${r.city}` : ''}{r.pincode ? ` ${r.pincode}` : ''}{r.attempts ? ` · ${r.attempts} failed attempt${r.attempts > 1 ? 's' : ''}${r.lastFailure ? `: ${r.lastFailure}` : ''}` : ''}</small></p>
+      <p className="mb-3 text-[14.5px]">{r.type} · {r.customer}<br /><small className="text-muted">{place(r)}{r.pincode ? ` ${r.pincode}` : ''}{r.attempts ? ` · ${r.attempts} failed attempt${r.attempts > 1 ? 's' : ''}${r.lastFailure ? `: ${r.lastFailure}` : ''}` : ''}</small></p>
       {riders.length ? (
         <Field label="Rider"><select className={inputCls} value={code} onChange={(e) => { setCode(e.target.value); setErr('') }}>{riders.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}</select></Field>
       ) : <p className="text-[14.5px] text-muted">No active riders at this station. Add a rider first.</p>}
@@ -112,6 +112,9 @@ function AssignModal({ r, riders, onClose, onDone }) {
     </Modal>
   )
 }
+
+// address and city, without a stray comma when either is blank
+const place = (r) => [r.address, r.city].filter(Boolean).join(', ')
 
 const useShip = (load) => {
   const toast = useToast()
@@ -180,7 +183,7 @@ export function LiveReversePickup({ readOnly }) {
               <tr key={r.returnNo}>
                 <Td><span className="font-mono">{r.returnNo}</span><br /><small className="text-muted">linked to {r.orderId || '—'}</small></Td>
                 <Td><small>{r.item}</small></Td>
-                <Td><small>{r.address}{r.city ? `, ${r.city}` : ''}{r.pincode ? `, ${r.pincode}` : ''}</small></Td>
+                <Td><small>{[place(r), r.pincode].filter(Boolean).join(', ')}</small></Td>
                 <Td className="whitespace-nowrap">{r.slot ? slotOf(r) : fT(new Date(r.createdAt).getTime() + 20 * 36e5)}</Td>
                 <Td>{r.rider?.name || (readOnly ? '' : (
                   <select className={selCls} value="" onChange={(e) => e.target.value && assign(r, e.target.value)} aria-label="Crew">
