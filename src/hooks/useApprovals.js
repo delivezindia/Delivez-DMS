@@ -4,11 +4,12 @@
 // approving an RTO approval returns the shipment to origin), tasks are open work per step, and the
 // notifications are the last 48 h of trip departures, hub arrivals, deliveries, failed attempts and RTOs.
 // Loaded when a header mounts, again on page change (at most every 10 s), when the tab comes back into view,
-// after a decision, and every 60 s while it is open. The read mark stays on this device.
+// after a decision or any change saved on the server, and every 60 s while it is open. The read mark stays on this device.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
-import { inboxApi } from '@/services/dmsApi.js'
+import { DMS_WRITE, inboxApi } from '@/services/dmsApi.js'
 import { refreshMenuCounts } from '@/data/menuCounts.js'
+import { onUserReset } from '@/services/userReset.js'
 
 const SEEN_KEY = 'dms_notif_seen'
 localStorage.removeItem('dms_approvals') // decisions kept on the device by earlier builds: decisions are on the server now
@@ -21,6 +22,8 @@ let seen = +localStorage.getItem(SEEN_KEY) || 0
 let ver = 0
 let at = 0
 let busy = null
+let again = false // a forced load asked for while one was running: it may have read the inbox before the change
+let gen = 0 // bumped at sign-out: a load started for the previous user is dropped
 const subs = new Set()
 const emit = () => {
   ver++
@@ -29,10 +32,16 @@ const emit = () => {
 const ms = (v) => (v ? new Date(v).getTime() : 0)
 
 const load = (force = false) => {
-  if (busy || (!force && Date.now() - at < MIN_GAP_MS)) return busy
+  if (busy) {
+    if (force) again = true
+    return busy
+  }
+  if (!force && Date.now() - at < MIN_GAP_MS) return busy
+  const g = gen
   busy = inboxApi
     .get()
     .then((d) => {
+      if (g !== gen) return
       data = {
         approvals: (d?.approvals || []).map((a) => ({ ...a, t: ms(a.t) })),
         tasks: d?.tasks || {},
@@ -42,24 +51,47 @@ const load = (force = false) => {
       emit()
     })
     .catch(() => {}) // a failed load keeps the last inbox; the next one tries again
-    .finally(() => { busy = null })
+    .finally(() => {
+      busy = null
+      if (again) { again = false; load(true) }
+    })
   return busy
 }
 
+// sign-out: the next user starts with an empty inbox and no read mark of the previous user's
+export function reset() {
+  gen++
+  data = { approvals: [], tasks: {}, events: [] }
+  seen = 0
+  localStorage.removeItem(SEEN_KEY)
+  at = 0
+  again = false
+  emit()
+  // still on screen (another account took over the tab): load for the new user once the screens have updated
+  setTimeout(() => subs.size && load(true), 0)
+}
+onUserReset(reset)
+
 let timer = 0
+let soon = 0
 const onShow = () => document.visibilityState === 'visible' && load()
+// a change saved anywhere (a decision on a page, an RTO, a dispatch) reloads the inbox once per burst
+const onWrite = () => { clearTimeout(soon); soon = setTimeout(() => load(true), 400) }
 const subscribe = (f) => {
   subs.add(f)
   if (subs.size === 1) {
     load(true)
     timer = setInterval(() => document.visibilityState === 'visible' && load(true), EVERY_MS)
     document.addEventListener('visibilitychange', onShow)
+    window.addEventListener(DMS_WRITE, onWrite)
   }
   return () => {
     subs.delete(f)
     if (!subs.size) {
       clearInterval(timer)
+      clearTimeout(soon)
       document.removeEventListener('visibilitychange', onShow)
+      window.removeEventListener(DMS_WRITE, onWrite)
     }
   }
 }

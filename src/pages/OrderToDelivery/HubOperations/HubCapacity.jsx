@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveHubCapacity } from './components/LiveHub.jsx'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { NETWORK } from '@/data/network.js'
 import { bayOf, zoneOf } from '@/data/hub.js'
@@ -20,7 +22,11 @@ function Row({ n, k, store, cs, stage, cst, crewP, crewN, vf, vn }) {
   )
 }
 
-export default function HubCapacity() {
+export default function HubCapacity(props) {
+  return USE_API ? <LiveHubCapacity {...props} /> : <SampleHubCapacity {...props} />
+}
+
+function SampleHubCapacity() {
   const { stns, cityOK } = useHub()
   const fcs = Object.keys(FCS).filter((k) => cityOK(FCS[k].city))
   // Artifact fScope(): station vehicles of the scoped stations, hub vehicles of the scoped cities.

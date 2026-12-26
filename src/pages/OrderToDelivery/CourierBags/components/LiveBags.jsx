@@ -4,11 +4,12 @@
 // manifest is made in Outbound dispatch). Build board sends a closed bag to Bag sealing instead of a random seal.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { bagApi } from '@/services/dmsApi.js'
+import { bagApi, bagCaseApi } from '@/services/dmsApi.js'
 import { Badge, Button, Card, Empty, Field, Grid, Kpis, LinkBtn, PageHead, Td, inputCls, useToast } from '@/components/ui'
 import { HT, KV, Sub, beep } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { once } from '@/pages/OrderToDelivery/LastMileDispatch/components/LiveLastMile.jsx'
 import { fT, plural } from '@/utils/format.js'
+import { useScanQueue } from '@/hooks/useScanQueue.js'
 import { BagSvg, P, Timeline, UBar, useName } from './parts.jsx'
 
 // screen state kept while moving between the bag screens (the reference's BAG_UI)
@@ -129,6 +130,7 @@ export function LiveBagFilling({ readOnly }) {
   const L = useBagList()
   const toast = useToast()
   const run = useRun()
+  const scanQ = useScanQueue()
   const ref = useRef(null)
   const [v, setV] = useState('')
   const [, setTick] = useState(0)
@@ -142,23 +144,29 @@ export function LiveBagFilling({ readOnly }) {
   UI.fill = m.no
   const el = E.d?.rows || []
   const z = UI.fz || {}
-  const scan = (raw) => run(async () => {
+  // a scanner sends the next code at once: the field clears at once and every code is queued, in order
+  scanQ.scan = async (raw) => {
     const val = String(raw || '').trim().toUpperCase()
     UI.fz = {}
-    if (!val) return
-    try {
-      const r = await bagApi.scan(m.no, val)
-      L.put(r.bag)
-      UI.fz = { ok: `${r.item?.trackingNo || val} added · ${r.bag.wt} kg` }
-      beep(true)
-    } catch (e) {
-      UI.fz = { err: e.message }
-      beep(false)
+    if (val) {
+      try {
+        const r = await bagApi.scan(m.no, val)
+        L.put(r.bag)
+        UI.fz = { ok: `${r.item?.trackingNo || val} added · ${r.bag.wt} kg` }
+        beep(true)
+      } catch (e) {
+        UI.fz = { err: e.message }
+        beep(false)
+      }
     }
-    setV('')
     setTick((t) => t + 1)
     setTimeout(() => ref.current?.focus(), 0)
-  })
+  }
+  scanQ.onError = (e) => { UI.fz = { err: e.message }; setTick((t) => t + 1) }
+  const scan = (raw) => {
+    setV('')
+    scanQ.push(raw)
+  }
   const remove = (code) => run(async () => {
     try { L.put((await bagApi.remove(m.no, code)).bag) } catch (e) { toast(e.message, true) }
   })
@@ -628,3 +636,79 @@ export function LiveCustodyTrail() {
   )
 }
 
+
+/* ───────────────────────── Discrepancy investigation ───────────────────────── */
+// cases from the server (Backend src/dms/services/bagCases.js): receiving seal / count exceptions and late trips open
+// them; Report a lost bag opens one by hand. Same card, owner list and resolutions as the reference.
+function CaseTrail({ no }) {
+  const [open, setOpen] = useState(false)
+  const D = useAsync(() => (open ? bagApi.get(no) : Promise.resolve(null)), [open, no])
+  return (
+    <details className="mb-2" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold">Custody trail</summary>
+      <div className="mt-2">{D.d ? <Timeline events={trail(D.d)} /> : D.err ? <p className="text-[13.5px] text-muted">{D.err}</p> : null}</div>
+    </details>
+  )
+}
+export function LiveBagInvestigation({ readOnly }) {
+  const toast = useToast()
+  const run = useRun()
+  const [d, setD] = useState(null)
+  const [err, setErr] = useState('')
+  const [own, setOwn] = useState({})
+  const load = useCallback(() => { setErr(''); bagCaseApi.list().then(setD, (e) => setErr(e.message || 'Could not load cases')) }, [])
+  useEffect(() => { load() }, [load])
+  const C = (d?.rows || []).slice().reverse()
+  const owners = d?.owners || []
+  const types = d?.types || []
+  const lost = (raw) => {
+    const v = raw.trim().toUpperCase()
+    if (!v) return
+    if (readOnly) return toast('Not allowed for this role', true)
+    run(async () => {
+      try {
+        await bagCaseApi.lost(v)
+        toast('Lost bag case opened')
+        load()
+      } catch (e) { toast(e.status === 404 ? 'Bag not found' : e.message, true) }
+    })
+  }
+  const act = (fn, msg) => run(async () => {
+    try { await fn(); if (msg) toast(msg); load() } catch (e) { toast(e.message, true); load() }
+  })
+  return (
+    <>
+      <PageHead title="Discrepancy investigation" sub="Tamper, missing shipment, misroute and lost bag cases with the custody trail, an owner and a resolution." />
+      {err && <Card><p className="text-[14.5px] text-muted">{err} <LinkBtn onClick={load}>Try again</LinkBtn></p></Card>}
+      <Kpis items={[
+        { v: C.filter((c) => c.st === 'Open').length, l: 'Open', tone: 'r' },
+        { v: C.filter((c) => c.st === 'Investigating').length, l: 'Investigating' },
+        { v: C.filter((c) => c.st === 'Closed').length, l: 'Closed' },
+        ...types.map((t) => ({ v: C.filter((c) => c.type === t).length, l: t })),
+      ]} />
+      {!readOnly && (
+        <div className="mb-3 max-w-[260px]">
+          <Field label="Report a lost bag"><input className={inputCls} placeholder="Bag number, e.g. BG3120" onBlur={(e) => { lost(e.target.value); e.target.value = '' }} onKeyDown={(e) => { if (e.key === 'Enter') { lost(e.currentTarget.value); e.currentTarget.value = '' } }} /></Field>
+        </div>
+      )}
+      {C.map((c) => (
+        <Card key={c.id} title={`${c.id} · ${c.type} · ${c.bag}`}>
+          <p className="mb-2"><Badge tone={c.st === 'Closed' ? 'g' : c.st === 'Open' ? 'r' : 'y'}>{c.st}</Badge> {c.note}{c.own && ` · owner ${c.own}`}</p>
+          <CaseTrail no={c.bag} />
+          <ul className="mb-2 text-sm">{c.log.map((l, i) => <li key={i} className="border-b border-line py-1"><small className="text-muted">{fT(ms(l.at))}</small> {l.text}</li>)}</ul>
+          {c.st !== 'Closed' ? !readOnly && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {!c.own && (
+                <>
+                  <select aria-label="Owner" className="min-h-9 max-w-[240px] rounded-md border border-line px-2" value={own[c.id] ?? owners[0] ?? ''} onChange={(e) => setOwn({ ...own, [c.id]: e.target.value })}>{owners.map((o) => <option key={o}>{o}</option>)}</select>
+                  <Button small onClick={() => act(() => bagCaseApi.assign(c.id, own[c.id] ?? owners[0]))}>Assign</Button>
+                </>
+              )}
+              {(d?.resolutions || []).map((r) => <Button key={r} small onClick={() => act(() => bagCaseApi.close(c.id, r), `${c.id} closed`)}>{r}</Button>)}
+            </div>
+          ) : <p className="mt-1.5 font-semibold text-ok">{c.res}</p>}
+        </Card>
+      ))}
+    </>
+  )
+}

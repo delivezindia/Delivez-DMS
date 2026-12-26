@@ -1,10 +1,16 @@
+import { USE_API } from '@/config/env.js'
+import { LiveHubReturns } from './components/LiveHub.jsx'
 import { useState } from 'react'
 import { Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
 import { RV } from '@/pages/OrderToDelivery/ReturnsRto/services/returns.js'
 import { RBINS, binSug, retReceive, retSegregate } from './services/hubOps.js'
 import { HT, Sub, useHub } from './components/parts.jsx'
 
-export default function HubReturns({ readOnly }) {
+export default function HubReturns(props) {
+  return USE_API ? <LiveHubReturns {...props} /> : <SampleHubReturns {...props} />
+}
+
+function SampleHubReturns({ readOnly }) {
   const { orders, returns } = useHub()
   const toast = useToast()
   const [bin, setBin] = useState({})

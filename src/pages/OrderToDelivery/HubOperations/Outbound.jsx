@@ -1,4 +1,6 @@
 import { useNavigate } from 'react-router-dom'
+import { USE_API } from '@/config/env.js'
+import { LiveOutbound } from './components/LiveHub.jsx'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { stnBlocked } from '@/config/permissions.js'
 import { useAuth } from '@/context/AuthContext.jsx'
@@ -10,7 +12,12 @@ import { inr } from '@/utils/format.js'
 import { startTrip } from './services/hubOps.js'
 import { HT, Sub, UBar, useHub } from './components/parts.jsx'
 
-export default function Outbound({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function Outbound(props) {
+  return USE_API ? <LiveOutbound {...props} /> : <SampleOutbound {...props} />
+}
+
+function SampleOutbound({ readOnly }) {
   const { orders, drs, MF, TR } = useHub()
   const { user } = useAuth()
   const toast = useToast()

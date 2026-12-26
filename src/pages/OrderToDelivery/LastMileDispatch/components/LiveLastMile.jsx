@@ -98,7 +98,9 @@ export function LiveStation({ readOnly }) {
     if (!riderNow) return toast('Add a rider for this station first', true)
     try {
       const r = await lastMileApi.dispatch({ hubId: Number(k), riderCode: riderNow, orderIds: sel })
-      toast(`${r.runNo} issued with ${plural(r.added, 'shipment')}`)
+      // a load that needs approval opens a request (HTTP 202) instead: nothing went out
+      if (r.request) toast(sel.length === 1 ? `${ready?.find((o) => o.orderId === sel[0])?.awb || sel[0]} needs approval · ${r.request.reqNo}` : `${r.request.reqNo} sent for approval`)
+      else toast(`${r.runNo} issued with ${plural(r.added, 'shipment')}`)
       setSel([])
       await load()
     } catch (e) { toast(e.message, true) }
@@ -336,7 +338,7 @@ function LiveAttemptModal({ d, i, onClose, onDone, toast, reasons = [] }) {
   const run = useRef(once()).current
   const go = () => run(async () => {
     if (f.rcv.trim().length < 2) return setErr('Enter who received the shipment')
-    if (i.otpOnOrder && !/^\d{4,8}$/.test(f.otp.trim())) return setErr('Ask the customer for the delivery OTP')
+    if (i.otpOnOrder && ((i.otpNeeded ?? true) || f.otp.trim()) && !/^\d{4,8}$/.test(f.otp.trim())) return setErr('Ask the customer for the delivery OTP')
     try {
       await lastMileApi.deliver(d.runNo, i.orderId, { receiverName: f.rcv.trim(), relation: f.rel, ...(i.payment === 'COD' ? { payMode: f.pm } : {}), ...(f.otp.trim() ? { otp: f.otp.trim() } : {}) })
       toast(`${i.awb || i.orderId} delivered`)
@@ -380,7 +382,7 @@ function CounterModal({ c, setC, toast, onDone }) {
   const go = () => run(async () => {
     if (c.rcv.trim().length < 2) return setC({ ...c, err: 'Enter who collected the shipment' })
     if (c.idLast4 && !/^\d{4}$/.test(c.idLast4)) return setC({ ...c, err: 'Enter only the last 4 digits of the ID' })
-    if (o.otpOnOrder && !/^\d{4,8}$/.test(c.otp.trim())) return setC({ ...c, err: 'Ask the customer for the delivery OTP' })
+    if (o.otpOnOrder && ((o.otpNeeded ?? true) || c.otp.trim()) && !/^\d{4,8}$/.test(c.otp.trim())) return setC({ ...c, err: 'Ask the customer for the delivery OTP' })
     try {
       const r = await exceptionsApi.handover(o.id, { receiverName: c.rcv.trim(), relation: c.rel, ...(c.idLast4 ? { idType: c.idType, idLast4: c.idLast4 } : {}), ...(o.payment === 'COD' ? { payMode: c.pm } : {}), ...(c.otp.trim() ? { otp: c.otp.trim() } : {}) })
       toast(r?.closed ? r.message : `${o.awb || o.orderId} collected at counter`, Boolean(r?.closed)) // closed in OMS meanwhile: the server's reason

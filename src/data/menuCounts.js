@@ -6,6 +6,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
 import { DMS_WRITE, menuApi } from '@/services/dmsApi.js'
+import { onUserReset } from '@/services/userReset.js'
 
 const EVERY_MS = 60_000
 const MIN_GAP_MS = 10_000
@@ -13,6 +14,7 @@ let counts = {}
 let at = 0
 let busy = null
 let again = false // a forced load asked for while one was running: it may have counted before the change
+let gen = 0 // bumped at sign-out: a load started for the previous user is dropped
 const subs = new Set()
 
 export const refreshMenuCounts = () => load(true) // after an action that changes a queue
@@ -22,9 +24,11 @@ const load = (force = false) => {
     return busy
   }
   if (!force && Date.now() - at < MIN_GAP_MS) return busy
+  const g = gen
   busy = menuApi
     .counts()
     .then((d) => {
+      if (g !== gen) return
       counts = d?.counts && typeof d.counts === 'object' ? d.counts : {}
       at = Date.now()
       subs.forEach((f) => f())
@@ -61,6 +65,18 @@ const subscribe = (f) => {
   }
 }
 const snapshot = () => counts
+
+// sign-out: the next user starts with no badges; a load still running for the last user is not kept
+export function reset() {
+  gen++
+  counts = {}
+  at = 0
+  again = false
+  subs.forEach((f) => f())
+  // still on screen (another account took over the tab): load for the new user once the screens have updated
+  setTimeout(() => subs.size && load(true), 0)
+}
+onUserReset(reset)
 
 // Returns count(path) for the sidebar; re-renders when the counts change.
 export function useMenuCount() {

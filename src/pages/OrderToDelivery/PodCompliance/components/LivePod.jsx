@@ -26,7 +26,7 @@ export function LiveOtp() {
             <tr key={`${o.orderId}${i}`}>
               <Td><span className="font-mono">{o.awb || o.orderId}</span>{o.awb && <small className="ml-1 font-mono text-muted">{o.orderId}</small>}{o.place === 'counter' && <><br /><small className="text-muted">Station counter</small></>}</Td>
               <Td>{o.receivedBy} ({o.relation || 'Self'})</Td>
-              <Td num className={o.tries > 1 ? 'font-semibold text-accent' : ''}>{o.otp === 'verified' ? o.tries : <small className="text-muted">{o.tries ? `${o.tries} wrong · ` : ''}no OTP on order</small>}</Td>
+              <Td num className={o.tries > 1 ? 'font-semibold text-accent' : ''}>{o.otp === 'verified' ? o.tries : o.otp === 'not_required' && !o.tries ? '—' : <small className="text-muted">{o.tries ? `${o.tries} wrong · ` : ''}no OTP on order</small>}</Td>
               <Td className="whitespace-nowrap">{o.otp === 'verified' ? fT(o.at) : '—'}</Td>
             </tr>
           ))}

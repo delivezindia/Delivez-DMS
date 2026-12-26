@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveHubDashboard } from './components/LiveHub.jsx'
 import { Link } from 'react-router-dom'
 import { BUS6, BRULE, HMASTER, hubCity, hubKind, hubName } from '@/data/hub.js'
 import { NETWORK } from '@/data/network.js'
@@ -12,7 +14,11 @@ import { HubSelect, Sub, useHub } from './components/parts.jsx'
 const DESC = { biz: 'B2B and enterprise', exp: 'E-commerce', one: 'D2C courier', now: 'Hyperlocal minutes delivery', ful: 'Stock transfers', spc: 'Specialised services' }
 const BF = { biz: (o) => o.ch === 'B2B', exp: (o) => o.ch === 'E-commerce' && !o.hl, one: (o) => o.ch === 'D2C', now: (o) => !!o.hl }
 
-export default function HubDashboard() {
+export default function HubDashboard(props) {
+  return USE_API ? <LiveHubDashboard {...props} /> : <SampleHubDashboard {...props} />
+}
+
+function SampleHubDashboard() {
   const { hub: k, cityOK, drs, MF } = useHub()
   const hm = HMASTER[k]
   const s = hubStats(k, MF)

@@ -1,4 +1,6 @@
 // WMS → DMS handover: the warehouse releases packages and DMS accepts physical custody.
+import { USE_API } from '@/config/env.js'
+import { LiveWarehouseHandover } from './components/LiveHub.jsx'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
@@ -18,7 +20,11 @@ import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/
 const FLOW = [['Delivez OMS — Confirmed order', 1], ['Delivez WMS — Pick, pack and quality check', 0], ['WMS staging and package details', 0], ['DMS handover — Scan and reconcile', 1], ['DMS dispatch — Assign and execute', 1], ['POD → OMS / Vault / WMS where applicable', 0]]
 const tick = (ok) => <Badge tone={ok ? 'g' : 'r'}>{ok ? '✓' : '✗'}</Badge>
 
-export default function WarehouseHandover({ readOnly }) {
+export default function WarehouseHandover(props) {
+  return USE_API ? <LiveWarehouseHandover {...props} /> : <SampleWarehouseHandover {...props} />
+}
+
+function SampleWarehouseHandover({ readOnly }) {
   const { user } = useAuth()
   const toast = useToast()
   const [params] = useSearchParams()

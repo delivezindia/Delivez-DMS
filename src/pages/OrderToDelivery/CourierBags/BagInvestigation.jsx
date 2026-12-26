@@ -4,13 +4,20 @@ import { Badge, Button, Card, Field, Kpis, PageHead, inputCls, useToast } from '
 import { fT } from '@/utils/format.js'
 import { CASES, caseOpen, caseSync, custody } from './services/bags.js'
 import { Timeline, useBags } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBagInvestigation } from './components/LiveBags.jsx'
 
 const OWNERS = ['Ravi (hub supervisor)', 'Security desk', 'Line-haul controller', 'Station manager']
 const RES = ['Found and reconciled', 'Rerouted to correct hub', 'Written off · claim raised']
 const TYPES = ['Tamper', 'Missing shipment', 'Misroute', 'Lost bag']
 const OWN = {}
 
-export default function BagInvestigation({ readOnly }) {
+// api mode: live cases (same screen and wording); sample mode: the reference screen as it was
+export default function BagInvestigation(props) {
+  return USE_API ? <LiveBagInvestigation {...props} /> : <SampleBagInvestigation {...props} />
+}
+
+function SampleBagInvestigation({ readOnly }) {
   useBags()
   caseSync()
   const toast = useToast()

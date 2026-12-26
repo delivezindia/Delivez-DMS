@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { USE_API } from '@/config/env.js'
+import { LiveSorting } from './components/LiveHub.jsx'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { RIDERS } from '@/data/network.js'
 import { bagOf, bayOf, createManifests, dest, fo, isHL, mfDest } from '@/data/hub.js'
@@ -25,7 +27,12 @@ function bagChute(os) {
   return createManifests(ok.filter((o) => !isHL(o)))
 }
 
-export default function Sorting({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function Sorting(props) {
+  return USE_API ? <LiveSorting {...props} /> : <SampleSorting {...props} />
+}
+
+function SampleSorting({ readOnly }) {
   const { orders, stns } = useHub()
   const toast = useToast()
   const [pick, setPick] = useState({})

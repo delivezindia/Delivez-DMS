@@ -1,4 +1,6 @@
 import { STATIONS } from '@/config/scope.js'
+import { USE_API } from '@/config/env.js'
+import { LiveDispatchApproval } from './components/LiveDispatch.jsx'
 import { fo } from '@/data/hub.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
@@ -7,7 +9,12 @@ import { fT, plural } from '@/utils/format.js'
 import { APPROVERS, DAP, dapDecide } from './services/dispatch.js'
 import { ago, useDsp } from './components/parts.jsx'
 
-export default function DispatchApproval({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function DispatchApproval(props) {
+  return USE_API ? <LiveDispatchApproval {...props} /> : <SampleDispatchApproval {...props} />
+}
+
+function SampleDispatchApproval({ readOnly }) {
   const { stations } = useDsp()
   const { user } = useAuth()
   const toast = useToast()

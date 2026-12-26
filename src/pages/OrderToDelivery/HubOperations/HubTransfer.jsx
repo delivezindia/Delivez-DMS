@@ -1,10 +1,17 @@
 import { crewId, dest, gm, hubName } from '@/data/hub.js'
+import { USE_API } from '@/config/env.js'
+import { LiveHubTransfer } from './components/LiveHub.jsx'
 import { Card, PageHead, Td } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { h01 } from './services/hubOps.js'
 import { HT, useHub } from './components/parts.jsx'
 
-export default function HubTransfer() {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function HubTransfer(props) {
+  return USE_API ? <LiveHubTransfer {...props} /> : <SampleHubTransfer {...props} />
+}
+
+function SampleHubTransfer() {
   const { TR } = useHub()
   const L = TR.filter((t) => t.kind === 'Line-haul').slice(-25).reverse()
   return (

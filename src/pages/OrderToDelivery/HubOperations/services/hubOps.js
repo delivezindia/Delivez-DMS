@@ -15,6 +15,7 @@ import { arriveTrip, assignRider, inboundScan, log, startTrip } from '@/pages/Or
 import { nnSeq, oxy, routeKm } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { attOf, crew } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { plural } from '@/utils/format.js'
+import { onUserReset } from '@/services/userReset.js'
 
 // WMS / OMS message logs, bound lazily: a static import of integrations.js from here is a load-time cycle.
 let wLog = () => {}
@@ -38,7 +39,14 @@ export const CONDS = ['Good', 'Damaged', 'Wet', 'Seal broken']
 export const DOUT = ['Found and reconciled', 'Re-routed to correct hub', 'Claim raised', 'Written off with approval', 'Reported to merchant']
 
 // Shared UI selection across hub screens.
-export const HUB_UI = { hub: '', fac: '', scn: { tab: 'in', mf: '', trip: '', snd: true, last: null, err: '' }, arrLog: [] }
+const hubUi0 = () => ({ hub: '', fac: '', scn: { tab: 'in', mf: '', trip: '', snd: true, last: null, err: '' }, arrLog: [] })
+export const HUB_UI = hubUi0()
+// sign-out: the next user starts from no hub, tab or scan picked (same object: every screen keeps its import)
+export function resetHubUi() {
+  for (const k of Object.keys(HUB_UI)) delete HUB_UI[k]
+  Object.assign(HUB_UI, hubUi0())
+}
+onUserReset(resetHubUi)
 export const hubList = (cityOK) => [...Object.keys(FCS), ...Object.keys(HUBS), ...Object.keys(STATIONS)].filter((k) => cityOK(hubCity(k)))
 export function selectedHub(cityOK, scopeHub = '') {
   const L = hubList(cityOK)

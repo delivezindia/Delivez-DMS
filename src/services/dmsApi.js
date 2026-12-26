@@ -254,7 +254,7 @@ export const adminApi = {
   users: (query) => api('/user-access', { query: { pageSize: 200, ...query } }),
   invite: (body) => api('/user-access', { method: 'POST', body }),
   candidates: (q) => api('/user-access/candidates', { query: { q } }),
-  updateUser: (userId, body) => api(`/user-access/${userId}`, { method: 'PUT', body }),
+  updateUser: (userId, body) => api(`/user-access/${encodeURIComponent(userId)}`, { method: 'PUT', body }),
   user: (userId) => api(`/user-access/${encodeURIComponent(userId)}`),
   settings: () => api('/settings'),
   setting: (key) => api(`/settings/${encodeURIComponent(key)}`),
@@ -279,6 +279,7 @@ export const receivingApi = {
   bag: (dispatchNo, hubId, body) => api(`${tripPath(dispatchNo, hubId)}/bags`, { method: 'POST', body }),
   shipment: (dispatchNo, hubId, body) => api(`${tripPath(dispatchNo, hubId)}/shipments`, { method: 'POST', body }),
   close: (dispatchNo, hubId, body) => api(`${tripPath(dispatchNo, hubId)}/close`, { method: 'POST', body }),
+  damaged: (dispatchNo, hubId, body) => api(`${tripPath(dispatchNo, hubId)}/damaged`, { method: 'POST', body }),
 }
 
 /* ── Last mile (step C): riders, run sheets (DRS), POD ── */
@@ -294,6 +295,15 @@ export const lastMileApi = {
   deliver: (runNo, orderId, body) => api(`/run-sheets/${encodeURIComponent(runNo)}/items/${encodeURIComponent(orderId)}/deliver`, { method: 'POST', body }),
   fail: (runNo, orderId, body) => api(`/run-sheets/${encodeURIComponent(runNo)}/items/${encodeURIComponent(orderId)}/fail`, { method: 'POST', body }),
   close: (runNo, body) => api(`/run-sheets/${encodeURIComponent(runNo)}/close`, { method: 'POST', body }),
+  // pending allocation, auto-dispatch, dispatch approval, reassignment
+  pending: (hubId) => api('/lastmile/pending', { query: { hubId } }),
+  allocate: (body) => api('/lastmile/allocate', { method: 'POST', body }),
+  autoPlan: (hubId) => api('/lastmile/auto-plan', { query: { hubId } }),
+  autoRun: (body) => api('/lastmile/auto-dispatch', { method: 'POST', body }),
+  requests: (hubId) => api('/dispatch-requests', { query: { hubId } }),
+  decide: (reqNo, body) => api(`/dispatch-requests/${encodeURIComponent(reqNo)}/decision`, { method: 'POST', body }),
+  reassign: (runNo, body) => api(`/run-sheets/${encodeURIComponent(runNo)}/reassign`, { method: 'POST', body }),
+  reassignments: (hubId) => api('/reassignments', { query: { hubId } }),
 }
 
 /* Step D: NDR decisions, station counter pickup, return to origin, COD bank deposits and hub cash */
@@ -322,6 +332,8 @@ export const trackingApi = {
   reattempts: (query) => api('/reattempts', { query }),
   crewCash: (query) => api('/cash/crew', { query }),
   otpLog: (query) => api('/pod/otp-log', { query }),
+  photos: (query) => api('/pod/photos', { query }),
+  signatures: (query) => api('/pod/signatures', { query }),
 }
 
 // Reverse pickup (step G): customer returns collected by station riders
@@ -386,6 +398,44 @@ export const bagApi = {
   reopen: (no) => post(bagPath(no, 'reopen')),
   discard: (no) => post(bagPath(no, 'discard')),
   seal: (no, body) => post(bagPath(no, 'seal'), body),
+}
+
+/* Hub operations › Sorting by destination hub: bag a chute (bags closed, sealed in Bag sealing) */
+export const hubOpsApi = {
+  bagChute: (body) => post('/hubops/chutes/bag', body),
+  manifests: () => api('/hubops/manifests'),
+  overview: () => api('/hubops/overview'),
+  returns: () => api('/hubops/returns'),
+  transfers: () => api('/hubops/transfers'),
+  // outbound loading (scanning) and warehouse handover, on the WMS trips
+  loading: (warehouseId) => api('/hubops/loading', { query: { warehouseId } }),
+  loadScan: (tripNo, code) => post(`/hubops/loading/${encodeURIComponent(tripNo)}/scan`, { code }),
+  custody: (tripNo, crewId) => post(`/hubops/loading/${encodeURIComponent(tripNo)}/custody`, { crewId }),
+  approve: (tripNo) => post(`/hubops/loading/${encodeURIComponent(tripNo)}/approve`, {}),
+  handovers: (warehouseId) => api('/hubops/handover', { query: { warehouseId } }),
+  handover: (tripNo) => api(`/hubops/handover/${encodeURIComponent(tripNo)}`),
+  discrepancy: (tripNo, body) => post(`/hubops/handover/${encodeURIComponent(tripNo)}/discrepancy`, body),
+  release: (tripNo, body) => post(`/hubops/handover/${encodeURIComponent(tripNo)}/release`, body),
+  accept: (tripNo) => post(`/hubops/handover/${encodeURIComponent(tripNo)}/accept`, {}),
+  // trip manifest: approvals, closure, reopen, amendment
+  tripManifests: () => api('/hubops/trip-manifests'),
+  tripManifest: (tripNo) => api(`/hubops/trip-manifests/${encodeURIComponent(tripNo)}`),
+  tmApprove: (tripNo, step) => post(`/hubops/trip-manifests/${encodeURIComponent(tripNo)}/approve`, { step }),
+  tmClose: (tripNo) => post(`/hubops/trip-manifests/${encodeURIComponent(tripNo)}/close`, {}),
+  tmReopen: (tripNo, reason) => post(`/hubops/trip-manifests/${encodeURIComponent(tripNo)}/reopen`, { reason }),
+  tmAmend: (tripNo, text) => post(`/hubops/trip-manifests/${encodeURIComponent(tripNo)}/amend`, { text }),
+  // hub discrepancies: raised by hub receiving, resolved here
+  discrepancies: (hubId) => api(`/hubops/discrepancies${hubId ? `?hubId=${encodeURIComponent(hubId)}` : ''}`),
+  resolveDiscrepancy: (ref, outcome, note) => post(`/hubops/discrepancies/${encodeURIComponent(ref)}/resolve`, { outcome, note }),
+}
+
+/* Courier bags › Discrepancy investigation */
+const casePath = (no, step) => `/bag-cases/${encodeURIComponent(no)}/${step}`
+export const bagCaseApi = {
+  list: () => api('/bag-cases'),
+  lost: (bagNo) => post('/bag-cases/lost', { bagNo }),
+  assign: (no, owner) => post(casePath(no, 'assign'), { owner }),
+  close: (no, resolution) => post(casePath(no, 'close'), { resolution }),
 }
 
 const obTrip = (no, step) => `/outbound/trips/${encodeURIComponent(no)}/${step}`

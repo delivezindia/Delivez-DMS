@@ -44,7 +44,7 @@ export const UBar = ({ u }) => (
 
 // Artifact dLink: opens a document in Labels & documents.
 export const DocLink = ({ t, id, children }) => (
-  <Link to={`/delivery-management/labels-and-documents?doc=${t}&id=${id}`} className="font-semibold text-info">{children}</Link>
+  <Link to={`/delivery-management/labels-and-documents?doc=${encodeURIComponent(t)}&id=${encodeURIComponent(id)}`} className="font-semibold text-info">{children}</Link>
 )
 
 // Consignee name, masked for roles without name access unless this user revealed it (Security › Data privacy, artifact pvN).

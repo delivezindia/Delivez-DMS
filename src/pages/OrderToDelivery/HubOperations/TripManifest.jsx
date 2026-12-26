@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveTripManifest } from './components/LiveHub.jsx'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
@@ -22,7 +24,11 @@ const ApRow = ({ done, label, hint, children }) => (
   </li>
 )
 
-export default function TripManifest({ readOnly }) {
+export default function TripManifest(props) {
+  return USE_API ? <LiveTripManifest {...props} /> : <SampleTripManifest {...props} />
+}
+
+function SampleTripManifest({ readOnly }) {
   const { TR } = useHub()
   const { user } = useAuth()
   const toast = useToast()

@@ -1,4 +1,6 @@
 import { STATIONS } from '@/config/scope.js'
+import { USE_API } from '@/config/env.js'
+import { LiveReassignment } from './components/LiveDispatch.jsx'
 import { RIDERS } from '@/data/network.js'
 import { fo } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
@@ -9,7 +11,12 @@ import { fT, inr, plural } from '@/utils/format.js'
 import { DSP, REAS, cands, drsPending, profFor, reassign, weights } from './services/dispatch.js'
 import { useDsp } from './components/parts.jsx'
 
-export default function Reassignment({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function Reassignment(props) {
+  return USE_API ? <LiveReassignment {...props} /> : <SampleReassignment {...props} />
+}
+
+function SampleReassignment({ readOnly }) {
   const { drs } = useDsp()
   const { user } = useAuth()
   const toast = useToast()

@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveHubDiscrepancies } from './components/LiveHub.jsx'
 import { useState } from 'react'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { STATIONS } from '@/config/scope.js'
@@ -11,7 +13,11 @@ import { HubSelect, Segment, useHub } from './components/parts.jsx'
 
 const TONE = { Missing: 'r', Extra: 'b', Damaged: 'y', Misrouted: 'n' }
 
-export default function HubDiscrepancies({ readOnly }) {
+export default function HubDiscrepancies(props) {
+  return USE_API ? <LiveHubDiscrepancies {...props} /> : <SampleHubDiscrepancies {...props} />
+}
+
+function SampleHubDiscrepancies({ readOnly }) {
   const { hub: k, cityOK } = useHub()
   DISC_SEED.on = true
   const { user } = useAuth()

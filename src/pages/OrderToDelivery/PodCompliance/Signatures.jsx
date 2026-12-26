@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
+import { USE_API } from '@/config/env.js'
+import { trackingApi } from '@/services/dmsApi.js'
 import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
-import { Badge, Button, Card, Modal, PageHead, Table, Td, useToast } from '@/components/ui'
+import { Badge, Button, Card, LinkBtn, Modal, PageHead, Table, Td, useToast } from '@/components/ui'
 import { inr } from '@/utils/format.js'
 import { SIG, saveSig, sigHas, sigNeed, squig } from './services/pod.js'
 
@@ -50,7 +52,41 @@ function SigPad({ o, onClose, toast }) {
   )
 }
 
-export default function Signatures({ readOnly }) {
+// api mode: live deliveries of the last 30 days (same screen and wording); sample mode: the reference screen as it was
+export default function Signatures(props) {
+  return USE_API ? <LiveSignatures {...props} /> : <SampleSignatures {...props} />
+}
+
+function LiveSignatures({ readOnly }) {
+  const toast = useToast()
+  const [cap, setCap] = useState(null)
+  const [d, setD] = useState(null)
+  const [err, setErr] = useState('')
+  const load = () => { setErr(''); trackingApi.signatures().then(setD, (e) => setErr(e.message || 'Could not load the signature POD')) }
+  useEffect(load, [])
+  const rows = d?.rows || []
+  const miss = rows.filter((o) => !SIG[o.orderId])
+  return (
+    <>
+      <PageHead title={`${miss.length} deliveries missing a signature`} sub={`Signatures are required for B2B and for shipments worth ${inr(d?.sigVal ?? RULE.sigVal)} or more.`} />
+      {err && <Card><p className="text-[14.5px] text-muted">{err} <LinkBtn onClick={load}>Try again</LinkBtn></p></Card>}
+      <Card title="Signature POD">
+        <Table cols={['Shipment', 'Value#', 'Received by', 'Signature', '']} empty>
+          {rows.map((o, i) => (
+            <tr key={`${o.orderId}${i}`}>
+              <Td><span className="font-mono">{o.awb || o.orderId}</span>{o.awb && <small className="ml-1 font-mono text-muted">{o.orderId}</small>}</Td><Td num>{inr(o.value)}</Td><Td>{o.receivedBy}</Td>
+              <Td>{SIG[o.orderId] ? <img src={SIG[o.orderId]} width="110" height="42" alt="Signature" className="rounded bg-white" /> : <Badge tone="r">Missing</Badge>}</Td>
+              <Td>{!SIG[o.orderId] && !readOnly && <Button small onClick={() => setCap({ id: o.orderId, awb: o.awb || o.orderId, pod: { rcv: o.receivedBy } })}>Capture</Button>}</Td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
+      {cap && <SigPad o={cap} onClose={() => setCap(null)} toast={toast} />}
+    </>
+  )
+}
+
+function SampleSignatures({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const [cap, setCap] = useState(null)

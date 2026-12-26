@@ -5,6 +5,7 @@ import { BUS6, fo, gm, gt } from '@/data/hub.js'
 import { NETWORK } from '@/data/network.js'
 import { bump } from '@/data/store.js'
 import { audit } from '@/data/security.js'
+import { onUserReset } from '@/services/userReset.js'
 import { RULE, sortCode } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
@@ -18,6 +19,11 @@ export const BUS = BUS6
 /* ---------- evidence ---------- */
 export const SIG = {} // order id → PNG data URL
 export const PH = {} // order id → JPEG data URL
+// sign-out: photos and signatures captured on this tab are not shown to the next user
+export function resetPod() {
+  for (const m of [SIG, PH]) for (const k of Object.keys(m)) delete m[k]
+}
+onUserReset(resetPod)
 export const sigNeed = (o) => o.ch === 'B2B' || o.val >= RULE.sigVal
 export const phNeed = (o) => (o.pay === 'COD' && o.cod >= RULE.photoCod) || o.ob || o.opt === 'Pickup point'
 export const sigSynth = (o) => h01(o.id + 'sg') > 0.15

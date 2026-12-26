@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom'
+import { USE_API } from '@/config/env.js'
+import { LiveManifests } from './components/LiveHub.jsx'
 import { bagOf, crewId, dest, fo, gm, hubName, tripOrders, tripWt } from '@/data/hub.js'
 import { VCAP } from '@/data/network.js'
 import { Badge, Card, PageHead, Td } from '@/components/ui'
@@ -7,7 +9,12 @@ import { HT, Segment, UBar, useHub } from './components/parts.jsx'
 import { HUB_UI } from './services/hubOps.js'
 import { bump } from '@/data/store.js'
 
-export default function ManifestManagement() {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function ManifestManagement(props) {
+  return USE_API ? <LiveManifests {...props} /> : <SampleManifestManagement {...props} />
+}
+
+function SampleManifestManagement() {
   const { MF, TR } = useHub()
   const mode = HUB_UI.mfSeg ?? 'ship'
   const setMode = (m) => { HUB_UI.mfSeg = m; bump() }

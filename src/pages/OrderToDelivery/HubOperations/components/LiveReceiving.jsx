@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { receivingApi } from '@/services/dmsApi.js'
+import { useScanQueue } from '@/hooks/useScanQueue.js'
 import { Badge, Button, Card, Field, Grid, LinkBtn, Modal, PageHead, Td, inputCls, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
 import { HT, Sub } from './parts.jsx'
@@ -24,8 +25,7 @@ export default function LiveReceiving({ readOnly }) {
   const [cls, setCls] = useState(null) // { t, pending, note, err }
   const busy = useRef(false)
   const seq = useRef(0)
-  const scanQ = useRef(Promise.resolve())
-  const scanFn = useRef(null)
+  const scanQ = useScanQueue()
 
   const load = useCallback(async () => {
     const my = ++seq.current
@@ -136,14 +136,12 @@ export default function LiveReceiving({ readOnly }) {
     if (!target) return logIt(false, 'Vehicle first: scan the trip ID or vehicle number.')
     await receiveNow(target, { orderId: raw.trim() })
   }
-  scanFn.current = scanNow
   // a scanner sends the next code at once: queue every scan (none dropped, none run into the next one)
+  scanQ.scan = scanNow
+  scanQ.onError = (e) => logIt(false, e.message)
   const doScan = (raw) => {
     setV('')
-    scanQ.current = scanQ.current
-      .then(() => new Promise((r) => setTimeout(r, 0))) // let the last load render first
-      .then(() => scanFn.current(raw))
-      .catch((e) => logIt(false, e.message))
+    scanQ.push(raw)
   }
 
   const recordArrival = () => run(async () => {

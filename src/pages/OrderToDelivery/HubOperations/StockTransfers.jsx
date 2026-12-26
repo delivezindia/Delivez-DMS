@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveStockTransfers } from './components/LiveHub.jsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FULFILMENT_CENTRES as FCS } from '@/config/scope.js'
@@ -33,7 +35,11 @@ export function GrnModal({ s, onClose }) {
   )
 }
 
-export default function StockTransfers({ readOnly }) {
+export default function StockTransfers(props) {
+  return USE_API ? <LiveStockTransfers {...props} /> : <SampleStockTransfers {...props} />
+}
+
+function SampleStockTransfers({ readOnly }) {
   const { STO } = useHub()
   const { user } = useAuth()
   const toast = useToast()

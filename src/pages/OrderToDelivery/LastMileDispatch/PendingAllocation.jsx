@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom'
+import { USE_API } from '@/config/env.js'
+import { LivePendingAllocation } from './components/LiveDispatch.jsx'
 import { STATIONS } from '@/config/scope.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { ServiceChips } from '@/pages/OrderToDelivery/DeliveryManagement/components/parts.jsx'
@@ -7,7 +9,12 @@ import { Button, Card, PageHead, Table, Td, useToast } from '@/components/ui'
 import { allocate1, apprWhy, dapNew, rLoad, sortCode, sugR } from './services/dispatch.js'
 import { useDsp } from './components/parts.jsx'
 
-export default function PendingAllocation({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function PendingAllocation(props) {
+  return USE_API ? <LivePendingAllocation {...props} /> : <SamplePendingAllocation {...props} />
+}
+
+function SamplePendingAllocation({ readOnly }) {
   const { orders } = useDsp()
   const { user } = useAuth()
   const toast = useToast()

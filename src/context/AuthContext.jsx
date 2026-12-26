@@ -7,6 +7,7 @@ import { audit, signIn } from '@/data/security.js'
 import { USERS, USTAT, canSignIn, ustOf } from '@/data/admin.js'
 import { bump, useStoreVersion } from '@/data/store.js'
 import { REFRESH_KEY, USER_KEY as API_USER_KEY, authApi, clearSession, dropAccess, onSessionEnd, saveSession, saveUser, storedRefresh } from '@/services/dmsApi.js'
+import { resetUserData } from '@/services/userReset.js'
 
 /* Sign-in has two modes (src/config/env.js AUTH_MODE):
    - api  (default): the DMS backend — password, then a one-time code for every account, then /me.
@@ -129,6 +130,7 @@ export function AuthProvider({ children }) {
       }
     }
     localStorage.removeItem(SCOPE_KEY)
+    resetUserData() // badges, inbox, hub picks, captured proofs and tab drafts of the user signing out
     setUser(null)
     setSession((n) => n + 1)
   }, [])
@@ -272,6 +274,7 @@ export function AuthProvider({ children }) {
       for (const k of Object.keys(PERM_OVR)) delete PERM_OVR[k]
       if (u) applyPermissions(u.role, u.permissions, u)
       localStorage.removeItem(SCOPE_KEY)
+      resetUserData()
       setUser(u)
       setSession((n) => n + 1)
     }

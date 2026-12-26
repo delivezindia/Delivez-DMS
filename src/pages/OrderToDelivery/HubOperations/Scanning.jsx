@@ -1,4 +1,6 @@
 // Inbound receiving and outbound loading scanner for high-volume docks.
+import { USE_API } from '@/config/env.js'
+import { LiveScanning } from './components/LiveHub.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { MFS, SCAN, addDisc, bagOf, crewId, dest, hubName, pkgs, tripOrders } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
@@ -37,7 +39,11 @@ function Row({ code, sub, state, tone }) {
   )
 }
 
-export default function Scanning({ readOnly }) {
+export default function Scanning(props) {
+  return USE_API ? <LiveScanning {...props} /> : <SampleScanning {...props} />
+}
+
+function SampleScanning({ readOnly }) {
   const { hub: k, cityOK, orders, MF: scopedMF } = useHub()
   const toast = useToast()
   const ref = useRef(null)

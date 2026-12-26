@@ -1,4 +1,6 @@
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
+import { USE_API } from '@/config/env.js'
+import { LiveStaging } from './components/LiveHub.jsx'
 import { HUBS } from '@/data/network.js'
 import { bagOf, dest, fo, hubKind } from '@/data/hub.js'
 import { Badge, Card, Empty, Kpis, PageHead, Table, Td } from '@/components/ui'
@@ -14,7 +16,12 @@ const wait = (t) => {
   return h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`
 }
 
-export default function Staging() {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function Staging(props) {
+  return USE_API ? <LiveStaging {...props} /> : <SampleStaging {...props} />
+}
+
+function SampleStaging() {
   const { hub: k, cityOK, orders, MF } = useHub()
   const kd = hubKind(k)
   let items
