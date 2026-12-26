@@ -5,8 +5,10 @@ import { fT, fmtN, plural } from '@/utils/format.js'
 import { Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { obBags, obLane, obManifests, obNext, obVt } from './services/outbound.js'
 import { OD, OriginSelect, Pipeline, useOutbound } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveDispatchPlanning } from './components/LiveOutbound.jsx'
 
-export default function DispatchPlanning({ readOnly }) {
+function SampleDispatchPlanning({ readOnly }) {
   const { k, cityOK } = useOutbound()
   const toast = useToast()
   const R = NETWORK.orders.filter((o) => o.fc === k && o.st === 'RTD')
@@ -63,4 +65,8 @@ export default function DispatchPlanning({ readOnly }) {
       </Card>
     </>
   )
+}
+
+export default function DispatchPlanning(props) {
+  return USE_API ? <LiveDispatchPlanning {...props} /> : <SampleDispatchPlanning {...props} />
 }

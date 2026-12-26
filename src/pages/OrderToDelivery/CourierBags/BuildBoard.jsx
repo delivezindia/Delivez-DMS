@@ -7,8 +7,10 @@ import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/
 import { HT } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { BT, bagClose, bagDiscard, bagElig, bagReady, bagRemove, bagScan, bagVol, bdest, btOf, createBag, nextHub, openBags, sealBag } from './services/bags.js'
 import { UBar, useBags } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBuildBoard } from './components/LiveBags.jsx'
 
-export default function BuildBoard({ readOnly }) {
+function SampleBuildBoard({ readOnly }) {
   const net = useBags()
   const toast = useToast()
   const [bt, setBt] = useState({})
@@ -84,4 +86,9 @@ export default function BuildBoard({ readOnly }) {
       })}
     </>
   )
+}
+
+// api mode: the same screen on the WMS bags (through the DMS server)
+export default function BuildBoard(props) {
+  return USE_API ? <LiveBuildBoard {...props} /> : <SampleBuildBoard {...props} />
 }

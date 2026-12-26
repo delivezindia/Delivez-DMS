@@ -5,8 +5,10 @@ import { Badge, Card, Empty, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { departedToday, obBags, obOk, obReady, obTrips } from './services/outbound.js'
 import { OriginSelect, Pipeline, UBar, useOutbound } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveOutboundOverview } from './components/LiveOutbound.jsx'
 
-export default function OutboundOverview() {
+function SampleOutboundOverview() {
   const { k, cityOK } = useOutbound()
   // Chennai, Kolkata and Nagpur have no fulfilment centre, so nothing leaves from them (the artifact page errors here).
   if (!k) return <><PageHead title="Outbound dispatch" sub="Plan by lane and cut-off, bag, load, check readiness and dispatch." /><Card><Empty>No fulfilment centre in this scope. Choose a city with a fulfilment centre to see outbound dispatch.</Empty></Card></>
@@ -41,4 +43,8 @@ export default function OutboundOverview() {
       </Card>
     </>
   )
+}
+
+export default function OutboundOverview(props) {
+  return USE_API ? <LiveOutboundOverview {...props} /> : <SampleOutboundOverview {...props} />
 }

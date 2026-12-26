@@ -4,6 +4,8 @@ import { Badge, Card, PageHead, Td } from '@/components/ui'
 import { HT } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { CASES, assetOf, bagSt, bdest, btOf, caseSync } from './services/bags.js'
 import { DocLink, P, useBags } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBagLifecycle } from './components/LiveBags.jsx'
 
 const BOX = { y: 'border-[#c9a227] bg-brand', g: 'border-[#2a9d4b] bg-[#e3f4e8]', r: 'border-[#d64545] bg-[#fbe7e7]', '': 'border-[#c9a227] bg-[#fbf6dd]' }
 const Box = ({ n, t, s, to, c = '' }) => (
@@ -13,7 +15,7 @@ const Box = ({ n, t, s, to, c = '' }) => (
 )
 const Arrow = () => <i className="h-[18px] w-[3px] bg-[#b8962e]" />
 
-export default function BagLifecycle() {
+function SampleBagLifecycle() {
   useBags()
   caseSync()
   const M = MFS.filter((m) => m.ids.length || m.st === 'Open')
@@ -56,4 +58,9 @@ export default function BagLifecycle() {
       </Card>
     </>
   )
+}
+
+// api mode: the same screen on the WMS bags (through the DMS server)
+export default function BagLifecycle(props) {
+  return USE_API ? <LiveBagLifecycle {...props} /> : <SampleBagLifecycle {...props} />
 }

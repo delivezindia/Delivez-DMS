@@ -24,6 +24,8 @@ export default function LiveReceiving({ readOnly }) {
   const [cls, setCls] = useState(null) // { t, pending, note, err }
   const busy = useRef(false)
   const seq = useRef(0)
+  const scanQ = useRef(Promise.resolve())
+  const scanFn = useRef(null)
 
   const load = useCallback(async () => {
     const my = ++seq.current
@@ -87,10 +89,9 @@ export default function LiveReceiving({ readOnly }) {
   }
   const receive = (...a) => run(() => receiveNow(...a))
 
-  const doScan = (raw) => run(async () => {
+  const scanNow = async (raw) => {
     const c = norm(raw)
     if (!c) return
-    setV('')
     const sameTrip = (t) => norm(t.dispatchNo) === c || norm(t.vehicleNo) === c
     const arrived = data.toReceive.find(sameTrip)
     if (arrived) {
@@ -134,7 +135,16 @@ export default function LiveReceiving({ readOnly }) {
     const target = hit?.t || data.receiving[0]
     if (!target) return logIt(false, 'Vehicle first: scan the trip ID or vehicle number.')
     await receiveNow(target, { orderId: raw.trim() })
-  })
+  }
+  scanFn.current = scanNow
+  // a scanner sends the next code at once: queue every scan (none dropped, none run into the next one)
+  const doScan = (raw) => {
+    setV('')
+    scanQ.current = scanQ.current
+      .then(() => new Promise((r) => setTimeout(r, 0))) // let the last load render first
+      .then(() => scanFn.current(raw))
+      .catch((e) => logIt(false, e.message))
+  }
 
   const recordArrival = () => run(async () => {
     const s = arr.seal.trim().toUpperCase()

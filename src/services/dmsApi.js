@@ -188,17 +188,24 @@ export function refresh() {
   return refreshing
 }
 
+/* a change saved on the server: listeners (the sidebar badges) load their counts again */
+export const DMS_WRITE = 'dms:write'
+const wrote = (opts, r) => {
+  if (opts.method && opts.method !== 'GET' && typeof window !== 'undefined') window.dispatchEvent(new Event(DMS_WRITE))
+  return r
+}
+
 /** authenticated call: refreshes when needed, retries once after a 401 */
 export async function api(path, opts = {}) {
   if (!getAccessToken()) await refresh()
   try {
-    return await raw(path, { ...opts, token: getAccessToken() })
+    return wrote(opts, await raw(path, { ...opts, token: getAccessToken() }))
   } catch (e) {
     if (accountOff(e)) endSession(e.message)
     if (e.status !== 401) throw e
     await refresh()
     try {
-      return await raw(path, { ...opts, token: getAccessToken() })
+      return wrote(opts, await raw(path, { ...opts, token: getAccessToken() }))
     } catch (e2) {
       if (e2.status === 401 || accountOff(e2)) endSession(e2.message)
       throw e2
@@ -365,6 +372,37 @@ export const alertsApi = {
 // Pickup management (step P): merchant pickups, the first mile
 const pkPath = (no, step) => `/pickups/${encodeURIComponent(no)}/${step}`
 const post = (path, body) => api(path, { method: 'POST', body: body || {} })
+/* Courier bags (step K): the WMS bags, worked on with the WMS bagging functions */
+const bagPath = (no, step = '') => `/bags/${encodeURIComponent(no)}${step ? `/${step}` : ''}`
+export const bagApi = {
+  list: () => api('/bags'),
+  options: (warehouseId) => api('/bags/options', { query: warehouseId ? { warehouseId } : {} }),
+  get: (no) => api(bagPath(no)),
+  eligible: (no) => api(bagPath(no, 'eligible')),
+  create: (body) => post('/bags', body),
+  scan: (no, code) => post(bagPath(no, 'scan'), { code }),
+  remove: (no, code) => post(bagPath(no, 'remove'), { code }),
+  close: (no) => post(bagPath(no, 'close')),
+  reopen: (no) => post(bagPath(no, 'reopen')),
+  discard: (no) => post(bagPath(no, 'discard')),
+  seal: (no, body) => post(bagPath(no, 'seal'), body),
+}
+
+const obTrip = (no, step) => `/outbound/trips/${encodeURIComponent(no)}/${step}`
+export const outboundApi = {
+  board: (warehouseId) => api('/outbound', { query: warehouseId ? { warehouseId } : {} }),
+  create: (body) => post('/outbound/trips', body),
+  addBags: (no) => post(obTrip(no, 'add-bags')),
+  removeBag: (no, bagNo) => post(obTrip(no, 'remove-bag'), { bagNo }),
+  edit: (no, body) => post(obTrip(no, 'edit'), body),
+  loadAll: (no) => post(obTrip(no, 'load-all')),
+  vehicleSeal: (no, sealCode) => post(obTrip(no, 'vehicle-seal'), { sealCode }),
+  ewayBill: (no, ewayBillNo) => post(obTrip(no, 'eway-bill'), { ewayBillNo }),
+  delay: (no, body) => post(obTrip(no, 'delay'), body),
+  gateOut: (no, body) => post(obTrip(no, 'gate-out'), body),
+  split: (bagNo) => post(`/outbound/bags/${encodeURIComponent(bagNo)}/split`),
+}
+
 export const pickupApi = {
   list: (hubId) => api('/pickups', { query: hubId ? { hubId } : {} }),
   create: (body) => post('/pickups', body),

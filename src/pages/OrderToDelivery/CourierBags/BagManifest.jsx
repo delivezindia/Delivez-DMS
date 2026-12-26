@@ -7,8 +7,10 @@ import { HT, KV } from '@/pages/OrderToDelivery/HubOperations/components/parts.j
 import { fT } from '@/utils/format.js'
 import { BAG_UI, assetOf, bdest } from './services/bags.js'
 import { DocLink, useBags, useName } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBagManifest } from './components/LiveBags.jsx'
 
-export default function BagManifest() {
+function SampleBagManifest() {
   const { cityOK, scopeStns } = useBags()
   const name = useName()
   const M = MFS.filter((m) => m.seal && m.ids.length && (cityOK(FCS[m.fc].city) || scopeStns.includes(m.to))).slice(-30).reverse()
@@ -49,4 +51,9 @@ export default function BagManifest() {
       ) : <Empty>No sealed bags</Empty>}
     </>
   )
+}
+
+// api mode: the same screen on the WMS bags (through the DMS server)
+export default function BagManifest(props) {
+  return USE_API ? <LiveBagManifest {...props} /> : <SampleBagManifest {...props} />
 }

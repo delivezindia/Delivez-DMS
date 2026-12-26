@@ -53,9 +53,9 @@ export function useName() {
 }
 
 // Courier bag illustration (artifact bagSvg): barcode tag with the bag ID and a red seal tab once sealed.
-export function BagSvg({ m, sealed }) {
+export function BagSvg({ m, sealed, label }) {
   return (
-    <svg viewBox="0 0 560 360" className="mx-auto block h-auto w-full max-w-[420px]" role="img" aria-label={`Bag ${bagOf(m)}`}>
+    <svg viewBox="0 0 560 360" className="mx-auto block h-auto w-full max-w-[420px]" role="img" aria-label={`Bag ${label ?? bagOf(m)}`}>
       <path d="M200 70 Q280 40 360 70 L350 100 H210 Z" fill="#7a7a7a" />
       <rect x="110" y="90" width="340" height="250" rx="34" fill="#FFCC00" stroke="#a98d00" strokeWidth="6" />
       <rect x="140" y="118" width="280" height="28" rx="6" fill="#1b1b1b" />
@@ -63,7 +63,7 @@ export function BagSvg({ m, sealed }) {
       <text x="280" y="210" textAnchor="middle" fontSize="52" fontWeight="900" fontStyle="italic" fill="#111">DELIVEZ</text>
       <rect x="150" y="222" width="260" height="78" rx="8" fill="#fff" />
       {Array.from({ length: 30 }, (_, i) => <rect key={i} x={168 + i * 6.4} y="232" width={h01(m.id + i) > 0.5 ? 3 : 1.6} height="42" fill="#111" />)}
-      <text x="280" y="292" textAnchor="middle" fontSize="13" fill="#111" fontFamily="monospace">{bagOf(m)}</text>
+      <text x="280" y="292" textAnchor="middle" fontSize="13" fill="#111" fontFamily="monospace">{label ?? bagOf(m)}</text>
     </svg>
   )
 }

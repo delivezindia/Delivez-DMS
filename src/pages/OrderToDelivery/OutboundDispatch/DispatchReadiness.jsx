@@ -10,10 +10,12 @@ import { outSess } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.j
 import { Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { OBLOG, OBX, OB_UI, VALID_DOCS, nextEwb, obOk, obReady, obTrips, vehNo } from './services/outbound.js'
 import { Err, OriginSelect, Pipeline, Sel, useOutbound } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveDispatchReadiness } from './components/LiveOutbound.jsx'
 
 const FIX = { obScan: 'Scan all bags and seals', obHov: 'Complete warehouse handover', obDrv: 'Record driver custody', obVeh: 'Replace vehicle', obEwb: 'Generate e-way bills', obVs: 'Apply vehicle seal', obBag: 'Seal open bags', obLoad: 'Open load management' }
 
-export default function DispatchReadiness({ readOnly }) {
+function SampleDispatchReadiness({ readOnly }) {
   const { k, cityOK } = useOutbound()
   const { user } = useAuth()
   const toast = useToast()
@@ -115,4 +117,8 @@ export default function DispatchReadiness({ readOnly }) {
       )}
     </>
   )
+}
+
+export default function DispatchReadiness(props) {
+  return USE_API ? <LiveDispatchReadiness {...props} /> : <SampleDispatchReadiness {...props} />
 }

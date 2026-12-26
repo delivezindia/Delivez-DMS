@@ -7,8 +7,10 @@ import { Button, Card, Field, Grid, PageHead, Td, inputCls, useToast } from '@/c
 import { HT, KV, Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { BAG_UI, BT, assetOf, bdest, createBag, nextHub } from './services/bags.js'
 import { P, useBags } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveCreateBag } from './components/LiveBags.jsx'
 
-export default function CreateBag({ readOnly }) {
+function SampleCreateBag({ readOnly }) {
   const { O, cityOK } = useBags()
   const toast = useToast()
   const navigate = useNavigate()
@@ -66,4 +68,9 @@ export default function CreateBag({ readOnly }) {
       </Grid>
     </>
   )
+}
+
+// api mode: the same screen on the WMS bags (through the DMS server)
+export default function CreateBag(props) {
+  return USE_API ? <LiveCreateBag {...props} /> : <SampleCreateBag {...props} />
 }

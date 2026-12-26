@@ -5,8 +5,10 @@ import { Button, Card, PageHead, Td } from '@/components/ui'
 import { HT } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { BAG_UI, bagAge, bdest, caseOpen } from './services/bags.js'
 import { P, useBags } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBagAgeing } from './components/LiveBags.jsx'
 
-export default function BagAgeing({ readOnly }) {
+function SampleBagAgeing({ readOnly }) {
   useBags()
   const navigate = useNavigate()
   const A = MFS.map((m) => [m, bagAge(m)]).filter(([, a]) => a).sort((a, b) => b[1].h - a[1].h)
@@ -32,4 +34,9 @@ export default function BagAgeing({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the same screen on the WMS bags (through the DMS server)
+export default function BagAgeing(props) {
+  return USE_API ? <LiveBagAgeing {...props} /> : <SampleBagAgeing {...props} />
 }

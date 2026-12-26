@@ -8,11 +8,13 @@ import { fT, fmtN, plural } from '@/utils/format.js'
 import { Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { DOCKS, FD_VT, LH_VT, OBX, OB_UI, addWaitingBags, createTripForBags, laneKey, obBags, obLane, obTrips, obVt, unloadBag } from './services/outbound.js'
 import { KV, OriginSelect, Pipeline, UBar, bagsOf, useOutbound } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveLoadManagement } from './components/LiveOutbound.jsx'
 
 const h01 = (s) => ([...String(s)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 10000) / 10000
 const selCls = 'min-h-9 rounded-lg border-[1.5px] border-line bg-white px-2'
 
-export default function LoadManagement({ readOnly }) {
+function SampleLoadManagement({ readOnly }) {
   const { k, cityOK } = useOutbound()
   const toast = useToast()
   const B = obBags(k).filter((m) => !m.trip && !['Open', 'Ready to seal'].includes(m.st))
@@ -88,4 +90,8 @@ export default function LoadManagement({ readOnly }) {
       })}
     </>
   )
+}
+
+export default function LoadManagement(props) {
+  return USE_API ? <LiveLoadManagement {...props} /> : <SampleLoadManagement {...props} />
 }

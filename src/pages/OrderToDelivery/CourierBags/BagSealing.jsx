@@ -8,10 +8,12 @@ import { crew } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch
 import { fT, plural } from '@/utils/format.js'
 import { BAG_UI, bdest, openBags, sealApproved } from './services/bags.js'
 import { useBags } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBagSealing } from './components/LiveBags.jsx'
 
 const SEAL = /^[A-Z]{2}\d{6}$/
 
-export default function BagSealing({ readOnly }) {
+function SampleBagSealing({ readOnly }) {
   const net = useBags()
   const toast = useToast()
   const R = openBags(net).filter((m) => m.st === 'Ready to seal')
@@ -79,4 +81,9 @@ export default function BagSealing({ readOnly }) {
       </Grid>
     </>
   )
+}
+
+// api mode: the same screen on the WMS bags (through the DMS server)
+export default function BagSealing(props) {
+  return USE_API ? <LiveBagSealing {...props} /> : <SampleBagSealing {...props} />
 }

@@ -6,10 +6,12 @@ import { Badge, Button, Card, Empty, Grid, Kpis, PageHead, Td } from '@/componen
 import { HT, Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { BAG_UI, BT, assetOf, bagAge, bagCust, bagS2, bdest, btOf, caseSync, emptyBags } from './services/bags.js'
 import { BagSvg, P, useBags } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBagDashboard } from './components/LiveBags.jsx'
 
 const TONE = { Active: 'y', Sealed: 'b', 'In transit': 'b', Arrived: 'g' }
 
-export default function BagDashboard() {
+function SampleBagDashboard() {
   const { cityOK, scopeStns } = useBags()
   caseSync()
   const M = MFS.filter((m) => (cityOK(FCS[m.fc].city) || scopeStns.includes(m.to)) && (m.ids.length || m.st === 'Open'))
@@ -74,4 +76,9 @@ export default function BagDashboard() {
       </Grid>
     </>
   )
+}
+
+// api mode: the same screen on the WMS bags (through the DMS server)
+export default function BagDashboard(props) {
+  return USE_API ? <LiveBagDashboard {...props} /> : <SampleBagDashboard {...props} />
 }

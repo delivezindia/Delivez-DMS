@@ -6,10 +6,12 @@ import { bagAge } from '@/pages/OrderToDelivery/CourierBags/services/bags.js'
 import { Segment, Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { OB_UI, obBags, sealObBag, splitBag } from './services/outbound.js'
 import { OD, OriginSelect, Pipeline, useOutbound } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBagManagement } from './components/LiveOutbound.jsx'
 
 const OPEN = ['Open', 'Ready to seal']
 
-export default function BagManagement({ readOnly }) {
+function SampleBagManagement({ readOnly }) {
   const { k, cityOK } = useOutbound()
   const toast = useToast()
   const all = obBags(k)
@@ -50,4 +52,8 @@ export default function BagManagement({ readOnly }) {
       </Card>
     </>
   )
+}
+
+export default function BagManagement(props) {
+  return USE_API ? <LiveBagManagement {...props} /> : <SampleBagManagement {...props} />
 }

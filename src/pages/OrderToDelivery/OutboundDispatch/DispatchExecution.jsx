@@ -8,8 +8,10 @@ import { fT, fmtN, plural } from '@/utils/format.js'
 import { startTrip } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 import { DELAY_REASONS, OBLOG, OBX, OB_UI, departedToday, obOk, obReady, obTrips } from './services/outbound.js'
 import { Err, OD, OriginSelect, Pipeline, useOutbound } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveDispatchExecution } from './components/LiveOutbound.jsx'
 
-export default function DispatchExecution({ readOnly }) {
+function SampleDispatchExecution({ readOnly }) {
   const { k, cityOK } = useOutbound()
   const { user } = useAuth()
   const toast = useToast()
@@ -116,4 +118,8 @@ export default function DispatchExecution({ readOnly }) {
       )}
     </>
   )
+}
+
+export default function DispatchExecution(props) {
+  return USE_API ? <LiveDispatchExecution {...props} /> : <SampleDispatchExecution {...props} />
 }
