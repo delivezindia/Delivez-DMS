@@ -2,11 +2,13 @@ import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/comp
 import { fT, fmtN, inr } from '@/utils/format.js'
 import { KMPL, fuelLog, fuelNew, fv } from './services/fleet.js'
 import { useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveFuelManagement } from './components/LiveFleetRecords.jsx'
 
 const bench = (id) => KMPL[fv(id)?.t] || 10
 
 /* ---------- Fuel management (artifact fl-fuel) ---------- */
-export default function FuelManagement({ readOnly }) {
+function SampleFuelManagement({ readOnly }) {
   const { V } = useFleet()
   const toast = useToast()
   const ids = new Set(V.map((f) => f.id))
@@ -38,4 +40,9 @@ export default function FuelManagement({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleetRecords.jsx); otherwise the reference sample
+export default function FuelManagement(props) {
+  return USE_API ? <LiveFuelManagement {...props} /> : <SampleFuelManagement {...props} />
 }

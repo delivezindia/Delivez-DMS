@@ -2,10 +2,17 @@ import { Badge, Button, Card, Kpis, PageHead, Td, useToast } from '@/components/
 import { fmtN, inr } from '@/utils/format.js'
 import { DIESEL, TEXP, exOk, exSub, expEst, tType, tripKm } from './services/transport.js'
 import { HT, Sub, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTripExpenses } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function TripExpenses(props) {
+  return USE_API ? <LiveTripExpenses {...props} /> : <SampleTripExpenses {...props} />
+}
 
 const KS = ['fuel', 'toll', 'park', 'allow', 'frt']
 
-export default function TripExpenses({ readOnly }) {
+function SampleTripExpenses({ readOnly }) {
   const { trips } = useTM()
   const toast = useToast()
   const E = trips.slice(-30).reverse().map((t) => [t, expEst(t), TEXP[t.id]])

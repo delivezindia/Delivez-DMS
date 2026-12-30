@@ -5,7 +5,7 @@
 // the reference's fix buttons where one exists (vehicle seal and e-way bill numbers are typed in); bagging and sealing
 // open Courier bags; Split only splits an unsealed bag. Staging a bag stays in WMS.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { outboundApi } from '@/services/dmsApi.js'
 import { Badge, Button, Card, Empty, Field, Grid, Kpis, LinkBtn, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT, fmtN, plural } from '@/utils/format.js'
@@ -13,6 +13,7 @@ import { Segment, Sub } from '@/pages/OrderToDelivery/HubOperations/components/p
 import { once } from '@/pages/OrderToDelivery/LastMileDispatch/components/LiveLastMile.jsx'
 import { bagAge, pickBag } from '@/pages/OrderToDelivery/CourierBags/components/LiveBags.jsx'
 import { Err, KV, OD, Sel, Steps, UBar } from './parts.jsx'
+import { HUB_UI } from '@/pages/OrderToDelivery/HubOperations/services/hubOps.js'
 
 // screen state kept while moving between the outbound screens (the reference's OB_UI)
 const OUI = { wh: 0, obt: '', bf: '', vt: {} }
@@ -51,11 +52,16 @@ function useBoard() {
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
   const seq = useRef(0)
+  // a link with ?trip= (Hub operations › Outbound, Staging) opens that trip's origin with the trip chosen
+  const [params] = useSearchParams()
+  const qTrip = useRef(params.get('trip') || '')
   const load = useCallback(async () => {
     const my = ++seq.current
     setErr('')
+    const trip = qTrip.current
+    if (trip) { qTrip.current = ''; OUI.wh = 0; OUI.obt = trip }
     try {
-      const x = await outboundApi.board(OUI.wh || undefined)
+      const x = await outboundApi.board(OUI.wh || undefined, trip || undefined)
       if (my !== seq.current) return
       OUI.wh = x.warehouseId || 0
       setD(x)
@@ -367,8 +373,8 @@ export function LiveLoadManagement({ readOnly }) {
 
 /* ───────────────────────── Dispatch readiness ───────────────────────── */
 // the WMS checks, with the reference's fix for the ones it has
-const FIXOF = { 'Manifests closed': 'obLoad', 'Loading complete': 'obScan', 'Vehicle assigned': 'obLoad', 'Seal verified': 'obVs', 'E-way bill': 'obEwb', 'Within capacity': 'obLoad', 'Complete orders': 'obBag' }
-const FIX = { obScan: 'Scan all bags and seals', obEwb: 'Generate e-way bills', obVs: 'Apply vehicle seal', obBag: 'Seal open bags', obLoad: 'Open load management' }
+const FIXOF = { 'Manifests closed': 'obLoad', 'Loading complete': 'obScan', 'Vehicle assigned': 'obLoad', 'Seal verified': 'obVs', 'E-way bill': 'obEwb', 'Within capacity': 'obLoad', 'Complete orders': 'obBag', 'Warehouse handover': 'obHov', 'Driver custody': 'obDrv' }
+const FIX = { obScan: 'Scan all bags and seals', obEwb: 'Generate e-way bills', obVs: 'Apply vehicle seal', obBag: 'Seal open bags', obLoad: 'Open load management', obHov: 'Complete warehouse handover', obDrv: 'Record driver custody' }
 
 export function LiveDispatchReadiness({ readOnly }) {
   const toast = useToast()
@@ -412,6 +418,13 @@ export function LiveDispatchReadiness({ readOnly }) {
         const fix = (k) => {
           if (k === 'obLoad') return navigate('/outbound-dispatch/load-management')
           if (k === 'obBag') return navigate('/outbound-dispatch/bag-management')
+          if (k === 'obHov') return navigate(`/hub-operations/warehouse-handover?trip=${encodeURIComponent(t.no)}`)
+          if (k === 'obDrv') {
+            // Scanning opens on Outbound loading at this trip's warehouse with this trip chosen (the custody field)
+            Object.assign(HUB_UI.scn, { tab: 'out', trip: t.no, err: '', last: null })
+            if (B.warehouseId) sessionStorage.setItem('dms_hub_fac', `w${B.warehouseId}`)
+            return navigate('/hub-operations/inbound-and-outbound-scanning')
+          }
           if (k === 'obScan') {
             return run(async () => {
               try {

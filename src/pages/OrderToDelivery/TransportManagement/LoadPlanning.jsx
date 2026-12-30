@@ -5,8 +5,15 @@ import { Button, Card, Empty, Grid, PageHead, Td, useToast } from '@/components/
 import { fmtN, inr } from '@/utils/format.js'
 import { FD_VT, LH_VT, VVOL, bagOf, gm, loadSeq, mVol, tType, tripKm, tripWt } from './services/transport.js'
 import { HT, UBar, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveLoadPlanning } from './components/LiveTransport.jsx'
 
-export default function LoadPlanning({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function LoadPlanning(props) {
+  return USE_API ? <LiveLoadPlanning {...props} /> : <SampleLoadPlanning {...props} />
+}
+
+function SampleLoadPlanning({ readOnly }) {
   const { trips } = useTM()
   const toast = useToast()
   const P = trips.filter((t) => t.st === 'Planned')

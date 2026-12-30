@@ -5,9 +5,11 @@ import { fT, fmtN, inr } from '@/utils/format.js'
 import { FLEET_UI, JOBS, PARTS, WKS, jobClose, jobCost } from './services/fleet.js'
 import { KV, say, sel, useFleet } from './components/parts.jsx'
 import { JobModal } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveJobCards } from './components/LiveFleetOps.jsx'
 
 /* ---------- Service job cards ---------- */
-export default function JobCards({ readOnly }) {
+function SampleJobCards({ readOnly }) {
   const { V } = useFleet(false)
   const toast = useToast()
   const [dlg, setDlg] = useState(null)
@@ -55,3 +57,8 @@ export default function JobCards({ readOnly }) {
 }
 
 const inspItemsBase = () => ['Tyres and pressure', 'Brakes', 'Lights and indicators', 'Horn and mirrors', 'Fluid levels', 'Documents in vehicle']
+
+// api mode: the live screen (components/LiveFleetOps.jsx); otherwise the reference sample
+export default function JobCards(props) {
+  return USE_API ? <LiveJobCards {...props} /> : <SampleJobCards {...props} />
+}

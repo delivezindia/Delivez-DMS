@@ -5,10 +5,17 @@ import { Badge, Card, Empty, Kpis, PageHead, Td } from '@/components/ui'
 import { fT, fmtN, inr } from '@/utils/format.js'
 import { H, cutAfter, now, tCost, tripWt, waitBags } from './services/transport.js'
 import { HT, Sub, UBar, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveMiddleMile } from './components/LiveTransport.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function MiddleMile(props) {
+  return USE_API ? <LiveMiddleMile /> : <SampleMiddleMile {...props} />
+}
 
 const TONE = { Met: 'g', 'On track': 'b', 'At risk': 'y', Missed: 'r' }
 
-export default function MiddleMile() {
+function SampleMiddleMile() {
   const { trips, bags } = useTM()
   const T = trips.filter((t) => t.kind === 'Feeder')
   const lanes = {}

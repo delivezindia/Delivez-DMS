@@ -1,9 +1,11 @@
 import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
 import { custodyFleet, hm, vcIssue, vcOf, vcReturn } from './services/crew.js'
 import { useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveVehicleCustody } from './components/LiveCrewCare.jsx'
 
 /* ---------- Vehicle custody ---------- */
-export default function VehicleCustody({ readOnly }) {
+function SampleVehicleCustody({ readOnly }) {
   const { stations } = useCrew()
   const toast = useToast()
   const F = custodyFleet(stations).map((f) => ({ f, v: vcOf(f) }))
@@ -29,4 +31,8 @@ export default function VehicleCustody({ readOnly }) {
       </Card>
     </>
   )
+}
+
+export default function VehicleCustody(props) {
+  return USE_API ? <LiveVehicleCustody {...props} /> : <SampleVehicleCustody {...props} />
 }

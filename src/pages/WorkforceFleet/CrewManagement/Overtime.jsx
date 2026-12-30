@@ -3,9 +3,11 @@ import { Badge, Button, Card, Empty, Kpis, PageHead, Table, Td, useToast } from 
 import { LIM, hrs, otDecide, otEntries, otExport } from './services/crew.js'
 import { fD } from '@/utils/format.js'
 import { say, useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveOvertime } from './components/LiveCrewTime.jsx'
 
 /* ---------- Overtime ---------- */
-export default function Overtime({ readOnly }) {
+function SampleOvertime({ readOnly }) {
   const { stations, user } = useCrew()
   const toast = useToast()
   const E = otEntries(stations)
@@ -37,4 +39,9 @@ export default function Overtime({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function Overtime(props) {
+  return USE_API ? <LiveOvertime {...props} /> : <SampleOvertime {...props} />
 }

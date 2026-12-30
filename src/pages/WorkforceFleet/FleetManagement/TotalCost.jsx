@@ -2,9 +2,11 @@ import { Card, PageHead, Table, Td } from '@/components/ui'
 import { inr } from '@/utils/format.js'
 import { clsName, clsOf, spec, tco } from './services/fleet.js'
 import { ClassTabs, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTotalCost } from './components/LiveFleet.jsx'
 
 /* ---------- Total cost of ownership ---------- */
-export default function TotalCost() {
+function SampleTotalCost() {
   const { V } = useFleet()
   const T = V.map((f) => ({ f, c: tco(f) }))
   return (
@@ -24,4 +26,9 @@ export default function TotalCost() {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleet.jsx); otherwise the reference sample
+export default function TotalCost(props) {
+  return USE_API ? <LiveTotalCost {...props} /> : <SampleTotalCost {...props} />
 }

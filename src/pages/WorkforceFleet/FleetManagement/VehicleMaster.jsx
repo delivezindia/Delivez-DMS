@@ -2,9 +2,11 @@ import { Button, Card, PageHead, Table, Td, useToast } from '@/components/ui'
 import { fmtN } from '@/utils/format.js'
 import { addVehicle, baseName, clsName, clsOf, spec } from './services/fleet.js'
 import { ClassTabs, useDrawer, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveVehicleMaster } from './components/LiveFleet.jsx'
 
 /* ---------- Vehicle master ---------- */
-export default function VehicleMaster({ readOnly }) {
+function SampleVehicleMaster({ readOnly }) {
   const { V, scopeStns: stations } = useFleet()
   const toast = useToast()
   const { node, VehLink } = useDrawer()
@@ -23,4 +25,9 @@ export default function VehicleMaster({ readOnly }) {
       {node}
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleet.jsx); otherwise the reference sample
+export default function VehicleMaster(props) {
+  return USE_API ? <LiveVehicleMaster {...props} /> : <SampleVehicleMaster {...props} />
 }

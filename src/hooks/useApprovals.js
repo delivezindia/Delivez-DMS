@@ -7,6 +7,7 @@
 // after a decision or any change saved on the server, and every 60 s while it is open. The read mark stays on this device.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
+import { USE_API } from '@/config/env.js'
 import { DMS_WRITE, inboxApi } from '@/services/dmsApi.js'
 import { refreshMenuCounts } from '@/data/menuCounts.js'
 import { onUserReset } from '@/services/userReset.js'
@@ -32,6 +33,7 @@ const emit = () => {
 const ms = (v) => (v ? new Date(v).getTime() : 0)
 
 const load = (force = false) => {
+  if (!USE_API) return Promise.resolve() // demo build: no backend, the inbox stays empty (and no sign-out on the missing token)
   if (busy) {
     if (force) again = true
     return busy

@@ -5,11 +5,18 @@ import { Card, Kpis, PageHead, Td } from '@/components/ui'
 import { fT, fmtN } from '@/utils/format.js'
 import { SCHED, dist, hubOf, nextDep, tripWt } from './services/transport.js'
 import { DocLink, HT, UBar, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveLineHaulOps } from './components/LiveTransport.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function LineHaulOps(props) {
+  return USE_API ? <LiveLineHaulOps /> : <SampleLineHaulOps {...props} />
+}
 
 const nm = (k) => HUBS[k].name.replace(' Gateway', '')
 const late = (t) => t.dep && t.dep > t.etd + 30 * 60e3
 
-export default function LineHaulOps() {
+function SampleLineHaulOps() {
   const { trips } = useTM()
   const T = trips.filter((t) => t.kind === 'Line-haul')
   const dep = T.filter((t) => t.dep)

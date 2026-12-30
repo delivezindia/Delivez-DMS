@@ -3,9 +3,11 @@ import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/comp
 import { fT } from '@/utils/format.js'
 import { fInfo, inspItems, inspOf, inspSave } from './services/fleet.js'
 import { ClassTabs, say, sel, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveDailyInspection } from './components/LiveFleetOps.jsx'
 
 /* ---------- Daily inspection ---------- */
-export default function DailyInspection({ readOnly }) {
+function SampleDailyInspection({ readOnly }) {
   const { V } = useFleet()
   const toast = useToast()
   const [form, setForm] = useState(null) // { f, k, ok: [] }
@@ -50,4 +52,9 @@ export default function DailyInspection({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleetOps.jsx); otherwise the reference sample
+export default function DailyInspection(props) {
+  return USE_API ? <LiveDailyInspection {...props} /> : <SampleDailyInspection {...props} />
 }

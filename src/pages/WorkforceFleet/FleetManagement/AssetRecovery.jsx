@@ -2,9 +2,11 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Kpis, PageHead, useToast } from '@/components/ui'
 import { recoveries } from './services/fleet.js'
 import { useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveAssetRecovery } from './components/LiveFleetAssets.jsx'
 
 /* ---------- Asset recovery ---------- */
-export default function AssetRecovery({ readOnly }) {
+function SampleAssetRecovery({ readOnly }) {
   useFleet(false)
   const toast = useToast()
   const R = recoveries().slice().reverse()
@@ -35,4 +37,8 @@ export default function AssetRecovery({ readOnly }) {
       <p className="text-[13.5px] text-muted">Unrecovered items are sent to HRMS for full-and-final settlement under company policy.</p>
     </>
   )
+}
+
+export default function AssetRecovery(props) {
+  return USE_API ? <LiveAssetRecovery {...props} /> : <SampleAssetRecovery {...props} />
 }

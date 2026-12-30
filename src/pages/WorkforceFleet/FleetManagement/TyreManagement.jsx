@@ -2,9 +2,11 @@ import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/comp
 import { fmtN } from '@/utils/format.js'
 import { FLEET_UI, clsOf, tyreReplace, tyres } from './services/fleet.js'
 import { ClassTabs, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTyreManagement } from './components/LiveFleetRecords.jsx'
 
 /* ---------- Tyre management ---------- */
-export default function TyreManagement({ readOnly }) {
+function SampleTyreManagement({ readOnly }) {
   const { V } = useFleet()
   const toast = useToast()
   const L = V.filter((f) => clsOf(f) !== '2W' || FLEET_UI.cls === '2W')
@@ -32,4 +34,9 @@ export default function TyreManagement({ readOnly }) {
       <p className="text-[13.5px] text-muted">Showing vehicles with tyres to replace or watch. Replace at 2.5 mm tread or at rated life.</p>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleetRecords.jsx); otherwise the reference sample
+export default function TyreManagement(props) {
+  return USE_API ? <LiveTyreManagement {...props} /> : <SampleTyreManagement {...props} />
 }

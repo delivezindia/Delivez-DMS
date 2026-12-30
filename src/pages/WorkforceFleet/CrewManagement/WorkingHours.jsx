@@ -2,9 +2,11 @@ import { STATIONS } from '@/config/scope.js'
 import { Badge, Button, Card, Chip, Kpis, PageHead, Table, Td, useToast } from '@/components/ui'
 import { LIM, attOf, breaches, dutyStop, empId, hm, hrs, isStopped, onBreak, shiftOf, stnName, ts, tsOT, tsOf, tsWork, wkHrs } from './services/crew.js'
 import { spaced, useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveWorkingHours } from './components/LiveCrewTime.jsx'
 
 /* ---------- Working hours & limits ---------- */
-export default function WorkingHours({ readOnly }) {
+function SampleWorkingHours({ readOnly }) {
   const { C, stations } = useCrew()
   const toast = useToast()
   const B = C.map((c) => ({ c, b: breaches(c) })).filter((x) => x.b.length)
@@ -50,4 +52,9 @@ export default function WorkingHours({ readOnly }) {
       ))}
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function WorkingHours(props) {
+  return USE_API ? <LiveWorkingHours {...props} /> : <SampleWorkingHours {...props} />
 }

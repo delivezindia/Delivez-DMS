@@ -3,6 +3,8 @@ import { NETWORK, RIDERS } from '@/data/network.js'
 import { Badge, Card, PageHead, Table, Td } from '@/components/ui'
 import { crew, day0, h01, hrs, rStats, tsOf, tsWork, rOrders } from './services/crew.js'
 import { useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LivePerformance } from './components/LiveCrewWork.jsx'
 
 const Cap = ({ children }) => <p className="mt-2 text-[13.5px] text-muted">{children}</p>
 // Artifact uBar: yellow, orange above 85%, red above 100%.
@@ -15,7 +17,7 @@ const UBar = ({ u }) => (
 const t3 = (v, a, b) => (v >= a ? 'g' : v >= b ? 'y' : 'r')
 
 /* ---------- Crew performance ---------- */
-export default function Performance() {
+function SamplePerformance() {
   const { stations, scope } = useCrew()
   const rO = rOrders(scope.rng)
   const pairs = stations.flatMap((k) => RIDERS[k].map((r) => [r, k]))
@@ -64,4 +66,8 @@ export default function Performance() {
       </Card>
     </>
   )
+}
+
+export default function Performance(props) {
+  return USE_API ? <LivePerformance {...props} /> : <SamplePerformance {...props} />
 }

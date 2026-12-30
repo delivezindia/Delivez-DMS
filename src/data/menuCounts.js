@@ -5,6 +5,7 @@
 // when the tab comes back into view, every 60 s while it is open, and just after any change saved on the server.
 import { useEffect, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
+import { USE_API } from '@/config/env.js'
 import { DMS_WRITE, menuApi } from '@/services/dmsApi.js'
 import { onUserReset } from '@/services/userReset.js'
 
@@ -19,6 +20,7 @@ const subs = new Set()
 
 export const refreshMenuCounts = () => load(true) // after an action that changes a queue
 const load = (force = false) => {
+  if (!USE_API) return Promise.resolve() // demo build: no backend, no live counts (and no sign-out on the missing token)
   if (busy) {
     if (force) again = true
     return busy

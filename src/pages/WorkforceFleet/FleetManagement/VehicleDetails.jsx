@@ -11,6 +11,8 @@ import { fD, fT, fmtN, inr } from '@/utils/format.js'
 import { BD, DIMS, FLEET_UI, INSP, JOBS, KMC, KMPL, SVCKM, accidents, clmSt, clsName, clsOf, daysTo, day0, fInfo, fuelLog, fwOf, gpsOf, h01, inspOf, isEV, jobCost, pol, rOK, spec, svcDate, svcHist, tco, tyreN, util, vhId, ymd } from './services/fleet.js'
 import { Bar, KV, useFleet } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveVehicleDetails } from './components/LiveFleet.jsx'
 
 /* ---------- Vehicle details (artifact fl-vd / vdTab) ---------- */
 const VDT = ['Overview', 'Specifications', 'Allocation', 'Telemetry', 'Inspection', 'Maintenance', 'Expenses', 'Documents', 'Incidents', 'Utilization', 'Ownership costs']
@@ -105,7 +107,7 @@ function Tab({ f, t, rng }) {
   }
 }
 
-export default function VehicleDetails() {
+function SampleVehicleDetails() {
   const { V, scope } = useFleet(false)
   if (!V.length) return <Empty>No vehicles in scope</Empty>
   const f = V.find((x) => x.id === FLEET_UI.vd) ?? V[0]
@@ -121,4 +123,9 @@ export default function VehicleDetails() {
       <Card title={t}><Tab f={f} t={t} rng={scope.rng} /></Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleet.jsx); otherwise the reference sample
+export default function VehicleDetails(props) {
+  return USE_API ? <LiveVehicleDetails {...props} /> : <SampleVehicleDetails {...props} />
 }

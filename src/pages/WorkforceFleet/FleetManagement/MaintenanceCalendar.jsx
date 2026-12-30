@@ -5,12 +5,14 @@ import { fD } from '@/utils/format.js'
 import { JOBS, WKS, clsOf, day0, h01, svcDate } from './services/fleet.js'
 import { say, useFleet } from './components/parts.jsx'
 import { DAY, JobModal } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveMaintenanceCalendar } from './components/LiveFleetOps.jsx'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const dLabel = (d) => `${DAYS[(new Date(d).getDay() + 6) % 7]} ${new Date(d).getDate()}`
 
 /* ---------- Maintenance calendar ---------- */
-export default function MaintenanceCalendar({ readOnly }) {
+function SampleMaintenanceCalendar({ readOnly }) {
   const { V } = useFleet(false)
   const navigate = useNavigate()
   const toast = useToast()
@@ -50,4 +52,9 @@ export default function MaintenanceCalendar({ readOnly }) {
       {dlg && <JobModal dlg={dlg} setDlg={setDlg} V={V} onDone={(r) => { say(toast, r); if (r.id) navigate('/fleet-management/service-job-cards') }} />}
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleetOps.jsx); otherwise the reference sample
+export default function MaintenanceCalendar(props) {
+  return USE_API ? <LiveMaintenanceCalendar {...props} /> : <SampleMaintenanceCalendar {...props} />
 }

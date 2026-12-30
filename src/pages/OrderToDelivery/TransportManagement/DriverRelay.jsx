@@ -4,11 +4,18 @@ import { Badge, Button, Card, Kpis, PageHead, Td, useToast } from '@/components/
 import { fT } from '@/utils/format.js'
 import { H, needRelay, now, relayHub, rlDo, rlPlan } from './services/transport.js'
 import { HT, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveDriverRelay } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function DriverRelay(props) {
+  return USE_API ? <LiveDriverRelay {...props} /> : <SampleDriverRelay {...props} />
+}
 
 const isDue = (t) => t.st === 'Departed' && !t.relay && now() > t.dep + (t.hrs / 2) * H
 const hubN = (k) => HUBS[k]?.name ?? k
 
-export default function DriverRelay({ readOnly }) {
+function SampleDriverRelay({ readOnly }) {
   const { trips } = useTM()
   const toast = useToast()
   const T = trips.filter((t) => t.kind === 'Line-haul' && t.st !== 'Arrived' && needRelay(t))

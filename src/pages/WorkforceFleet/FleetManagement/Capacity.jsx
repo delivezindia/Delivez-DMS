@@ -4,9 +4,11 @@ import { Card, PageHead, Table, Td } from '@/components/ui'
 import { fmtN } from '@/utils/format.js'
 import { fUse } from './services/fleet.js'
 import { Bar, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveCapacity } from './components/LiveFleet.jsx'
 
 /* ---------- Fleet capacity (artifact fl-cap) ---------- */
-export default function Capacity() {
+function SampleCapacity() {
   const { V, TR } = useFleet(false)
   const g = {}
   V.forEach((f) => {
@@ -36,4 +38,9 @@ export default function Capacity() {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleet.jsx); otherwise the reference sample
+export default function Capacity(props) {
+  return USE_API ? <LiveCapacity {...props} /> : <SampleCapacity {...props} />
 }

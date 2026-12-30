@@ -13,7 +13,7 @@ import { HT, KV, Segment, Sub, UBar, beep } from './parts.jsx'
 import { bump } from '@/data/store.js'
 import { useScanQueue } from '@/hooks/useScanQueue.js'
 
-const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px]'
+const selCls = 'min-h-10 max-w-full rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px]'
 const asOrder = (o) => ({ id: o.orderId, awb: o.awb })
 // same city as the warehouse: a feeder run; another city: line-haul (the Outbound board's rule)
 const feeder = (w, h) => !!w?.city && !!h?.city && w.city.trim().toLowerCase() === h.city.trim().toLowerCase()
@@ -31,13 +31,14 @@ function useLoad(fn) {
     setErr('')
     try {
       const d = await fn()
-      if (my === seq.current) setData(d)
+      if (my === seq.current) setData({ fn, d })
     } catch (e) {
       if (my === seq.current) setErr(e.message || 'Could not load')
     }
   }, [fn])
   useEffect(() => { load() }, [load])
-  return { data, err, load }
+  // data loaded for another source (Staging switched facility) is not shown while the new one loads
+  return { data: data?.fn === fn ? data.d : null, err, load }
 }
 const Waiting = ({ title, err, load, seg }) => <><PageHead title={title} />{seg}<Card><p className="text-[14.5px] text-muted">{err ? <>{err} <LinkBtn onClick={load}>Try again</LinkBtn></> : 'Loading…'}</p></Card></>
 // a send of more than the server takes in one call goes in parts. A part that needs approval opens a request
@@ -683,10 +684,10 @@ function InScan({ f, S, set, readOnly }) {
 
   // a scanner sends the next code at once: the field clears at once and every code is queued, in order
   const scanQ = useScanQueue()
-  scanQ.scan = async (code) => {
+  scanQ.scan = async (code, at = { no: t.dispatchNo, hub: f.id }) => {
     if (readOnly || !open) return
     try {
-      const r = await receivingApi.shipment(t.dispatchNo, f.id, { code })
+      const r = await receivingApi.shipment(at.no, at.hub, { code })
       lastCode.current = r.awb || r.orderId
       feedback(true, `${r.awb || r.orderId} received`)
       await reload()
@@ -698,9 +699,10 @@ function InScan({ f, S, set, readOnly }) {
     const code = v.trim()
     if (!code || readOnly || !open) return
     setV('')
-    scanQ.push(code)
+    scanQ.push(code, { no: t.dispatchNo, hub: f.id })
   }
   const markLastDamaged = () => run(async () => {
+    await scanQ.idle()
     if (!lastCode.current || !open) return
     try {
       await receivingApi.damaged(t.dispatchNo, f.id, { code: lastCode.current })
@@ -710,6 +712,7 @@ function InScan({ f, S, set, readOnly }) {
     } catch (e) { feedback(false, e.message) }
   })
   const closeIt = (confirm) => run(async () => {
+    await scanQ.idle()
     try {
       const r = await receivingApi.close(t.dispatchNo, f.id, { confirm })
       if (S.snd) beep(true)
@@ -791,9 +794,9 @@ function OutScan({ f, S, set, readOnly }) {
   const allOk = !!t && t.checks.every((c) => c[1])
   // a scanner sends the next code at once: the field clears at once and every code is queued, in order
   const scanQ = useScanQueue()
-  scanQ.scan = async (code) => {
-    if (readOnly || !t) return
-    try { feedback(true, (await hubOpsApi.loadScan(t.no, code)).message) } catch (e) { feedback(false, e.message) }
+  scanQ.scan = async (code, no = t?.no) => {
+    if (readOnly || !no) return
+    try { feedback(true, (await hubOpsApi.loadScan(no, code)).message) } catch (e) { feedback(false, e.message) }
     await load()
     ref.current?.focus()
   }
@@ -802,13 +805,15 @@ function OutScan({ f, S, set, readOnly }) {
     const code = v.trim()
     if (!code || readOnly || !t) return
     setV('')
-    scanQ.push(code)
+    scanQ.push(code, t.no)
   }
   const custody = (on) => run(async () => {
     if (!on) return
+    await scanQ.idle()
     try { await hubOpsApi.custody(t.no, drv); await load() } catch (e) { if (S.snd) beep(false); toast(e.message, true) }
   })
   const depart = () => run(async () => {
+    await scanQ.idle()
     if (!allOk) { if (S.snd) beep(false); return toast('Departure blocked', true) }
     try {
       await hubOpsApi.approve(t.no)
@@ -894,7 +899,7 @@ export function LiveWarehouseHandover({ readOnly }) {
       title="WMS–DMS handover"
       sub="The warehouse releases packages and DMS accepts physical custody. Inventory and product stock remain authoritative in WMS; DMS manages transport custody after handover."
       actions={list && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap gap-2">
           {list.warehouses.length > 1 && <select className={selCls} aria-label="Warehouse" value={list.warehouseId ?? ''} onChange={(e) => { sessionStorage.setItem(HOV_WH, e.target.value); setWh(e.target.value); setSel('') }}>{list.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>}
           {trips.length > 0 && <select className={selCls} value={no} onChange={(e) => setSel(e.target.value)} aria-label="Trip">{trips.map((x) => <option key={x.no} value={x.no}>{x.no} · {list.warehouses.find((w) => w.id === list.warehouseId)?.code || ''} → {x.hubs.map((h) => h.name).join(', ') || '—'}{x.done ? ' · done' : ''}</option>)}</select>}
         </div>

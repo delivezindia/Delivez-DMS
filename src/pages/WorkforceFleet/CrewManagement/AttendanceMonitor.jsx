@@ -2,13 +2,15 @@ import { STATIONS } from '@/config/scope.js'
 import { Badge, Card, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { hm, hrs, liveSt, shiftOf, tsOf, tsWork } from './services/crew.js'
 import { CrewLink, useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveAttendanceMonitor } from './components/LiveCrewTime.jsx'
 
 /* ---------- Attendance monitor ---------- */
 const MON_ORDER = ['Absent', 'Late', 'On break', 'Not yet in', 'Checked in', 'On leave', 'Checked out']
 
 const MON_TONE = { 'Checked in': 'g', Late: 'y', 'On break': 'b', Absent: 'r' }
 
-export default function AttendanceMonitor() {
+function SampleAttendanceMonitor() {
   const { C } = useCrew()
   const L = C.map((c) => ({ c, s: liveSt(c), t: tsOf(c) })).sort((a, b) => MON_ORDER.indexOf(a.s) - MON_ORDER.indexOf(b.s))
   const n = (s) => L.filter((x) => x.s === s).length
@@ -23,4 +25,9 @@ export default function AttendanceMonitor() {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function AttendanceMonitor(props) {
+  return USE_API ? <LiveAttendanceMonitor {...props} /> : <SampleAttendanceMonitor {...props} />
 }

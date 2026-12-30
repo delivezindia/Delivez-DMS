@@ -4,9 +4,11 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, PageHead, Table, Td, inputCls } from '@/components/ui'
 import { CR_UI, attOf, empId, shiftOf } from './services/crew.js'
 import { useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveCrewDirectory } from './components/LiveCrew.jsx'
 
 /* ---------- Crew directory ---------- */
-export default function CrewDirectory() {
+function SampleCrewDirectory() {
   const { C } = useCrew()
   const nav = useNavigate()
   const q = CR_UI.q.toLowerCase()
@@ -39,4 +41,9 @@ export default function CrewDirectory() {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrew.jsx); otherwise the reference sample
+export default function CrewDirectory(props) {
+  return USE_API ? <LiveCrewDirectory {...props} /> : <SampleCrewDirectory {...props} />
 }

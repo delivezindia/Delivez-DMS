@@ -6,10 +6,17 @@ import { Button, Card, Empty, Grid, Kpis, PageHead, Td, inputCls, useToast } fro
 import { fT, inr } from '@/utils/format.js'
 import { POU, expEst, planKm, tcForm, tcGo } from './services/transport.js'
 import { Frm, HT, KV, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTripClosure } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function TripClosure(props) {
+  return USE_API ? <LiveTripClosure {...props} /> : <SampleTripClosure {...props} />
+}
 
 const hubN = (k) => HUBS[k]?.name ?? k
 
-export default function TripClosure({ readOnly }) {
+function SampleTripClosure({ readOnly }) {
   const { trips } = useTM()
   const { user } = useAuth()
   const toast = useToast()

@@ -5,12 +5,19 @@ import { Badge, Button, Card, Empty, Grid, Kpis, Modal, PageHead, Td, inputCls, 
 import { fT } from '@/utils/format.js'
 import { INCT, TINC, logIncident, resolveInc, tDelay, tPos, tincSeed } from './services/transport.js'
 import { Frm, HT, MErr, Sub, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTripMonitoring } from './components/LiveTransport.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function TripMonitoring(props) {
+  return USE_API ? <LiveTripMonitoring {...props} /> : <SampleTripMonitoring {...props} />
+}
 
 const MIN = 60e3
 const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
 const Lgd = ({ c }) => <span className="mx-1 inline-block size-2.5 rounded-full align-middle" style={{ background: c }} />
 
-export default function TripMonitoring({ readOnly }) {
+function SampleTripMonitoring({ readOnly }) {
   const { trips } = useTM()
   const toast = useToast()
   const [dlg, setDlg] = useState(null)

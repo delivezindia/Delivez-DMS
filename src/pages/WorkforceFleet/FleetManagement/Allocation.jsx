@@ -2,9 +2,11 @@ import { STATIONS } from '@/config/scope.js'
 import { Card, Empty, Grid, PageHead, Table, Td } from '@/components/ui'
 import { fUse } from './services/fleet.js'
 import { useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveAllocation } from './components/LiveFleet.jsx'
 
 /* ---------- Allocation ---------- */
-export default function Allocation() {
+function SampleAllocation() {
   const { V } = useFleet(false)
   const used = V.filter((f) => fUse(f))
   const free = V.filter((f) => f.st === 'Active' && !fUse(f))
@@ -21,4 +23,9 @@ export default function Allocation() {
       </Grid>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleet.jsx); otherwise the reference sample
+export default function Allocation(props) {
+  return USE_API ? <LiveAllocation {...props} /> : <SampleAllocation {...props} />
 }

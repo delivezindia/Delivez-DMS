@@ -12,6 +12,8 @@ import { fD, fT, fmtN, inr } from '@/utils/format.js'
 import { ASSETS, COURSES, CR_UI, DEPT, EDOCS, PCYC, RSK, SKN, astOf, attOf, attOn, crew, dayTs, day0, docOf, empId, h01, hrs, incidents, joinOf, licExp, licOk, now, pcSt, periods, rosOf, shiftOf, sosList, stnName, tasksOf, trOf, vcOf } from './services/crew.js'
 import { Avatar, KV, useCrew } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveCrewProfile } from './components/LiveCrew.jsx'
 
 /* ---------- Crew profile ---------- */
 const CRT = ['Overview', 'Employment', 'Attendance', 'Shift schedule', 'Assigned tasks', 'Vehicle', 'Assets', 'Skills', 'Performance', 'Incidents', 'Payroll interface', 'Documents']
@@ -169,7 +171,7 @@ function ProfileTab({ c, tab }) {
   )
 }
 
-export default function CrewProfile() {
+function SampleCrewProfile() {
   const { C } = useCrew()
   let c = C.find((x) => x.id === CR_UI.p)
   if (!c) {
@@ -192,3 +194,7 @@ export default function CrewProfile() {
   )
 }
 
+// api mode: the live screen (components/LiveCrew.jsx); otherwise the reference sample
+export default function CrewProfile(props) {
+  return USE_API ? <LiveCrewProfile {...props} /> : <SampleCrewProfile {...props} />
+}

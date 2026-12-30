@@ -3,11 +3,13 @@ import { Badge, Button, Card, PageHead, Table, Td, inputCls, useToast } from '@/
 import { fT } from '@/utils/format.js'
 import { PURPOSES, VRES, reserve, unreserve } from './services/fleet.js'
 import { say, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveVehicleReservation } from './components/LiveFleet.jsx'
 
 const inputDT = (t) => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16)
 
 /* ---------- Vehicle reservation ---------- */
-export default function VehicleReservation({ readOnly }) {
+function SampleVehicleReservation({ readOnly }) {
   const { V } = useFleet()
   const toast = useToast()
   const t0 = new Date()
@@ -38,4 +40,9 @@ export default function VehicleReservation({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleet.jsx); otherwise the reference sample
+export default function VehicleReservation(props) {
+  return USE_API ? <LiveVehicleReservation {...props} /> : <SampleVehicleReservation {...props} />
 }

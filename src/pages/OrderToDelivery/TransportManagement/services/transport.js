@@ -220,6 +220,10 @@ export function lsimCalc(s) {
   const ck = t
     ? { fragile: os.some((o) => o.items.some((i) => /glass|lamp|monitor|TV|laptop/i.test(i.n))), food: os.some((o) => o.items.some((i) => /kitchen|food|snack|tea/i.test(i.n))) }
     : s.ck
+  return lsimCheck(s, { v, t, wt, vol, len, ht, ck, seq })
+}
+// The checks on one load (artifact lsimCalc body); live trips pass their own vehicle, load and bag order.
+export function lsimCheck(s, { v, t, wt, vol, len, ht, ck, seq }) {
   const wu = (wt / v[2]) * 100
   const vu = (vol / v[3]) * 100
   const front = Math.round(wt * (1 - s.pos / 100) * 0.9 + wt * 0.1)

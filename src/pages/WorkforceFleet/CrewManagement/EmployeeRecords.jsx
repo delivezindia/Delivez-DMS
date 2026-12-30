@@ -3,9 +3,11 @@ import { fD, fT } from '@/utils/format.js'
 import { EDOCS, day0, docOf, docVerify, empId, h01, now } from './services/crew.js'
 import { useCrew } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveEmployeeRecords } from './components/LiveCrew.jsx'
 
 /* ---------- Employee records ---------- */
-export default function EmployeeRecords({ readOnly }) {
+function SampleEmployeeRecords({ readOnly }) {
   const { C } = useCrew()
   const toast = useToast()
   const D = C.map((c) => ({ c, d: EDOCS.map(([k]) => docOf(c, k)) }))
@@ -41,4 +43,9 @@ export default function EmployeeRecords({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrew.jsx); otherwise the reference sample
+export default function EmployeeRecords(props) {
+  return USE_API ? <LiveEmployeeRecords {...props} /> : <SampleEmployeeRecords {...props} />
 }

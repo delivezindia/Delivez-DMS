@@ -4,9 +4,11 @@ import { fD, fT, fmtN } from '@/utils/format.js'
 import { SVCB, SVCKM, clsOf, daysTo, day0, mntDue, serviceDone, svBook, svcDate, toWorkshop } from './services/fleet.js'
 import { ClassTabs, useFleet } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LivePreventiveMaintenance } from './components/LiveFleetOps.jsx'
 
 /* ---------- Preventive maintenance ---------- */
-export default function PreventiveMaintenance({ readOnly }) {
+function SamplePreventiveMaintenance({ readOnly }) {
   const { V } = useFleet()
   const { V: ALL } = useFleet(false)
   const toast = useToast()
@@ -54,4 +56,9 @@ export default function PreventiveMaintenance({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleetOps.jsx); otherwise the reference sample
+export default function PreventiveMaintenance(props) {
+  return USE_API ? <LivePreventiveMaintenance {...props} /> : <SamplePreventiveMaintenance {...props} />
 }

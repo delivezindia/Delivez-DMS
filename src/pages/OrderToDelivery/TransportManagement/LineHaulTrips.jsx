@@ -9,13 +9,20 @@ import { Badge, Button, Card, Empty, Modal, PageHead, Table, Td, inputCls, useTo
 import { fT, plural } from '@/utils/format.js'
 import { DRV8, FD_VT, LH_VT, createTrip, newPh, newSeal } from './services/transport.js'
 import { DocLink, Frm, MErr, PBar, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveLineHaulTrips } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function LineHaulTrips(props) {
+  return USE_API ? <LiveLineHaulTrips {...props} /> : <SampleLineHaulTrips {...props} />
+}
 
 // Artifact laneKey: feeder runs by FC and station, line-haul by origin city and destination.
 const laneKey = (m) => (m.direct ? `F|${m.fc}|${m.to}` : `L|${FCS[m.fc]?.city ?? m.fc}|${m.to}`)
 const pick = (L) => L[Math.floor(Math.random() * L.length)]
 const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
 
-export default function LineHaulTrips({ readOnly }) {
+function SampleLineHaulTrips({ readOnly }) {
   const { trips, bags } = useTM()
   const { user } = useAuth()
   const toast = useToast()

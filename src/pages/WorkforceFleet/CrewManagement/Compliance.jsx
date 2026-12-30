@@ -3,9 +3,11 @@ import { Button, Card, Chip, Kpis, PageHead, Table, Td, useToast } from '@/compo
 import { fD } from '@/utils/format.js'
 import { CERT, RSK, TRN, daysTo, empId, licExp, licRenew, trnDone, trnOk } from './services/crew.js'
 import { spaced, useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveCompliance } from './components/LiveCrewCare.jsx'
 
 /* ---------- Compliance ---------- */
-export default function Compliance({ readOnly }) {
+function SampleCompliance({ readOnly }) {
   const { C } = useCrew()
   const toast = useToast()
   const rows = C.map((c) => {
@@ -40,4 +42,8 @@ export default function Compliance({ readOnly }) {
       </Card>
     </>
   )
+}
+
+export default function Compliance(props) {
+  return USE_API ? <LiveCompliance {...props} /> : <SampleCompliance {...props} />
 }

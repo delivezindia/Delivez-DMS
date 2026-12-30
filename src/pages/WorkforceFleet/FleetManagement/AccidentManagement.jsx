@@ -4,9 +4,11 @@ import { Button, Card, Kpis, PageHead, inputCls, useToast } from '@/components/u
 import { fD, inr } from '@/utils/format.js'
 import { accNew, accidents, clmSt } from './services/fleet.js'
 import { KV, say, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveAccidentManagement } from './components/LiveFleetRecords.jsx'
 
 /* ---------- Accident management ---------- */
-export default function AccidentManagement({ readOnly }) {
+function SampleAccidentManagement({ readOnly }) {
   const { V } = useFleet()
   const toast = useToast()
   const [f, setF] = useState({ v: '', loc: 'Silk Board junction', desc: 'Side swipe by bus while turning', est: 12000 })
@@ -34,4 +36,9 @@ export default function AccidentManagement({ readOnly }) {
       )}
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleetRecords.jsx); otherwise the reference sample
+export default function AccidentManagement(props) {
+  return USE_API ? <LiveAccidentManagement {...props} /> : <SampleAccidentManagement {...props} />
 }

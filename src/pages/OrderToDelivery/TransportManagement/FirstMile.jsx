@@ -6,10 +6,17 @@ import { Badge, Button, Card, Empty, Kpis, PageHead, Td } from '@/components/ui'
 import { fmtN, plural } from '@/utils/format.js'
 import { VCOL, VST, pkScope, vcNext } from './services/transport.js'
 import { HT, Sub, lk, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveFirstMile } from './components/LiveTransport.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function FirstMile(props) {
+  return USE_API ? <LiveFirstMile /> : <SampleFirstMile {...props} />
+}
 
 const originFC = (k) => Object.keys(FCS).find((f) => FCS[f].city === STATIONS[k].city)
 
-export default function FirstMile({ readOnly }) {
+function SampleFirstMile({ readOnly }) {
   const { stations, cityOK } = useTM()
   const all = pkScope(stations)
   // Pickup schedule today / collection points (artifact tm-fm wrapper)

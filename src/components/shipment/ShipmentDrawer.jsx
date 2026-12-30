@@ -11,6 +11,7 @@ import { fT, inr } from '@/utils/format.js'
 import { useLayer } from '@/components/ui/layers.js'
 import { usePriv } from './usePriv.js'
 import { trackingApi } from '@/services/dmsApi.js'
+import { USE_API } from '@/config/env.js'
 
 const DrawerContext = createContext(() => {})
 export const useShipmentDrawer = () => useContext(DrawerContext)
@@ -31,7 +32,7 @@ export function ShipmentDrawerProvider({ children }) {
   return (
     <DrawerContext.Provider value={setId}>
       {children}
-      {id && !o && <LiveShipment code={id} onClose={() => setId(null)} />}
+      {id && !o && USE_API && <LiveShipment code={id} onClose={() => setId(null)} />}
       {o && (
         <div className="fixed inset-0 z-[85] flex justify-end bg-black/45" onMouseDown={(e) => e.target === e.currentTarget && setId(null)}>
           <aside ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Shipment ${o.awb || o.id}`} className="h-full outline-none w-[min(560px,100%)] overflow-auto bg-white p-5 shadow-[-10px_0_30px_rgba(0,0,0,.2)]">

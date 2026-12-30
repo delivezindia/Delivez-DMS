@@ -145,12 +145,12 @@ export function LiveBagFilling({ readOnly }) {
   const el = E.d?.rows || []
   const z = UI.fz || {}
   // a scanner sends the next code at once: the field clears at once and every code is queued, in order
-  scanQ.scan = async (raw) => {
+  scanQ.scan = async (raw, no = m.no) => {
     const val = String(raw || '').trim().toUpperCase()
     UI.fz = {}
     if (val) {
       try {
-        const r = await bagApi.scan(m.no, val)
+        const r = await bagApi.scan(no, val)
         L.put(r.bag)
         UI.fz = { ok: `${r.item?.trackingNo || val} added · ${r.bag.wt} kg` }
         beep(true)
@@ -165,12 +165,15 @@ export function LiveBagFilling({ readOnly }) {
   scanQ.onError = (e) => { UI.fz = { err: e.message }; setTick((t) => t + 1) }
   const scan = (raw) => {
     setV('')
-    scanQ.push(raw)
+    scanQ.push(raw, m.no)
   }
+  // remove and close wait for the scans still queued, so nothing lands in the bag after it
   const remove = (code) => run(async () => {
+    await scanQ.idle()
     try { L.put((await bagApi.remove(m.no, code)).bag) } catch (e) { toast(e.message, true) }
   })
   const close = () => run(async () => {
+    await scanQ.idle()
     try {
       L.put((await bagApi.close(m.no)).bag)
       // the last scan message belonged to this bag: the next open bag starts clean

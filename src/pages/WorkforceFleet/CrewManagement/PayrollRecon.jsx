@@ -6,11 +6,13 @@ import { fD, fT, inr } from '@/utils/format.js'
 import { COSTD, PAY, PCYC, attOf, dayTs, day0, empId, h01, hrs, idvOf, now, payCycle, payGo, pcKey, pcSt, periods, rStats, shiftOf, stnName, tsOT, tsOf, rOrders } from './services/crew.js'
 import { say, spaced, useCrew } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LivePayrollRecon } from './components/LiveCrewCare.jsx'
 
 const Cap = ({ children }) => <p className="mt-2 text-[13.5px] text-muted">{children}</p>
 
 /* ---------- Payroll integration ---------- */
-export default function PayrollRecon({ readOnly }) {
+function SamplePayrollRecon({ readOnly }) {
   const { C, stations, scope, user } = useCrew()
   const rO = rOrders(scope.rng)
   const toast = useToast()
@@ -97,4 +99,8 @@ export default function PayrollRecon({ readOnly }) {
       </Card>
     </>
   )
+}
+
+export default function PayrollRecon(props) {
+  return USE_API ? <LivePayrollRecon {...props} /> : <SamplePayrollRecon {...props} />
 }

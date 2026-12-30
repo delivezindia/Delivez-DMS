@@ -5,10 +5,17 @@ import { Badge, Button, Card, Kpis, PageHead, Td, useToast } from '@/components/
 import { fmtN, inr, plural } from '@/utils/format.js'
 import { bhCands, createTrip, tripKm } from './services/transport.js'
 import { HT, Sub, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveEmptyKm } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function EmptyKm(props) {
+  return USE_API ? <LiveEmptyKm {...props} /> : <SampleEmptyKm {...props} />
+}
 
 const ecost = (t) => tripKm(t) * (VCOST[t.vt] || 40) * 0.7
 
-export default function EmptyKm({ readOnly }) {
+function SampleEmptyKm({ readOnly }) {
   const { trips, bags } = useTM()
   const toast = useToast()
   const T = trips.filter((t) => t.kind === 'Line-haul' && t.st === 'Arrived')

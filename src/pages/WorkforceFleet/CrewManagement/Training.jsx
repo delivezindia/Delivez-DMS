@@ -5,11 +5,13 @@ import { fD } from '@/utils/format.js'
 import { COURSES, MANDATORY, day0, trLabel, trOf, trSet } from './services/crew.js'
 import { sel, spaced, useCrew } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTraining } from './components/LiveCrewCare.jsx'
 
 const NEED = { cold: 'Cold Chain', med: 'Medical & Pharmaceutical', fragile: 'Fragile & White Glove', hv: 'High-Value Secure', conf: 'Confidential Documents', drone: 'Hybrid Drone Delivery' }
 
 /* ---------- Training and certification ---------- */
-export default function Training({ readOnly }) {
+function SampleTraining({ readOnly }) {
   const { C } = useCrew()
   const toast = useToast()
   const [pick, setPick] = useState({})
@@ -55,4 +57,8 @@ export default function Training({ readOnly }) {
       </Card>
     </>
   )
+}
+
+export default function Training(props) {
+  return USE_API ? <LiveTraining {...props} /> : <SampleTraining {...props} />
 }

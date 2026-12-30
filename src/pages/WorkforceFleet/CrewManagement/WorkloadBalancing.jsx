@@ -4,9 +4,11 @@ import { Badge, Card, PageHead, Table, Td } from '@/components/ui'
 import { NETWORK } from '@/data/network.js'
 import { RULE_CAP, attOf, hrs, rStats, riderLoad, stnName, tsOf, tsWork, rOrders } from './services/crew.js'
 import { Bar, useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveWorkloadBalancing } from './components/LiveCrewWork.jsx'
 
 /* ---------- Workload balancing ---------- */
-export default function WorkloadBalancing() {
+function SampleWorkloadBalancing() {
   const { C, orders, stations, scope } = useCrew()
   const rO = rOrders(scope.rng)
   const R = C.filter((c) => c.r === 'Rider')
@@ -46,4 +48,8 @@ export default function WorkloadBalancing() {
       </Card>
     </>
   )
+}
+
+export default function WorkloadBalancing(props) {
+  return USE_API ? <LiveWorkloadBalancing {...props} /> : <SampleWorkloadBalancing {...props} />
 }

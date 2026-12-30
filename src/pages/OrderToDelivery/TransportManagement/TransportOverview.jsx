@@ -9,10 +9,17 @@ import { fT, inr } from '@/utils/format.js'
 import { TM_UI, chStep, chainLive, isHL, tCost } from './services/transport.js'
 import { PICKUPS } from '@/data/pickups.js'
 import { Chain, Frm, HT, Sel, Sub, lk, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTransportOverview } from './components/LiveTransport.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function TransportOverview(props) {
+  return USE_API ? <LiveTransportOverview /> : <SampleTransportOverview {...props} />
+}
 
 const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 
-export default function TransportOverview() {
+function SampleTransportOverview() {
   const net = useTM()
   const { orders, trips, drs } = net
   // Trace a shipment (artifact tm-legs wrapper)

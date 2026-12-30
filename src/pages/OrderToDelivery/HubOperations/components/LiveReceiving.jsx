@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { receivingApi } from '@/services/dmsApi.js'
+import { stnBlocked } from '@/config/permissions.js'
+import { useAuth } from '@/context/AuthContext.jsx'
 import { useScanQueue } from '@/hooks/useScanQueue.js'
 import { Badge, Button, Card, Field, Grid, LinkBtn, Modal, PageHead, Td, inputCls, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
@@ -15,6 +17,9 @@ const keyOf = (t) => `${t.dispatchNo}@${t.hub.id}`
 
 export default function LiveReceiving({ readOnly }) {
   const toast = useToast()
+  const { user } = useAuth()
+  // a trip still on the way is marked arrived here too (artifact: Arrive on every departed truck); not by station roles
+  const canArrive = (t) => !readOnly && (t.wmsStatus === 'Arrived' || !stnBlocked(user?.role, 'arr'))
   const [data, setData] = useState(null) // { onWay, toReceive, receiving, counts, details: { key: detail } }
   const [err, setErr] = useState('')
   const [v, setV] = useState('')
@@ -99,7 +104,10 @@ export default function LiveReceiving({ readOnly }) {
       return setArr({ t: arrived, seal: '', warned: false, err: '' })
     }
     const onWay = data.onWay.find(sameTrip)
-    if (onWay) return logIt(false, `${onWay.dispatchNo} is still on the way: WMS has not marked it arrived.`)
+    if (onWay) {
+      if (!canArrive(onWay)) return logIt(false, readOnly ? 'You can only view this menu.' : `${onWay.dispatchNo} is still on the way: WMS has not marked it arrived.`)
+      return setArr({ t: onWay, seal: '', warned: false, err: '' })
+    }
     const openTrip = data.receiving.find(sameTrip)
     if (openTrip) return logIt(true, `${openTrip.dispatchNo} is being received: scan its bags, then shipments.`)
     const b = bags.find((x) => norm(x.b.bagNo) === c)
@@ -127,7 +135,10 @@ export default function LiveReceiving({ readOnly }) {
           return setArr({ t: far, seal: '', warned: false, err: '' })
         }
         const farWay = tw.rows.find(sameTrip)
-        if (farWay) return logIt(false, `${farWay.dispatchNo} is still on the way: WMS has not marked it arrived.`)
+        if (farWay) {
+          if (!canArrive(farWay)) return logIt(false, readOnly ? 'You can only view this menu.' : `${farWay.dispatchNo} is still on the way: WMS has not marked it arrived.`)
+          return setArr({ t: farWay, seal: '', warned: false, err: '' })
+        }
       } catch (e) {
         return logIt(false, e.message)
       }
@@ -245,7 +256,7 @@ export default function LiveReceiving({ readOnly }) {
               <tr key={keyOf(t)}>
                 <Td className="font-mono">{t.dispatchNo}</Td><Td>{t.from || 'Warehouse'} → {t.hub.name}</Td><Td className="font-mono">{t.vehicleNo || '—'}</Td>
                 <Td>{t.wmsStatus === 'Arrived' ? <Badge tone="y">Arrived {t.arrivedAt ? fT(t.arrivedAt) : ''}</Badge> : <span className="text-muted">On the way{t.dispatchedAt ? ` · left ${fT(t.dispatchedAt)}` : ''}</span>}</Td>
-                <Td>{!readOnly && t.wmsStatus === 'Arrived' && <Button small variant="yellow" onClick={() => setArr({ t, seal: '', warned: false, err: '' })}>Arrive</Button>}</Td>
+                <Td>{canArrive(t) && <Button small variant="yellow" onClick={() => setArr({ t, seal: '', warned: false, err: '' })}>Arrive</Button>}</Td>
               </tr>
             ))}
           </HT>

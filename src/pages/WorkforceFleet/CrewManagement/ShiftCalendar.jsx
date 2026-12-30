@@ -6,13 +6,15 @@ import { fD } from '@/utils/format.js'
 import { CR_UI, day0, rosGap, rosOf, wk0 } from './services/crew.js'
 import { useCrew } from './components/parts.jsx'
 import { DAY, SFT } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveShiftCalendar } from './components/LiveCrewTime.jsx'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const dl = (d) => `${DAYS[(new Date(d).getDay() + 6) % 7]} ${new Date(d).getDate()}`
 const LB = { M: 'Morning', E: 'Evening', N: 'Night', OFF: 'Off', LV: 'Leave' }
 
 /* ---------- Shift calendar ---------- */
-export default function ShiftCalendar() {
+function SampleShiftCalendar() {
   const { C, stations } = useCrew()
   const v = CR_UI.cal
   if (!stations.includes(CR_UI.calh)) CR_UI.calh = stations[0] ?? ''
@@ -49,4 +51,9 @@ export default function ShiftCalendar() {
       )}
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function ShiftCalendar(props) {
+  return USE_API ? <LiveShiftCalendar {...props} /> : <SampleShiftCalendar {...props} />
 }

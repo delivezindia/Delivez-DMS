@@ -7,10 +7,17 @@ import { RE_UI } from '@/pages/OrderToDelivery/RoutingEngine/services/routing.js
 import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch.js'
 import { day0, fo } from './services/transport.js'
 import { HT, Sub, UBar, lk, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveLastMileOps } from './components/LiveTransport.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function LastMile(props) {
+  return USE_API ? <LiveLastMileOps /> : <SampleLastMile {...props} />
+}
 
 const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 
-export default function LastMile() {
+function SampleLastMile() {
   const { orders, drs, stations } = useTM()
   const open = drs.filter((d) => d.st === 'Open')
   const mx = RULE.maxDrops

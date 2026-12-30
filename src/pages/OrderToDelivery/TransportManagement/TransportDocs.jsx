@@ -8,11 +8,18 @@ import { Button, Card, LinkBtn, Modal, PageHead, Td, useToast } from '@/componen
 import { fD, fT, inr, plural } from '@/utils/format.js'
 import { ewbB, lrGen } from './services/transport.js'
 import { DocLink, HT, KV, Sub, lk, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTransportDocs } from './components/LiveTransport.jsx'
+
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function TransportDocs(props) {
+  return USE_API ? <LiveTransportDocs {...props} /> : <SampleTransportDocs {...props} />
+}
 
 // Origin handover time: the warehouse handover sign-off.
 const hovT = (t) => t.hov?.ok || (typeof t.handover === 'number' ? t.handover : 0)
 
-export default function TransportDocs({ readOnly }) {
+function SampleTransportDocs({ readOnly }) {
   const { trips } = useTM()
   const toast = useToast()
   const [lr, setLr] = useState(null)

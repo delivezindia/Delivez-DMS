@@ -4,9 +4,11 @@ import { NETWORK } from '@/data/network.js'
 import { lcAgo } from '@/pages/OrderToDelivery/CourierBags/components/parts.jsx'
 import { BD, BD_ISSUES, bd, fv } from './services/fleet.js'
 import { say, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBreakdownDashboard } from './components/LiveFleetOps.jsx'
 
 /* ---------- Breakdown dashboard ---------- */
-export default function BreakdownDashboard({ readOnly }) {
+function SampleBreakdownDashboard({ readOnly }) {
   const { V } = useFleet()
   const toast = useToast()
   const [f, setF] = useState({ v: '', iss: BD_ISSUES[0], loc: 'Hosur Road, near Bommanahalli' })
@@ -50,3 +52,7 @@ export default function BreakdownDashboard({ readOnly }) {
   )
 }
 
+// api mode: the live screen (components/LiveFleetOps.jsx); otherwise the reference sample
+export default function BreakdownDashboard(props) {
+  return USE_API ? <LiveBreakdownDashboard {...props} /> : <SampleBreakdownDashboard {...props} />
+}

@@ -2,9 +2,11 @@ import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/comp
 import { fD, inr } from '@/utils/format.js'
 import { accidents, clmNext, clmSt, CS, daysTo, insRenew, pol } from './services/fleet.js'
 import { ClassTabs, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveInsuranceClaims } from './components/LiveFleetRecords.jsx'
 
 /* ---------- Insurance ---------- */
-export default function InsuranceClaims({ readOnly }) {
+function SampleInsuranceClaims({ readOnly }) {
   const { V } = useFleet()
   const toast = useToast()
   const A = accidents()
@@ -39,4 +41,9 @@ export default function InsuranceClaims({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleetRecords.jsx); otherwise the reference sample
+export default function InsuranceClaims(props) {
+  return USE_API ? <LiveInsuranceClaims {...props} /> : <SampleInsuranceClaims {...props} />
 }

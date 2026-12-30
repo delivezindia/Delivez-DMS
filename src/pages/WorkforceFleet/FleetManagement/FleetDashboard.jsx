@@ -4,9 +4,11 @@ import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/comp
 import { fD, fmtN, inr } from '@/utils/format.js'
 import { FLEET_UI, VCLS, clsOf, daysTo, fInfo, inspQuick, isEV } from './services/fleet.js'
 import { Bar, useDrawer, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveFleetDashboard } from './components/LiveFleet.jsx'
 
 /* ---------- Fleet dashboard ---------- */
-export default function FleetDashboard({ readOnly }) {
+function SampleFleetDashboard({ readOnly }) {
   const { V } = useFleet()
   const { V: ALL } = useFleet(false)
   const { node, VehLink } = useDrawer()
@@ -54,4 +56,9 @@ export default function FleetDashboard({ readOnly }) {
       {node}
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleet.jsx); otherwise the reference sample
+export default function FleetDashboard(props) {
+  return USE_API ? <LiveFleetDashboard {...props} /> : <SampleFleetDashboard {...props} />
 }

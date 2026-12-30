@@ -5,10 +5,17 @@ import { Badge, Button, Card, Chip, PageHead, Td, inputCls, useToast } from '@/c
 import { fT, plural } from '@/utils/format.js'
 import { DOW, LH_VT, SCHED, lh, nextDep, schGen, schNew } from './services/transport.js'
 import { Frm, HT, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTransportScheduling } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function TransportScheduling(props) {
+  return USE_API ? <LiveTransportScheduling {...props} /> : <SampleTransportScheduling {...props} />
+}
 
 const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
 
-export default function TransportScheduling({ readOnly }) {
+function SampleTransportScheduling({ readOnly }) {
   const { cityOK, bags } = useTM()
   const toast = useToast()
   const HK = Object.keys(HUBS)

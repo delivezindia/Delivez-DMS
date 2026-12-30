@@ -4,9 +4,11 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Empty, Grid, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { CR_UI, PATS, SKN, crew, rcEligible, rcPreview, rcPublish } from './services/crew.js'
 import { say, useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveRosterCreation } from './components/LiveCrewTime.jsx'
 
 /* ---------- Roster creation ---------- */
-export default function RosterCreation({ readOnly }) {
+function SampleRosterCreation({ readOnly }) {
   const { stations } = useCrew()
   const toast = useToast()
   const f = (CR_UI.rcf ??= { stn: stations[0], role: 'Rider', pat: 'Rotating weekly', hc: 2, sk: [], wk: 1 })
@@ -49,3 +51,8 @@ export default function RosterCreation({ readOnly }) {
 }
 
 const crewCount = (f) => crew().filter((c) => c.stn === f.stn && c.r === f.role).length
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function RosterCreation(props) {
+  return USE_API ? <LiveRosterCreation {...props} /> : <SampleRosterCreation {...props} />
+}

@@ -3,9 +3,11 @@ import { Badge, Button, Card, Chip, Empty, Kpis, PageHead, Table, Td, useToast }
 import { fD, fT } from '@/utils/format.js'
 import { RPLQ, attOf, cOf, day0, gapsToday, replCands, rpDecide, rpRequest, shiftOf } from './services/crew.js'
 import { say, useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveShiftReplacement } from './components/LiveCrewTime.jsx'
 
 /* ---------- Shift replacement ---------- */
-export default function ShiftReplacement({ readOnly }) {
+function SampleShiftReplacement({ readOnly }) {
   const { stations, user } = useCrew()
   const toast = useToast()
   const G = gapsToday(stations)
@@ -44,4 +46,9 @@ export default function ShiftReplacement({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function ShiftReplacement(props) {
+  return USE_API ? <LiveShiftReplacement {...props} /> : <SampleShiftReplacement {...props} />
 }

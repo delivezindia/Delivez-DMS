@@ -3,9 +3,11 @@ import { HINVT, hubInv } from '@/pages/OrderToDelivery/HubOperations/services/hu
 import { Card, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { gpsOf, h01 } from './services/fleet.js'
 import { useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveAssetInventory } from './components/LiveFleetAssets.jsx'
 
 /* ---------- Asset inventory (artifact fl-asset) ---------- */
-export default function AssetInventory() {
+function SampleAssetInventory() {
   const { V, scopeStns: sts } = useFleet(false)
   const C = crew().filter((c) => sts.includes(c.stn))
   const rows = [
@@ -33,4 +35,8 @@ export default function AssetInventory() {
       </Card>
     </>
   )
+}
+
+export default function AssetInventory(props) {
+  return USE_API ? <LiveAssetInventory {...props} /> : <SampleAssetInventory {...props} />
 }

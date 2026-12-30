@@ -4,9 +4,11 @@ import { Badge, Button, Card, Kpis, PageHead, Table, Td, useToast } from '@/comp
 import { fD, fT } from '@/utils/format.js'
 import { ATT_ST, ID_METHODS, attOf, day0, empId, idCheck, idvOf, overrideAtt, shiftOf } from './services/crew.js'
 import { say, sel, useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveAttendanceIdentity } from './components/LiveCrewTime.jsx'
 
 /* ---------- Attendance & identity ---------- */
-export default function AttendanceIdentity({ readOnly }) {
+function SampleAttendanceIdentity({ readOnly }) {
   const { C, user } = useCrew()
   const toast = useToast()
   const [m, setM] = useState({})
@@ -49,4 +51,9 @@ export default function AttendanceIdentity({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function AttendanceIdentity(props) {
+  return USE_API ? <LiveAttendanceIdentity {...props} /> : <SampleAttendanceIdentity {...props} />
 }

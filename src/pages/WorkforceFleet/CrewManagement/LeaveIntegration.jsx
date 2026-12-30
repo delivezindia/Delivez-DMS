@@ -5,11 +5,13 @@ import { fD } from '@/utils/format.js'
 import { LBAL, LTYPES, LV, REPS, addReliever, attOf, cOf, day0, lvDays, lvDecide, lvNew, lvUsed, rosGap, shiftOf, ymd } from './services/crew.js'
 import { say, useCrew } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveLeaveIntegration } from './components/LiveCrewTime.jsx'
 
 const inputDate = (t) => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10)
 
 /* ---------- Leave management ---------- */
-export default function LeaveIntegration({ readOnly }) {
+function SampleLeaveIntegration({ readOnly }) {
   const { C, stations } = useCrew()
   const toast = useToast()
   const [f, setF] = useState({ c: '', ty: 'CL', a: inputDate(day0() + DAY), b: inputDate(day0() + 2 * DAY) })
@@ -78,4 +80,9 @@ export default function LeaveIntegration({ readOnly }) {
       )}
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function LeaveIntegration(props) {
+  return USE_API ? <LiveLeaveIntegration {...props} /> : <SampleLeaveIntegration {...props} />
 }

@@ -3,11 +3,13 @@ import { fD } from '@/utils/format.js'
 import { addReliever, day0, fillGaps, rosGap, rosOf, setRos, stnName, wk0 } from './services/crew.js'
 import { sel, useCrew } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveRosterPlanning } from './components/LiveCrewTime.jsx'
 
 const dLabel = (d) => new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit' })
 
 /* ---------- Roster planning ---------- */
-export default function RosterPlanning({ readOnly }) {
+function SampleRosterPlanning({ readOnly }) {
   const { C, stations } = useCrew()
   const toast = useToast()
   const days = Array.from({ length: 7 }, (_, i) => wk0() + i * DAY)
@@ -40,4 +42,9 @@ export default function RosterPlanning({ readOnly }) {
       <p className="text-[13.5px] text-muted">Every employee gets one weekly off. Approved leave shows here automatically.</p>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveCrewTime.jsx); otherwise the reference sample
+export default function RosterPlanning(props) {
+  return USE_API ? <LiveRosterPlanning {...props} /> : <SampleRosterPlanning {...props} />
 }

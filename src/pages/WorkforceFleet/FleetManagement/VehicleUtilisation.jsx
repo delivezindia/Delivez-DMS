@@ -2,9 +2,11 @@ import { Card, Kpis, PageHead, Table, Td } from '@/components/ui'
 import { fmtN } from '@/utils/format.js'
 import { util } from './services/fleet.js'
 import { Bar, ClassTabs, useFleet } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveVehicleUtilisation } from './components/LiveFleet.jsx'
 
 /* ---------- Vehicle utilisation ---------- */
-export default function VehicleUtilisation() {
+function SampleVehicleUtilisation() {
   const { V } = useFleet()
   const U = V.map((f) => ({ f, u: util(f) })).sort((a, b) => a.u.u - b.u.u)
   const avg = U.length ? Math.round(U.reduce((a, x) => a + x.u.u, 0) / U.length) : 0
@@ -21,4 +23,9 @@ export default function VehicleUtilisation() {
       </Card>
     </>
   )
+}
+
+// api mode: the live screen (components/LiveFleet.jsx); otherwise the reference sample
+export default function VehicleUtilisation(props) {
+  return USE_API ? <LiveVehicleUtilisation {...props} /> : <SampleVehicleUtilisation {...props} />
 }

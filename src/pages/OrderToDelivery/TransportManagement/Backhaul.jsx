@@ -4,8 +4,15 @@ import { Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
 import { fT, plural } from '@/utils/format.js'
 import { bhCands, bhGo } from './services/transport.js'
 import { HT, Sub, UBar, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveBackhaul } from './components/LiveTransportOps.jsx'
 
-export default function Backhaul({ readOnly }) {
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function Backhaul(props) {
+  return USE_API ? <LiveBackhaul {...props} /> : <SampleBackhaul {...props} />
+}
+
+function SampleBackhaul({ readOnly }) {
   const { trips, bags } = useTM()
   const toast = useToast()
   const C = bhCands(trips, bags)

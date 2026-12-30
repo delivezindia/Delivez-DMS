@@ -4,6 +4,8 @@ import { Card, Grid, PageHead, Td, inputCls } from '@/components/ui'
 import { fmtN } from '@/utils/format.js'
 import { CARGOK, TM_UI, VLS, bagOf, lsimCalc } from './services/transport.js'
 import { Checks, Frm, HT, Sub, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveLoadSimulator } from './components/LiveTransport.jsx'
 
 // Artifact truckSvg: load blocks fill the body by volume; red when over capacity.
 function TruckSvg({ c }) {
@@ -24,13 +26,23 @@ function TruckSvg({ c }) {
 }
 const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
 
+// api mode: live planned trips (same screen and wording); sample mode: the reference screen as it was
 export default function LoadSimulator() {
+  return USE_API ? <LiveLoadSimulator /> : <SampleLoadSimulator />
+}
+const seqRow = (m) => ({ key: m.id, bag: bagOf(m), dest: dest(m.to), wt: m.wt })
+function SampleLoadSimulator() {
   const { trips } = useTM()
+  const P = trips.filter((t) => t.st === 'Planned').map((t) => ({ id: t.id, label: `${t.id} · ${t.vt} · ${dest(t.to)}` }))
+  return <LoadSimView P={P} calc={lsimCalc} row={seqRow} />
+}
+
+// The simulator: P = planned trips [{ id, label }], calc(s) = the checks, row(m) = one bag of the loading order
+export function LoadSimView({ P, calc, row }) {
   const [, rerender] = useReducer((x) => x + 1, 0)
   const s = TM_UI.lsim
-  const P = trips.filter((t) => t.st === 'Planned')
   if (s.src === 'trip' && !P.some((t) => t.id === s.trip)) s.src = 'type'
-  const c = lsimCalc(s)
+  const c = calc(s)
   const okAll = c.checks.every((x) => x[1])
   const setS = (k) => (e) => {
     const v = e.target.value
@@ -67,7 +79,7 @@ export default function LoadSimulator() {
               </select>
             </Fld>
             {s.src === 'trip' ? (
-              <Fld label="Trip"><select className={inputCls} value={s.trip} onChange={setS('trip')}>{P.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.vt} · {dest(t.to)}</option>)}</select></Fld>
+              <Fld label="Trip"><select className={inputCls} value={s.trip} onChange={setS('trip')}>{P.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Fld>
             ) : (
               <Fld label="Vehicle"><select className={inputCls} value={s.vt} onChange={setS('vt')}>{VLS.map((v, i) => <option key={v[0]} value={i}>{v[0]}</option>)}</select></Fld>
             )}
@@ -103,7 +115,7 @@ export default function LoadSimulator() {
             <div className="mt-3 rounded-lg border border-line p-3">
               <h2 className="mb-2.5 font-display text-[19px] font-bold">Loading order</h2>
               <HT cols={['Bag', 'Destination', 'Weight#', 'Position']}>
-                {c.seq.map(([m, pos]) => <tr key={m.id}><Td className="font-mono">{bagOf(m)}</Td><Td>{dest(m.to)}</Td><Td num>{m.wt} kg</Td><Td>{pos}</Td></tr>)}
+                {c.seq.map(([m, pos], i) => { const r = row(m, i); return <tr key={r.key}><Td className="font-mono">{r.bag}</Td><Td>{r.dest}</Td><Td num>{r.wt} kg</Td><Td>{pos}</Td></tr> })}
               </HT>
             </div>
           )}

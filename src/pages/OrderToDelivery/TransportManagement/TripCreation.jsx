@@ -10,6 +10,13 @@ import { Button, Card, Empty, Grid, LinkBtn, PageHead, Td, inputCls, useToast } 
 import { fmtN, plural } from '@/utils/format.js'
 import { DRV8, H, TM_UI, activeTrips, createTrip, day0, dist, hubOf, now, vSug } from './services/transport.js'
 import { Checks, Frm, HT, KV, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTripCreation } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function TripCreation(props) {
+  return USE_API ? <LiveTripCreation {...props} /> : <SampleTripCreation {...props} />
+}
 
 // Artifact truckPool / vBusy / dBusy / vCap.
 const truckPool = () => FLEET.filter((f) => !f.who && clsOf(f) !== '2W') // artifact fleet() only, no hub trucks
@@ -20,7 +27,7 @@ const hhmm = (t) => new Date(t).toTimeString().slice(0, 5)
 const fresh = () => ({ fc: '', ids: [], veh: '', drv: '', dep: '', xs: [] })
 const Fld = ({ label, children }) => <label className="flex flex-col gap-1 text-[13.5px] text-muted"><span>{label}</span>{children}</label>
 
-export default function TripCreation({ readOnly }) {
+function SampleTripCreation({ readOnly }) {
   const { bags, cityOK } = useTM()
   const toast = useToast()
   const navigate = useNavigate()

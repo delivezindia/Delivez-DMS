@@ -6,10 +6,17 @@ import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Chip, Empty, PageHead, Td, useToast } from '@/components/ui'
 import { MILK, fo, milkPlan, mkGo, mkStop } from './services/transport.js'
 import { HT, Sub, UBar, lk, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveMilkRun } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function MilkRun(props) {
+  return USE_API ? <LiveMilkRun {...props} /> : <SampleMilkRun {...props} />
+}
 
 const stnName = (k) => `${STATIONS[k].name}, ${STATIONS[k].cn}`
 
-export default function MilkRun({ readOnly }) {
+function SampleMilkRun({ readOnly }) {
   const { orders, stations } = useTM()
   const toast = useToast()
   const P = PICKUPS.filter((p) => stations.includes(p.stn) && ['Requested', 'Assigned'].includes(p.st) && !MERCHANT.hold[p.mer])

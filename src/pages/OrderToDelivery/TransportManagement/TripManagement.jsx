@@ -6,6 +6,13 @@ import { Button, Card, Chip, Kpis, PageHead, Td, inputCls, useToast } from '@/co
 import { plural } from '@/utils/format.js'
 import { TM_UI, createTrip, dist, hubOf, tType, vSug } from './services/transport.js'
 import { Frm, HT, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveTripManagement } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function TripManagement(props) {
+  return USE_API ? <LiveTripManagement {...props} /> : <SampleTripManagement {...props} />
+}
 
 const TYPES = ['Single', 'Round', 'Multi-stop', 'Intercity']
 const CAP = {
@@ -15,7 +22,7 @@ const CAP = {
   Intercity: 'Gateway to gateway in another city.',
 }
 
-export default function TripManagement({ readOnly }) {
+function SampleTripManagement({ readOnly }) {
   const { trips, drs, bags } = useTM()
   const toast = useToast()
   const [, rerender] = useReducer((x) => x + 1, 0)

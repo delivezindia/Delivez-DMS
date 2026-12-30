@@ -7,9 +7,11 @@ import { lcAgo } from '@/pages/OrderToDelivery/CourierBags/components/parts.jsx'
 import { INC_TYPES, astOf, cOf, incNew, incidents, now, sosList, trOf } from './services/crew.js'
 import { useCrew } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveSafetyManagement } from './components/LiveCrewCare.jsx'
 
 /* ---------- Safety management ---------- */
-export default function SafetyManagement({ readOnly }) {
+function SampleSafetyManagement({ readOnly }) {
   const { C } = useCrew()
   const toast = useToast()
   const [f, setF] = useState({ c: '', ty: INC_TYPES[0], sev: 'Low' })
@@ -64,4 +66,8 @@ export default function SafetyManagement({ readOnly }) {
       </Card>
     </>
   )
+}
+
+export default function SafetyManagement(props) {
+  return USE_API ? <LiveSafetyManagement {...props} /> : <SampleSafetyManagement {...props} />
 }

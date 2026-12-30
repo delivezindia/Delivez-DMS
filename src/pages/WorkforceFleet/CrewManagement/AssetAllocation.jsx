@@ -2,9 +2,11 @@ import { Badge, Card, Kpis, LinkBtn, PageHead, Table, Td, useToast } from '@/com
 import { ASSETS, astOf, astSet, empId, needA } from './services/crew.js'
 import { useCrew } from './components/parts.jsx'
 import { DAY } from './components/shared.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveAssetAllocation } from './components/LiveCrewCare.jsx'
 
 /* ---------- Asset allocation ---------- */
-export default function AssetAllocation({ readOnly }) {
+function SampleAssetAllocation({ readOnly }) {
   const { C } = useCrew()
   const toast = useToast()
   const old = (a, life) => a.st === 'Issued' && Date.now() - a.t > life * 30 * DAY
@@ -40,4 +42,8 @@ export default function AssetAllocation({ readOnly }) {
       </Card>
     </>
   )
+}
+
+export default function AssetAllocation(props) {
+  return USE_API ? <LiveAssetAllocation {...props} /> : <SampleAssetAllocation {...props} />
 }

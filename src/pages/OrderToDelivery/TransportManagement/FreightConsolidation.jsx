@@ -4,8 +4,15 @@ import { Badge, Button, Card, Chip, PageHead, Td, useToast } from '@/components/
 import { inr, plural } from '@/utils/format.js'
 import { bagOf, consLanes, consT } from './services/transport.js'
 import { HT, Sub, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveFreightConsolidation } from './components/LiveTransportOps.jsx'
 
-export default function FreightConsolidation({ readOnly }) {
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function FreightConsolidation(props) {
+  return USE_API ? <LiveFreightConsolidation {...props} /> : <SampleFreightConsolidation {...props} />
+}
+
+function SampleFreightConsolidation({ readOnly }) {
   const { bags } = useTM()
   const toast = useToast()
   const G = consLanes(bags)

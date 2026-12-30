@@ -3,9 +3,11 @@ import { Card, PageHead, Table, Td } from '@/components/ui'
 import { fD } from '@/utils/format.js'
 import { RULE_CAP, forecast, rosGap } from './services/crew.js'
 import { useCrew } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveWorkforceDemand } from './components/LiveCrewWork.jsx'
 
 /* ---------- Workforce demand ---------- */
-export default function WorkforceDemand() {
+function SampleWorkforceDemand() {
   const { stations } = useCrew()
   return (
     <>
@@ -25,4 +27,8 @@ export default function WorkforceDemand() {
       <p className="mt-2 text-[13.5px] text-muted">Riders needed assumes 85% of the daily drop cap. Fill shortfalls in Roster creation or Shift replacement.</p>
     </>
   )
+}
+
+export default function WorkforceDemand(props) {
+  return USE_API ? <LiveWorkforceDemand {...props} /> : <SampleWorkforceDemand {...props} />
 }

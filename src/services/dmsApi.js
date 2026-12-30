@@ -401,6 +401,106 @@ export const bagApi = {
 }
 
 /* Hub operations › Sorting by destination hub: bag a chute (bags closed, sealed in Bag sealing) */
+// Transport management (read-only): WMS trips with Delivez shipments, the movement chain, first and last mile
+// Fleet management, Group A: the vehicle master, live vehicle state, reservations (Backend src/dms/services/fleet.js)
+const fleetV = (reg) => `/fleet/vehicles/${encodeURIComponent(reg)}`
+export const fleetApi = {
+  vehicles: (days) => api(`/fleet/vehicles?days=${encodeURIComponent(days || 7)}`),
+  add: (body) => post('/fleet/vehicles', body),
+  assets: () => api('/fleet/assets'),
+  recoveries: () => api('/fleet/recoveries'),
+  recoverItem: (refNo, key) => post(`/fleet/recoveries/${encodeURIComponent(refNo)}/items`, { key, done: true }),
+  escalateRecovery: (refNo) => post(`/fleet/recoveries/${encodeURIComponent(refNo)}/escalate`),
+  closeRecovery: (refNo) => post(`/fleet/recoveries/${encodeURIComponent(refNo)}/close`),
+  edit: (reg, body) => post(fleetV(reg), body),
+  status: (reg, status) => post(`${fleetV(reg)}/status`, { status }),
+  reserve: (body) => post('/fleet/reservations', body),
+  cancel: (refNo) => post(`/fleet/reservations/${encodeURIComponent(refNo)}/cancel`),
+  maintenance: () => api('/fleet/maintenance'),
+  inspect: (body) => post('/fleet/inspections', body),
+  openJob: (body) => post('/fleet/jobs', body),
+  bookService: (regNo) => post('/fleet/services/book', { regNo }),
+  addPart: (ref, body) => post(`/fleet/jobs/${encodeURIComponent(ref)}/parts`, body),
+  addLabour: (ref) => post(`/fleet/jobs/${encodeURIComponent(ref)}/labour`),
+  passQc: (ref, items) => post(`/fleet/jobs/${encodeURIComponent(ref)}/qc`, { items }),
+  closeJob: (ref, body) => post(`/fleet/jobs/${encodeURIComponent(ref)}/close`, body),
+  report: (body) => post('/fleet/breakdowns', body),
+  help: (ref) => post(`/fleet/breakdowns/${encodeURIComponent(ref)}/help`),
+  replace: (ref) => post(`/fleet/breakdowns/${encodeURIComponent(ref)}/replace`),
+  resolve: (ref) => post(`/fleet/breakdowns/${encodeURIComponent(ref)}/resolve`),
+  // Group C: accidents and claims, insurance, fuel, tyres (Backend src/dms/services/fleetRecords.js)
+  records: () => api('/fleet/records'),
+  accident: (body) => post('/fleet/accidents', body),
+  claimNext: (claimNo, from) => post(`/fleet/claims/${encodeURIComponent(claimNo)}/next`, { from }),
+  renewInsurance: (reg) => post(`${fleetV(reg)}/insurance/renew`),
+  addFuel: (body) => post('/fleet/fuel', body),
+  replaceTyre: (reg, position) => post(`${fleetV(reg)}/tyres/replace`, { position }),
+}
+// Crew management, Group A: crew directory, profile and employee records (Backend src/dms/services/crew.js)
+const crewP = (code) => `/crew/${encodeURIComponent(code)}`
+export const crewApi = {
+  list: () => api('/crew'),
+  profile: (code) => api(crewP(code)),
+  add: (body) => post('/crew', body),
+  verify: (code) => post(`${crewP(code)}/documents/verify`),
+  // Group B: roster, relievers, shift replacement, attendance, overtime, leave (Backend src/dms/services/crewTime.js)
+  care: () => api('/crew/care'),
+  asset: (empCode, kind, action) => post(`/crew/${encodeURIComponent(empCode)}/assets/${encodeURIComponent(kind)}`, { action }),
+  train: (empCode, course, pass) => post(`/crew/${encodeURIComponent(empCode)}/training/${encodeURIComponent(course)}`, { pass }),
+  renewLicence: (empCode) => post(`/crew/${encodeURIComponent(empCode)}/licence/renew`),
+  complianceTraining: (empCode) => post(`/crew/${encodeURIComponent(empCode)}/compliance-training`),
+  incident: (body) => post('/crew/incidents', body),
+  closeIncident: (refNo) => post(`/crew/incidents/${encodeURIComponent(refNo)}/close`),
+  sosHelp: (refNo) => post(`/crew/sos/${encodeURIComponent(refNo)}/help`),
+  sosResolve: (refNo) => post(`/crew/sos/${encodeURIComponent(refNo)}/resolve`),
+  custody: () => api('/crew/custody'),
+  issueVehicle: (regNo, body) => post(`/crew/custody/${encodeURIComponent(regNo)}/issue`, body),
+  returnVehicle: (regNo, body) => post(`/crew/custody/${encodeURIComponent(regNo)}/return`, body),
+  payroll: (days) => api(`/crew/payroll?days=${encodeURIComponent(days || 7)}`),
+  payCycle: (body) => post('/crew/payroll/cycles', body),
+  payInputs: () => post('/crew/payroll/send'),
+  work: (days) => api(`/crew/work?days=${encodeURIComponent(days || 7)}`),
+  time: (from, days) => api(`/crew/time?from=${encodeURIComponent(from || '')}&days=${encodeURIComponent(days || 7)}`),
+  setShift: (empCode, day, shift) => post('/crew/roster', { empCode, day, shift }),
+  publish: (body) => post('/crew/roster/publish', body),
+  addCover: (hubId, day) => post('/crew/covers', { hubId, day }),
+  fillCovers: (from) => post('/crew/covers/fill', { from }),
+  replace: (gap, cover) => post('/crew/replacements', { gap, cover }),
+  decideReplace: (refNo, approve) => post(`/crew/replacements/${encodeURIComponent(refNo)}/decision`, { approve }),
+  checkIn: (code, method) => post(`${crewP(code)}/attendance/check-in`, method ? { method } : {}),
+  brk: (code, action) => post(`${crewP(code)}/attendance/break`, { action }),
+  checkOut: (code) => post(`${crewP(code)}/attendance/check-out`),
+  setStatus: (code, status) => post(`${crewP(code)}/attendance/status`, { status }),
+  stop: (code) => post(`${crewP(code)}/attendance/stop`),
+  decideOt: (code, day, approve) => post(`${crewP(code)}/overtime/${encodeURIComponent(day)}/decision`, { approve }),
+  exportOt: () => post('/crew/overtime/export'),
+  leave: (body) => post('/crew/leave', body),
+  decideLeave: (id, approve) => post(`/crew/leave/${encodeURIComponent(id)}/decision`, { approve }),
+}
+const tmTrip = (no, step) => `/transport/trips/${encodeURIComponent(no)}/${step}`
+export const transportApi = {
+  trips: () => api('/transport/trips'),
+  overview: () => api('/transport/overview'),
+  firstMile: () => api('/transport/first-mile'),
+  lastMile: () => api('/transport/last-mile'),
+  planData: () => api('/transport/plan-data'),
+  backhaul: () => api('/transport/backhaul'),
+  plan: (body) => post('/transport/trips', body),
+  incident: (no, body) => post(tmTrip(no, 'incidents'), body),
+  resolve: (refNo) => post(`/transport/incidents/${encodeURIComponent(refNo)}/resolve`),
+  close: (no, body) => post(tmTrip(no, 'close'), body),
+  approveExpense: (no) => post(tmTrip(no, 'expense/approve')),
+  lr: (no) => post(tmTrip(no, 'lr')),
+  partB: (no) => post(tmTrip(no, 'part-b')),
+  vehicleType: (no, vehicleType) => post(tmTrip(no, 'vehicle-type'), { vehicleType }),
+  relayPlan: (no, driver) => post(tmTrip(no, 'relay/plan'), { driver }),
+  relayDone: (no, driver) => post(tmTrip(no, 'relay/done'), driver ? { driver } : {}),
+  backhaulGo: (no) => post(tmTrip(no, 'backhaul')),
+  addSchedule: (body) => post('/transport/schedules', body),
+  generate: () => post('/transport/schedules/generate'),
+  toggleSchedule: (code, active) => post(`/transport/schedules/${encodeURIComponent(code)}/toggle`, { active }),
+}
+
 export const hubOpsApi = {
   bagChute: (body) => post('/hubops/chutes/bag', body),
   manifests: () => api('/hubops/manifests'),
@@ -440,7 +540,7 @@ export const bagCaseApi = {
 
 const obTrip = (no, step) => `/outbound/trips/${encodeURIComponent(no)}/${step}`
 export const outboundApi = {
-  board: (warehouseId) => api('/outbound', { query: warehouseId ? { warehouseId } : {} }),
+  board: (warehouseId, trip) => api('/outbound', { query: warehouseId ? { warehouseId } : trip ? { trip } : {} }),
   create: (body) => post('/outbound/trips', body),
   addBags: (no) => post(obTrip(no, 'add-bags')),
   removeBag: (no, bagNo) => post(obTrip(no, 'remove-bag'), { bagNo }),

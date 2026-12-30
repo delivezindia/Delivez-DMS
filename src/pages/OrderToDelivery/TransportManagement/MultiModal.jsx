@@ -7,10 +7,17 @@ import { Badge, Button, Card, Grid, PageHead, Td, useToast } from '@/components/
 import { fT, inr } from '@/utils/format.js'
 import { DRONEC, MODES, bagOf, droneGo, droneOK, hubOf, modeGo, modeOpts, waitBags } from './services/transport.js'
 import { HT, Sub, useTM } from './components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveMultiModal } from './components/LiveTransportOps.jsx'
+
+// api mode: the live screen (components/LiveTransportOps.jsx); otherwise the reference sample
+export default function MultiModal(props) {
+  return USE_API ? <LiveMultiModal {...props} /> : <SampleMultiModal {...props} />
+}
 
 const hubN = (k) => HUBS[k]?.name ?? k
 
-export default function MultiModal({ readOnly }) {
+function SampleMultiModal({ readOnly }) {
   const { orders, trips, bags } = useTM()
   const toast = useToast()
   const W = waitBags(bags).filter((m) => FCS[m.fc].city !== hubOf(m.to))
