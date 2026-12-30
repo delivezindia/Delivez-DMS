@@ -10,6 +10,7 @@ import { fT, plural } from '@/utils/format.js'
 import { ago } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { once } from '@/pages/OrderToDelivery/LastMileDispatch/components/LiveLastMile.jsx'
 import { Sub } from './parts.jsx'
+import { useScanQueue } from '@/hooks/useScanQueue.js'
 
 const PK_TONE = { Pending: 'y', Assigned: 'b', Completed: 'g', Missed: 'r' }
 const STATS = ['Pending', 'Assigned', 'Completed', 'Missed']
@@ -961,6 +962,42 @@ export function LiveFirstMileCollection({ readOnly }) {
       ) : (
         <Empty>{d || err ? 'No pickup runs' : 'Loading…'}</Empty>
       )}
+      {!readOnly && d?.hubs?.length > 0 && <SelfDrop hubs={d.hubs} />}
     </>
+  )
+}
+
+/* Self-drop: a Delivez Biz sender brings a booked shipment to the station (no pickup run). The LR or tracking no. is
+   scanned and the shipment is taken in here: ready for the last mile, or waiting for line-haul to its own station. */
+function SelfDrop({ hubs }) {
+  const [hub, setHub] = useState(() => String(hubs[0].id))
+  const [v, setV] = useState('')
+  const [fb, setFb] = useState(null)
+  const ref = useRef(null)
+  const scanQ = useScanQueue()
+  scanQ.scan = async (code, h) => {
+    try {
+      const r = await pickupApi.selfDrop(Number(h), code)
+      setFb({ ok: true, msg: `${r.orderId} taken in at ${r.hub}${r.stage === 'linehaul' ? ` · waits for line-haul${r.dest ? ` to ${r.dest}` : ''}` : ' · ready for the last mile'}` })
+    } catch (e) { setFb({ ok: false, msg: e.message }) }
+    ref.current?.focus()
+  }
+  scanQ.onError = (e) => setFb({ ok: false, msg: e.message })
+  const go = () => {
+    const code = v.trim()
+    if (!code) return
+    setV('')
+    scanQ.push(code, hub)
+  }
+  const cur = hubs.find((h) => String(h.id) === hub) ? hub : String(hubs[0].id)
+  return (
+    <Card title="Self-drop at the station">
+      <Sub>A Delivez Biz sender brings a booked shipment to the station: scan its LR or tracking number to take it in.</Sub>
+      <div className="grid gap-x-3 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
+        <Field label="Station"><select className={inputCls} value={cur} onChange={(e) => setHub(e.target.value)}>{hubs.map((h) => <option key={h.id} value={h.id}>{h.name}{h.city ? `, ${h.city}` : ''}</option>)}</select></Field>
+        <Field label="Scan LR / tracking no."><input ref={ref} className={inputCls} value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} placeholder="EZLRNO… or tracking no." /></Field>
+      </div>
+      {fb && <p role={fb.ok ? 'status' : 'alert'} className={`text-sm font-semibold ${fb.ok ? 'text-ok' : 'text-accent'}`}>{fb.msg}</p>}
+    </Card>
   )
 }

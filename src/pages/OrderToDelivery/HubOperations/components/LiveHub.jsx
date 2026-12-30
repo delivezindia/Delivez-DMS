@@ -363,9 +363,9 @@ export function LiveManifests() {
 }
 
 /* ───────────────────────── Hub transfer ───────────────────────── */
-export function LiveHubTransfer() {
+export function LiveHubTransfer({ readOnly }) {
   const { data, err, load } = useLoad(getManifests)
-  if (!data) return <Waiting title="Hub transfers" err={err} load={load} />
+  if (!data) return <><Waiting title="Hub transfers" err={err} load={load} /><StationLineHaul readOnly={readOnly} /></>
   const L = data.trips.slice(0, 25)
   return (
     <>
@@ -395,7 +395,161 @@ export function LiveHubTransfer() {
           })}
         </HT>
       </Card>
+      <StationLineHaul readOnly={readOnly} />
     </>
+  )
+}
+
+/* Station line-haul: a Delivez Biz shipment taken in at one delivery station that delivers from another goes there on
+   a transfer (server: services/transfers.js). The origin loads and dispatches it; the destination reads the seal,
+   scans each shipment off and closes it (what was not scanned is missing). */
+const getLineHaul = () => hubOpsApi.lineHaul()
+const LH_TONE = { loading: 'b', dispatched: 'y', arrived: 'y', closed: 'g', cancelled: 'n' }
+const LH_WORD = { loading: 'Loading', dispatched: 'In transit', arrived: 'Arrived', closed: 'Closed', cancelled: 'Cancelled' }
+const IT_WORD = { loaded: 'On board', received: 'Received', damaged: 'Received damaged', missing: 'Missing' }
+const lhLane = (t) => `${t.from.name || t.from.code || '—'} → ${t.to.name || t.to.code || '—'}`
+
+function StationLineHaul({ readOnly }) {
+  const toast = useToast()
+  const run = useRef(once()).current
+  const { data, err, load } = useLoad(getLineHaul)
+  const [sel, setSel] = useState('')
+  if (!data) return <Card title="Station line-haul"><p className="text-[14.5px] text-muted">{err ? <>{err} <LinkBtn onClick={load}>Try again</LinkBtn></> : 'Loading…'}</p></Card>
+  const start = (l) => run(async () => {
+    try {
+      const r = await hubOpsApi.lhStart(l.from.id, l.to.id)
+      toast(r.existing ? `${r.no} is already loading on this lane` : `${r.no} started · scan the shipments on`)
+      await load()
+      setSel(r.no)
+    } catch (e) { toast(e.message, true) }
+  })
+  const t = data.transfers.find((x) => x.no === sel)
+  const open = data.transfers.filter((x) => !['closed', 'cancelled'].includes(x.status))
+  const done = data.transfers.filter((x) => ['closed', 'cancelled'].includes(x.status)).slice(0, 15)
+  const row = (x) => (
+    <tr key={x.no} className={x.sealOk === false || x.counts.missing ? '[&>td]:bg-[#fde8ea]' : ''}>
+      <Td className="font-mono">{x.no}<br /><small className="font-sans text-muted">{x.vehicleNo || 'No vehicle yet'}</small></Td>
+      <Td>{lhLane(x)}<br /><small className="text-muted">{x.driverName || '—'}</small></Td>
+      <Td><Badge tone={LH_TONE[x.status]}>{LH_WORD[x.status] || x.status}</Badge>{x.sealOk === false && <><br /><span className="text-xs font-semibold text-accent">Seal mismatch</span></>}</Td>
+      <Td num>{x.counts.loaded + x.counts.received + x.counts.damaged + x.counts.missing}</Td>
+      <Td><small>{x.counts.received + x.counts.damaged ? `${x.counts.received + x.counts.damaged} received` : ''}{x.counts.damaged ? ` · ${x.counts.damaged} damaged` : ''}{x.counts.missing ? <span className="font-semibold text-accent"> · {x.counts.missing} missing</span> : ''}</small></Td>
+      <Td><Button small onClick={() => setSel(x.no)}>Open</Button></Td>
+    </tr>
+  )
+  return (
+    <>
+      <Card title="Station line-haul">
+        <Sub>Delivez Biz shipments taken in at one station that deliver from another city's station: load them on a transfer, dispatch with the vehicle seal, and receive them at the destination.</Sub>
+        {data.lanes.length ? (
+          <HT cols={['Lane', 'Shipments#', 'Weight', 'Waiting since', '']}>
+            {data.lanes.map((l) => (
+              <tr key={`${l.from.id}-${l.to.id}`}>
+                <Td>{lhLane(l)}</Td><Td num>{l.n}</Td><Td num>{l.kg} kg</Td><Td>{l.rows[0]?.since ? fT(l.rows[0].since) : '—'}</Td>
+                <Td>{!readOnly && <Button small variant="primary" onClick={() => start(l)}>Start transfer</Button>}</Td>
+              </tr>
+            ))}
+          </HT>
+        ) : <Empty>Nothing waiting for line-haul</Empty>}
+        {data.unmapped.length > 0 && <p className="mt-2 text-[13.5px] text-accent">{plural(data.unmapped.length, 'shipment')} without a station for the PIN code ({data.unmapped.slice(0, 5).map((u) => `${u.orderId} · ${u.pincode || u.city || '—'}`).join(', ')}). Map the PIN code in Hub management.</p>}
+      </Card>
+      <Card title={`${open.length} open transfers`}>
+        {open.length ? <HT cols={['Transfer', 'Lane', 'Status', 'Shipments#', 'Received', '']}>{open.map(row)}</HT> : <Empty>No transfer loading or on the road</Empty>}
+        {done.length > 0 && <><h4 className="mb-1 mt-3 text-sm font-bold">Recently closed</h4><HT cols={['Transfer', 'Lane', 'Status', 'Shipments#', 'Received', '']}>{done.map(row)}</HT></>}
+      </Card>
+      {t && <LineHaulDrawer t={t} readOnly={readOnly} load={load} onClose={() => setSel('')} />}
+    </>
+  )
+}
+
+function LineHaulDrawer({ t, readOnly, load, onClose }) {
+  const toast = useToast()
+  const run = useRef(once()).current
+  const ref = useRef(null)
+  const [v, setV] = useState('')
+  const [dmg, setDmg] = useState(false)
+  const [fb, setFb] = useState(null)
+  const [f, setF] = useState({ vehicleNo: '', driverName: '', driverPhone: '', sealNo: '', seal: '' })
+  const loading = t.status === 'loading' && t.atFrom
+  const receiving = t.atTo && (t.status === 'arrived' || (t.status === 'closed' && t.counts.missing > 0))
+  const scanQ = useScanQueue()
+  scanQ.scan = async (code, at) => {
+    try {
+      const r = at.kind === 'load' ? await hubOpsApi.lhLoad(at.no, code) : await hubOpsApi.lhReceive(at.no, code, at.dmg)
+      if (at.dmg) setDmg(false) // damaged is ticked for one scan at a time
+      beep(true)
+      setFb({ ok: true, msg: r.warn ? `${r.message} · ${r.warn}` : r.message })
+    } catch (e) { beep(false); setFb({ ok: false, msg: e.message }) }
+    await load()
+    ref.current?.focus()
+  }
+  scanQ.onError = (e) => setFb({ ok: false, msg: e.message })
+  const doScan = () => {
+    const code = v.trim()
+    if (!code || readOnly) return
+    setV('')
+    scanQ.push(code, { no: t.no, kind: loading ? 'load' : 'receive', dmg })
+  }
+  const step = (fn, after) => run(async () => {
+    await scanQ.idle()
+    try {
+      const r = await fn()
+      toast(r.message || 'Saved')
+      await load()
+      after?.(r)
+    } catch (e) { toast(e.message, true) }
+  })
+  const takeOff = (code) => step(() => hubOpsApi.lhLoad(t.no, code, true))
+  const items = t.items
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const footer = readOnly ? null : loading ? (
+    <><Button onClick={() => step(() => hubOpsApi.lhCancel(t.no), onClose)}>Cancel transfer</Button><Button variant="yellow" onClick={() => step(() => hubOpsApi.lhDispatch(t.no, { vehicleNo: f.vehicleNo, driverName: f.driverName, driverPhone: f.driverPhone, sealNo: f.sealNo }))}>Dispatch</Button></>
+  ) : t.status === 'dispatched' && t.atTo ? (
+    <Button variant="primary" onClick={() => step(() => hubOpsApi.lhArrive(t.no, f.seal))}>Mark arrived</Button>
+  ) : t.status === 'arrived' && t.atTo ? (
+    <Button variant="yellow" onClick={() => step(() => hubOpsApi.lhClose(t.no))}>{t.counts.loaded ? `Close · ${t.counts.loaded} not scanned go missing` : 'Close transfer'}</Button>
+  ) : null
+  return (
+    <Modal side title={`${t.no} · ${lhLane(t)}`} onClose={onClose} footer={footer}>
+      <KV rows={[
+        ['Status', <Badge tone={LH_TONE[t.status]}>{LH_WORD[t.status] || t.status}</Badge>],
+        ['Vehicle', <span className="font-mono">{t.vehicleNo || '—'}</span>],
+        ['Driver', `${t.driverName || '—'}${t.driverPhoneMasked ? ` · ${t.driverPhoneMasked}` : ''}`],
+        ['Seal', t.seal ? <><span className="font-mono">{t.seal}</span>{t.sealOk === false ? <span className="font-semibold text-accent"> · mismatch at arrival</span> : t.sealOk ? ' · matched at arrival' : ''}</> : t.sealSet ? 'Read it on the vehicle at arrival' : '—'],
+        ['Dispatched', t.dispatchedAt ? fT(t.dispatchedAt) : '—'],
+        ['Arrived', t.arrivedAt ? fT(t.arrivedAt) : '—'],
+      ]} />
+      {!readOnly && (loading || receiving) && (
+        <div className="my-3">
+          <Field label={loading ? 'Scan LR / AWB to load' : 'Scan LR / AWB to receive'}>
+            <input ref={ref} className={inputCls} value={v} autoFocus onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doScan()} placeholder="EZLRNO… or tracking no." />
+          </Field>
+          {receiving && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dmg} onChange={(e) => setDmg(e.target.checked)} /> Damaged</label>}
+          {fb && <p role={fb.ok ? 'status' : 'alert'} className={`mt-1 text-sm font-semibold ${fb.ok ? 'text-ok' : 'text-accent'}`}>{fb.msg}</p>}
+        </div>
+      )}
+      {!readOnly && loading && (
+        <div className="my-3 grid gap-x-3 sm:grid-cols-2">
+          <Field label="Vehicle number"><input className={inputCls} value={f.vehicleNo} onChange={set('vehicleNo')} placeholder="KA01AB1234" /></Field>
+          <Field label="Seal number"><input className={inputCls} value={f.sealNo} onChange={set('sealNo')} /></Field>
+          <Field label="Driver name"><input className={inputCls} value={f.driverName} onChange={set('driverName')} /></Field>
+          <Field label="Driver mobile"><input className={inputCls} value={f.driverPhone} onChange={set('driverPhone')} inputMode="numeric" maxLength={10} /></Field>
+        </div>
+      )}
+      {!readOnly && t.status === 'dispatched' && t.atTo && <Field label="Seal on the vehicle"><input className={inputCls} value={f.seal} onChange={set('seal')} autoFocus /></Field>}
+      <h4 className="mb-1 mt-3 text-sm font-bold">{plural(items.length, 'shipment')}</h4>
+      {items.length ? (
+        <HT cols={['LR / AWB', 'Consignee', 'Status', '']}>
+          {items.map((i) => (
+            <tr key={i.orderId}>
+              <Td><AwbLink o={{ id: i.orderId, awb: i.awb }} /><br /><small className="font-mono text-muted">{i.orderId}</small></Td>
+              <Td>{i.consignee || '—'}<br /><small className="text-muted">{i.city}</small></Td>
+              <Td className={i.status === 'missing' ? 'font-semibold text-accent' : ''}>{IT_WORD[i.status] || i.status}{i.note ? <><br /><small className="text-muted">{i.note}</small></> : ''}</Td>
+              <Td>{!readOnly && loading && i.status === 'loaded' && <LinkBtn onClick={() => takeOff(i.orderId)}>Take off</LinkBtn>}</Td>
+            </tr>
+          ))}
+        </HT>
+      ) : <Empty>Nothing loaded yet</Empty>}
+    </Modal>
   )
 }
 

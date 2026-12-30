@@ -507,6 +507,15 @@ export const hubOpsApi = {
   overview: () => api('/hubops/overview'),
   returns: () => api('/hubops/returns'),
   transfers: () => api('/hubops/transfers'),
+  // station line-haul (Delivez Biz shipments for another station): transfers between delivery stations
+  lineHaul: () => api('/hubops/line-haul'),
+  lhStart: (fromHubId, toHubId) => post('/hubops/line-haul', { fromHubId, toHubId }),
+  lhLoad: (no, code, remove = false) => post(`/hubops/line-haul/${encodeURIComponent(no)}/load`, { code, remove }),
+  lhDispatch: (no, body) => post(`/hubops/line-haul/${encodeURIComponent(no)}/dispatch`, body),
+  lhCancel: (no) => post(`/hubops/line-haul/${encodeURIComponent(no)}/cancel`, {}),
+  lhArrive: (no, sealNo) => post(`/hubops/line-haul/${encodeURIComponent(no)}/arrive`, { sealNo }),
+  lhReceive: (no, code, damaged = false) => post(`/hubops/line-haul/${encodeURIComponent(no)}/receive`, { code, damaged }),
+  lhClose: (no, note) => post(`/hubops/line-haul/${encodeURIComponent(no)}/close`, { note }),
   // outbound loading (scanning) and warehouse handover, on the WMS trips
   loading: (warehouseId) => api('/hubops/loading', { query: { warehouseId } }),
   loadScan: (tripNo, code) => post(`/hubops/loading/${encodeURIComponent(tripNo)}/scan`, { code }),
@@ -567,6 +576,8 @@ export const pickupApi = {
   confirm: (no, short) => post(pkPath(no, 'confirm'), { short }),
   allocate: (hubId) => post('/pickups/allocate', hubId ? { hubId } : {}),
   handover: (hubId, riderCode) => post('/pickups/handover', { hubId, riderCode }),
+  // a Delivez Biz sender drops a booked shipment at the station: its LR / tracking no. is scanned there
+  selfDrop: (hubId, code) => post('/pickups/self-drop', { hubId, code }),
   consolidate: (hubId, ids) => post('/pickup-bulks', { hubId, ids }),
   assignBulk: (no, body) => post(`/pickup-bulks/${encodeURIComponent(no)}/assign`, body),
   schedules: () => api('/pickup-schedules'),

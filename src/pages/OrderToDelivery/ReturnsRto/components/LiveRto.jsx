@@ -28,7 +28,7 @@ export function LiveWmsHandover({ readOnly }) {
   useEffect(() => { setData(null); load() }, [load])
 
   const T = (data?.rows || []).filter((r) => r.status === 'raised')
-  const rec = (data?.rows || []).filter((r) => r.status === 'handed_over')
+  const rec = (data?.rows || []).filter((r) => r.status === 'handed_over' && !r.toSender) // a Delivez Biz RTO goes to the sender: no WMS receipt
   const go = () => run(async () => {
     try {
       const r = await exceptionsApi.rtoHandover({ hubId: Number(k), vehicleRef: dlg.vehicle.trim(), orderIds: T.slice(0, 200).map((r) => r.orderId) })
@@ -74,7 +74,7 @@ export function LiveWmsHandover({ readOnly }) {
           {T.map((r) => (
             <tr key={r.orderId}>
               <Td><span className="font-mono">{r.awb || r.orderId}</span>{r.awb && <small className="ml-1 font-mono text-muted">{r.orderId}</small>}<br /><small className="text-muted">{r.reason}</small>
-                {!r.wmsReturnNo && <><br /><small className="font-semibold text-accent">WMS return not opened{r.wmsNote ? `: ${r.wmsNote}` : ''}</small> {!readOnly && <LinkBtn onClick={() => retry(r)}>Try again</LinkBtn>}</>}
+                {!r.wmsReturnNo && !r.toSender && <><br /><small className="font-semibold text-accent">WMS return not opened{r.wmsNote ? `: ${r.wmsNote}` : ''}</small> {!readOnly && <LinkBtn onClick={() => retry(r)}>Try again</LinkBtn>}</>}
               </Td>
               <Td>RTO</Td><Td>{r.returnTo || '—'}</Td><Td>Sealed, undelivered</Td>
             </tr>

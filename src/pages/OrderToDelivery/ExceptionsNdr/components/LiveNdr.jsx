@@ -39,7 +39,7 @@ const useAct = (load, toast) => {
   return (n, body, after, msg) => run(async () => {
     try {
       const r = await exceptionsApi.act(n.id, body)
-      const wms = r.wms ? (r.wms.wmsReturnNo ? ` · WMS return ${r.wms.wmsReturnNo}` : ' · WMS return pending') : ''
+      const wms = r.wms && !r.wms.toSender ? (r.wms.wmsReturnNo ? ` · WMS return ${r.wms.wmsReturnNo}` : ' · WMS return pending') : ''
       // closed in OMS meanwhile (delivered, cancelled…): nothing was done, the server says what happened
       if (r.action && r.action !== body.action) toast(r.message || `${n.awb || n.orderId} is closed in OMS`)
       else toast(msg ? `${msg}${wms}` : `${body.action === 'rto' ? `${n.awb || n.orderId} return to origin` : body.action === 'station_pickup' ? `${n.awb || n.orderId} moved to counter pickup` : body.action === 'address_change' ? 'Address updated' : `${n.awb || n.orderId} back in the station queue`}${wms}`, body.action === 'rto')
