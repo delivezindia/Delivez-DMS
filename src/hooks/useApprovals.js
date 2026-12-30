@@ -101,7 +101,8 @@ const useInboxVersion = () => useSyncExternalStore(subscribe, () => ver, () => v
 
 /* ---------- tasks ---------- */
 export const TASK_DEFS = [
-  ['awb', 'Generate AWBs and labels for new orders', '/delivery-management/all-deliveries'],
+  // api mode: new orders are only in the live list (the sample list has none of them)
+  ['awb', 'Generate AWBs and labels for new orders', USE_API ? '/delivery-management/all-deliveries?live=incoming' : '/delivery-management/all-deliveries'],
   ['bag', 'Bag ready shipments into manifests', '/courier-bags/bag-filling'],
   ['plan', 'Plan vehicles for closed manifests', '/transport-management/line-haul-and-feeder-trips'],
   ['dep', 'Depart planned trips', '/transport-management/line-haul-and-feeder-trips'],
