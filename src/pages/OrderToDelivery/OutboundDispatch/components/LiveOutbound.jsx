@@ -22,6 +22,8 @@ const OPEN = ['Open', 'Held', 'Ready to seal']
 const NO_ORIGIN = 'No fulfilment centre in this scope. Choose a city with a fulfilment centre to see outbound dispatch.'
 const selCls = 'min-h-9 rounded-lg border-[1.5px] border-line bg-white px-2'
 const ms = (t) => (t ? new Date(t).getTime() : 0)
+/* past its scheduled departure; a trip with no departure time set is never "late" */
+const pastEtd = (t, ahead = 0) => Boolean(t.etd) && ms(t.etd) < Date.now() + ahead
 const useRun = () => useRef(once()).current
 const dest = (h) => (h ? h.name || h.code : NA)
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
@@ -117,7 +119,7 @@ export function LiveOutboundOverview() {
     <Frame title="Outbound dispatch" sub={(B) => (B?.warehouse ? `Everything leaving ${B.warehouse.name}: plan by lane and cut-off, bag, load, check readiness and dispatch.` : 'Plan by lane and cut-off, bag, load, check readiness and dispatch.')} cur="">
       {(B) => {
         const T = B.trips
-        const late = T.filter((t) => ms(t.etd) < Date.now())
+        const late = T.filter((t) => pastEtd(t))
         const board = [...T, ...B.departed].sort((a, b) => ms(a.etd) - ms(b.etd))
         return (
           <>
@@ -136,7 +138,7 @@ export function LiveOutboundOverview() {
                       <Td className="font-mono">{t.no}</Td><Td>{t.kind}</Td><Td>{dest(t.hub)}</Td>
                       <Td>{t.veh}<br /><small>{t.vt}</small></Td><Td num>{t.bags.length}</Td>
                       <Td className="min-w-[80px]"><UBar u={pct(t.wt, t.cap || 5000)} /></Td><Td>{t.etd ? fT(t.etd) : NA}</Td>
-                      <Td>{t.dep ? <Badge tone="g">Departed {fT(t.dep)}</Badge> : ready(t) ? <Badge tone="g">Ready</Badge> : <Badge tone={ms(t.etd) < Date.now() ? 'r' : 'y'}>{openChecks(t)} checks open</Badge>}</Td>
+                      <Td>{t.dep ? <Badge tone="g">Departed {fT(t.dep)}</Badge> : ready(t) ? <Badge tone="g">Ready</Badge> : <Badge tone={pastEtd(t) ? 'r' : 'y'}>{openChecks(t)} checks open</Badge>}</Td>
                     </tr>
                   ))}
                 </Table>
@@ -521,15 +523,16 @@ export function LiveDispatchExecution({ readOnly }) {
       {(B, load) => {
         const T = B.trips.slice().sort((a, b) => ms(a.etd) - ms(b.etd))
         const D = B.departed.slice().sort((a, b) => ms(b.dep) - ms(a.dep))
-        const onTime = D.length ? `${Math.round((D.filter((t) => ms(t.dep) <= ms(t.etd) + 15 * 60e3).length / D.length) * 100)}%` : NA
+        const DE = D.filter((t) => t.etd)
+        const onTime = DE.length ? `${Math.round((DE.filter((t) => ms(t.dep) <= ms(t.etd) + 15 * 60e3).length / DE.length) * 100)}%` : NA
         return (
           <>
-            <Kpis items={[{ v: T.filter(ready).length, l: 'Ready to dispatch' }, { v: T.filter((t) => ms(t.etd) < Date.now()).length, l: 'Past scheduled time', tone: 'r' }, { v: D.length, l: 'Departed today' }, { v: onTime, l: 'Departed on time' }]} />
+            <Kpis items={[{ v: T.filter(ready).length, l: 'Ready to dispatch' }, { v: T.filter((t) => pastEtd(t)).length, l: 'Past scheduled time', tone: 'r' }, { v: D.length, l: 'Departed today' }, { v: onTime, l: 'Departed on time' }]} />
             <Card title="Waiting to leave">
               {T.length ? (
                 <Table cols={['Trip', 'Destination', 'Vehicle', 'Driver', 'Bags#', 'Scheduled', 'Readiness', '']}>
                   {T.map((t) => {
-                    const late = ms(t.etd) < Date.now()
+                    const late = pastEtd(t)
                     const ok = ready(t)
                     return (
                       <tr key={t.no} className={late ? OD : ''}>
@@ -540,7 +543,7 @@ export function LiveDispatchExecution({ readOnly }) {
                           {!readOnly && (
                             <div className="flex items-center gap-2">
                               {ok ? <Button small variant="primary" onClick={() => open({ k: 'go', t }, { seal: '', odo: '' })}>Dispatch</Button> : <Button small disabled title="Complete readiness first">Dispatch</Button>}
-                              {ms(t.etd) < Date.now() + 36e5 && <LinkBtn onClick={() => open({ k: 'dly', t }, { reason: B.delayReasons[0], time: '' })}>Record delay</LinkBtn>}
+                              {pastEtd(t, 36e5) && <LinkBtn onClick={() => open({ k: 'dly', t }, { reason: B.delayReasons[0], time: '' })}>Record delay</LinkBtn>}
                             </div>
                           )}
                         </Td>

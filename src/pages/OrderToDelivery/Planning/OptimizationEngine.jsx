@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveOptimizationEngine } from './components/LivePlanning.jsx'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { STATIONS } from '@/config/scope.js'
@@ -9,7 +11,11 @@ import { DateSelect, Head, NoStations, RouteMap, StationSelect, Sub, usePlanning
 
 const late = (m) => m.late.length
 
-export default function OptimizationEngine({ readOnly }) {
+export default function OptimizationEngine(props) {
+  return USE_API ? <LiveOptimizationEngine {...props} /> : <SampleOptimizationEngine {...props} />
+}
+
+function SampleOptimizationEngine({ readOnly }) {
   const { stations, stn, date } = usePlanning()
   const { user } = useAuth()
   const toast = useToast()

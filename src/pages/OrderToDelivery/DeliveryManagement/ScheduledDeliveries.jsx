@@ -1,4 +1,6 @@
 // Scheduled deliveries: customer slots, B2B appointments and re-attempts, grouped by date and slot.
+import { USE_API } from '@/config/env.js'
+import { LiveScheduledDeliveries } from './components/LiveSchedule.jsx'
 import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
@@ -11,7 +13,12 @@ import { ShipLink } from './components/parts.jsx'
 
 const DAYS = ['Today', 'Tomorrow', 'Day after']
 
-export default function ScheduledDeliveries({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function ScheduledDeliveries(props) {
+  return USE_API ? <LiveScheduledDeliveries {...props} /> : <SampleScheduledDeliveries {...props} />
+}
+
+function SampleScheduledDeliveries({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const [dlg, setDlg] = useState(null)

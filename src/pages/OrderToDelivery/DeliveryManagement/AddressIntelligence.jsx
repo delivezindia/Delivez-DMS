@@ -1,4 +1,6 @@
 // Scores and geocodes every open address and flags duplicates before a rider wastes a trip.
+import { USE_API } from '@/config/env.js'
+import { LiveAddressIntelligence } from './components/LiveSchedule.jsx'
 import { useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
@@ -14,7 +16,12 @@ const OPEN = ['NEW', 'RTD', 'MAN', 'LH', 'INB', 'DS', 'HOLD', 'NDR']
 const DUP = ['NEW', 'RTD', 'MAN', 'DS', 'HOLD', 'NDR', 'OFD']
 const none = (n) => <tr><td colSpan={n}><Empty>Nothing to show in this scope</Empty></td></tr>
 
-export default function AddressIntelligence({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function AddressIntelligence(props) {
+  return USE_API ? <LiveAddressIntelligence {...props} /> : <SampleAddressIntelligence {...props} />
+}
+
+function SampleAddressIntelligence({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const [test, setTest] = useState('')

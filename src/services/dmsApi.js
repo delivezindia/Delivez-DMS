@@ -263,6 +263,27 @@ export const adminApi = {
   audit: (query) => api('/audit-log', { query }),
 }
 
+/* ── Delivery Management: scheduled deliveries, delivery slots, address intelligence ── */
+export const deliveryApi = {
+  scheduled: () => api('/delivery/scheduled'),
+  reschedule: (orderId, body) => api(`/delivery/scheduled/${encodeURIComponent(orderId)}/reschedule`, { method: 'POST', body }),
+  slots: (day) => api('/delivery/slots', { query: { day } }),
+  slotAction: (body) => api('/delivery/slots', { method: 'POST', body }),
+  addresses: () => api('/delivery/addresses'),
+  checkAddress: (address) => api('/delivery/addresses/check', { method: 'POST', body: { address } }),
+  confirmAddress: (orderId) => api(`/delivery/addresses/${encodeURIComponent(orderId)}/confirm`, { method: 'POST', body: {} }),
+  shipment: (code) => api(`/delivery/shipments/${encodeURIComponent(code)}`),
+  notDuplicate: (orderIds) => api('/delivery/addresses/not-duplicate', { method: 'POST', body: { orderIds } }),
+  lifecycle: () => api('/delivery/lifecycle'),
+  createOptions: () => api('/delivery/create/options'),
+  createSkus: (clientId, warehouseCode) => api('/delivery/create/skus', { query: { clientId, warehouseCode } }),
+  createPin: (pin) => api(`/delivery/create/pin/${encodeURIComponent(pin)}`),
+  createDelivery: (body) => api('/delivery/create', { method: 'POST', body }),
+  bulkUpload: (rows, create) => api('/delivery/bulk-upload', { method: 'POST', body: { rows, create } }),
+  documents: (doc) => api('/delivery/documents', { query: { doc } }),
+  document: (doc, id) => api(`/delivery/documents/${encodeURIComponent(doc)}/${encodeURIComponent(id)}`),
+}
+
 /* ── Order intake (step A, read-only): Delivez-network orders from WMS / OMS ── */
 export const ordersApi = {
   summary: () => api('/orders/summary'),
@@ -589,4 +610,47 @@ export const pickupApi = {
   hold: (id) => post(`/pickup-merchants/${encodeURIComponent(id)}/hold`),
   release: (id) => post(`/pickup-merchants/${encodeURIComponent(id)}/release`),
   notify: (id) => post(`/pickup-merchants/${encodeURIComponent(id)}/notify`),
+}
+
+/* ── Planning: planner, pooling engine, route builder, optimisation engine, shipment builder, calendar ── */
+export const planningApi = {
+  board: () => api('/planning/board'),
+  plan: (items) => post('/planning/plan', { items }),
+  autoPlan: (hubId) => post('/planning/plan', { auto: true, hubId: hubId || undefined }),
+  unplan: (pk) => api(`/planning/plan/${encodeURIComponent(pk)}`, { method: 'DELETE' }),
+  setConfig: (key, value) => api('/planning/config', { method: 'PUT', body: { key, value } }),
+  runPooling: (hubId, day) => post('/planning/pools/run', { hubId, day }),
+  decidePool: (poolNo, decision) => post(`/planning/pools/${encodeURIComponent(poolNo)}/decide`, { decision }),
+  buildRoute: (poolNo) => post(`/planning/pools/${encodeURIComponent(poolNo)}/route`),
+  editRoute: (routeNo, body) => api(`/planning/routes/${encodeURIComponent(routeNo)}`, { method: 'PATCH', body }),
+  deleteRoute: (routeNo) => api(`/planning/routes/${encodeURIComponent(routeNo)}`, { method: 'DELETE' }),
+  publishRoute: (routeNo) => post(`/planning/routes/${encodeURIComponent(routeNo)}/publish`),
+  optimise: (hubId, day, objective) => post('/planning/optimise', { hubId, day, objective }),
+  applyOptimise: (hubId, day, objective) => post('/planning/optimise/apply', { hubId, day, objective }),
+  build: (body) => post('/planning/build', body),
+}
+
+// Network planning (Backend src/dms/services/networkPlan.js): rules in the "network.config" setting, capacity by day
+// (relievers and shifted riders are Crew management covers), promise, forecast, orchestration suggestions, corridors.
+export const networkApi = {
+  serviceability: (pin) => api('/network/serviceability', { query: { pin } }),
+  testAddress: (text) => api('/network/address', { query: { text } }),
+  suspendPin: (pin, reason) => post(`/network/pins/${encodeURIComponent(pin)}/suspend`, { reason }),
+  resumePin: (pin) => post(`/network/pins/${encodeURIComponent(pin)}/resume`),
+  restrict: (pin, service, restricted) => post(`/network/pins/${encodeURIComponent(pin)}/restrict`, { service, restricted }),
+  toggleZone: (hubId, off) => post(`/network/zones/${encodeURIComponent(hubId)}/toggle`, { off }),
+  setRadius: (hubId, km) => api(`/network/zones/${encodeURIComponent(hubId)}/radius`, { method: 'PUT', body: { km } }),
+  capacity: (q) => api('/network/capacity', { query: q }),
+  reserve: (body) => post('/network/capacity/reserve', body),
+  release: (id) => api(`/network/capacity/reserve/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  shift: (body) => post('/network/capacity/shift', body),
+  promise: (q) => api('/network/promise', { query: q }),
+  setCutoff: (key, hour) => api('/network/cutoff', { method: 'PUT', body: { key, hour } }),
+  addHoliday: (day, name) => post('/network/holidays', { day, name }),
+  removeHoliday: (day) => api(`/network/holidays/${encodeURIComponent(day)}`, { method: 'DELETE' }),
+  forecast: (q) => api('/network/forecast', { query: q }),
+  planStaffing: (body) => post('/network/forecast/staffing', body),
+  orchestration: () => api('/network/orchestration'),
+  board: () => api('/network/board'),
+  addLane: (a, b) => post('/network/lanes', { a, b }),
 }

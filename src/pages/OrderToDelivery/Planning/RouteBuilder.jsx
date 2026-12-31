@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveRouteBuilder } from './components/LivePlanning.jsx'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
@@ -12,7 +14,11 @@ import { Head, NoStations, RouteMap, StationSelect, Sub, usePlanning } from './c
 
 const selCls = 'min-h-10 rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px] disabled:opacity-60'
 
-export default function RouteBuilder({ readOnly }) {
+export default function RouteBuilder(props) {
+  return USE_API ? <LiveRouteBuilder {...props} /> : <SampleRouteBuilder {...props} />
+}
+
+function SampleRouteBuilder({ readOnly }) {
   const { stations, stn } = usePlanning()
   const { user } = useAuth()
   const toast = useToast()

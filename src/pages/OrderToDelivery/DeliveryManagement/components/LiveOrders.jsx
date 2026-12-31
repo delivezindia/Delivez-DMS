@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ordersApi } from '@/services/dmsApi.js'
-import { Badge, Button, Card, Empty, Kpis, LinkBtn, Modal } from '@/components/ui'
+import { Badge, Button, Card, Empty, Kpis, LinkBtn } from '@/components/ui'
 import { fD, fT, inr } from '@/utils/format.js'
 
 export const LIVE_STAGES = [
@@ -61,7 +61,6 @@ export function LiveOrderList() {
   const [page, setPage] = useState(1)
   const [data, setData] = useState(null)
   const [err, setErr] = useState('')
-  const [open, setOpen] = useState('')
   const seq = useRef(0)
 
   const load = useCallback(() => {
@@ -126,7 +125,7 @@ export function LiveOrderList() {
                 const moved = o.trip?.arrivedAt || o.trip?.dispatchedAt
                 return (
                   <tr key={o.orderId}>
-                    <td className="border-b border-line p-2"><LinkBtn onClick={() => setOpen(o.orderId)}>{o.orderId}</LinkBtn></td>
+                    <td className="border-b border-line p-2"><Link to={`/delivery-management/all-deliveries/${encodeURIComponent(o.orderId)}`} className="font-semibold text-info hover:underline">{o.orderId}</Link></td>
                     <td className="border-b border-line p-2 font-mono text-[13px]">{o.awb || '—'}</td>
                     <td className="border-b border-line p-2"><StageBadge s={o.stage} /></td>
                     <td className="border-b border-line p-2">{o.customer}<small className="block text-muted">{o.phoneMasked}</small></td>
@@ -152,85 +151,6 @@ export function LiveOrderList() {
         </span>
       </div>
       <p className="mt-2 text-[13.5px] text-muted">Read-only. Bagging, manifests and the warehouse dispatch are done in WMS; DMS takes over when the vehicle reaches the hub.</p>
-      {open && <LiveOrderDetail orderId={open} onClose={() => setOpen('')} />}
     </>
-  )
-}
-
-const Row = ({ k, children }) => (
-  <div className="flex justify-between gap-3 border-b border-line py-1.5 text-[14px]">
-    <span className="text-muted">{k}</span>
-    <span className="text-right">{children}</span>
-  </div>
-)
-const Sec = ({ title, children }) => (
-  <section className="mb-4">
-    <h3 className="mb-1.5 font-display text-[16px] font-bold">{title}</h3>
-    {children}
-  </section>
-)
-
-function LiveOrderDetail({ orderId, onClose }) {
-  const [d, setD] = useState(null)
-  const [err, setErr] = useState('')
-  useEffect(() => {
-    let live = true
-    ordersApi.get(orderId).then((x) => live && setD(x), (e) => live && setErr(e.message || 'Could not load the order'))
-    return () => { live = false }
-  }, [orderId])
-  const a = d?.address
-  const flags = d && [d.delivery.otpRequired && 'Delivery OTP', d.delivery.podRequired && 'POD', d.delivery.photoRequired && 'Photo', d.delivery.signatureRequired && 'Signature', d.handling.fragile && 'Fragile', d.handling.hazardous && 'Hazardous', d.handling.temperatureControlled && 'Temperature controlled'].filter(Boolean)
-  return (
-    <Modal title={orderId} onClose={onClose} side>
-      {err && <p className="text-muted">{err}</p>}
-      {!d && !err && <p className="text-muted">Loading…</p>}
-      {d && (
-        <>
-          <Sec title="Order">
-            <Row k="Stage"><StageBadge s={d.stage} /></Row>
-            <Row k="Order status">{d.status}</Row>
-            <Row k="AWB"><span className="font-mono">{d.awb || '—'}</span></Row>
-            <Row k="Channel">{d.channel}{d.channelOrderId ? ` · ${d.channelOrderId}` : ''}</Row>
-            <Row k="Payment">{d.payment === 'COD' ? `COD ${inr(d.codAmount)}` : d.payment}</Row>
-            <Row k="Weight · pieces">{d.weightKg ? `${d.weightKg} kg` : '—'} · {d.pieces}</Row>
-            {d.dispatchSlaAt && <Row k="Warehouse dispatch due">{fT(d.dispatchSlaAt)}</Row>}
-          </Sec>
-          <Sec title="Deliver to">
-            <Row k="Name">{a.consignee}</Row>
-            <Row k="Phone">{d.phoneMasked}</Row>
-            <Row k="Address">{[a.line1, a.line2, a.landmark, a.area].filter(Boolean).join(', ') || '—'}</Row>
-            <Row k="City">{a.city}{a.state ? `, ${a.state}` : ''} {a.pincode}</Row>
-            {d.delivery.slot && <Row k="Slot">{d.delivery.slot}</Row>}
-            {d.delivery.instructions && <Row k="Instructions">{d.delivery.instructions}</Row>}
-            {flags.length > 0 && <Row k="Needs">{flags.join(', ')}</Row>}
-          </Sec>
-          <Sec title="Route">
-            <Row k="From">{d.warehouse ? `${d.warehouse.name}${d.warehouse.code ? ` (${d.warehouse.code})` : ''}` : '—'}</Row>
-            <Row k="To hub">{d.hub.name || d.hub.code}{d.hub.city ? ` · ${d.hub.city}` : ''}</Row>
-            <Row k="Bag">{d.bag ? `${d.bag.bagNo} · ${d.bag.status}` : '—'}</Row>
-            <Row k="Manifest">{d.manifest ? `${d.manifest.manifestNo} · ${d.manifest.status}` : '—'}</Row>
-            <Row k="Vehicle">{d.trip ? `${d.trip.vehicleNo || d.trip.dispatchNo} · ${d.trip.status}${d.trip.transporter ? ` · ${d.trip.transporter}` : ''}` : 'Not dispatched yet'}</Row>
-            {d.trip?.dispatchedAt && <Row k="Left the warehouse">{fT(d.trip.dispatchedAt)}</Row>}
-            {d.trip?.arrivedAt && <Row k="Reached the hub">{fT(d.trip.arrivedAt)}{d.trip.receivedBy ? ` · ${d.trip.receivedBy}` : ''}</Row>}
-          </Sec>
-          <Sec title={`Items · ${d.items.length}`}>
-            {d.items.length ? d.items.map((i, n) => <Row key={n} k={i.sku}>{i.name} × {i.qty}</Row>) : <p className="text-muted">No items</p>}
-          </Sec>
-          {d.packages.length > 0 && (
-            <Sec title={`Packages · ${d.packages.length}`}>
-              {d.packages.map((p) => <Row key={p.packageNo} k={p.packageNo}><span className="font-mono">{p.awb || '—'}</span> · {p.status}{p.weightKg ? ` · ${p.weightKg} kg` : ''}</Row>)}
-            </Sec>
-          )}
-          <Sec title="History">
-            {d.history.length ? d.history.map((h, n) => (
-              <div key={n} className="border-b border-line py-1.5 text-[14px]">
-                <b>{h.status}</b> <span className="text-muted">· {fT(h.at)}</span>
-                {h.note && <small className="block text-muted">{h.note}</small>}
-              </div>
-            )) : <p className="text-muted">No history yet</p>}
-          </Sec>
-        </>
-      )}
-    </Modal>
   )
 }

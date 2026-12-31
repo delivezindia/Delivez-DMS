@@ -1,6 +1,8 @@
 // Bulk upload: paste or choose a CSV, check every row, create only the valid ones.
 // Created orders are validated and ready in WMS, as when created manually.
 import { useState } from 'react'
+import { USE_API } from '@/config/env.js'
+import { LiveBulkUpload } from './components/LiveCreate.jsx'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { STATIONS } from '@/config/scope.js'
@@ -34,7 +36,11 @@ function parse(t) {
     })
 }
 
-export default function BulkUpload({ readOnly }) {
+export default function BulkUpload(props) {
+  return USE_API ? <LiveBulkUpload {...props} /> : <SampleBulkUpload {...props} />
+}
+
+function SampleBulkUpload({ readOnly }) {
   const { user } = useAuth()
   const [txt, setTxt] = useState('')
   const [rows, setRows] = useState(null)

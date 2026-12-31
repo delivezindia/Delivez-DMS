@@ -1,5 +1,7 @@
 // Shipment details: one delivery across 17 tabs (opened from All deliveries). Content follows the artifact's sdTab.
 import { useState } from 'react'
+import { USE_API } from '@/config/env.js'
+import { LiveShipmentDetails } from './components/LiveShipmentDetails.jsx'
 import { Link, useParams } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { useAuth } from '@/context/AuthContext.jsx'
@@ -70,7 +72,12 @@ function KV({ rows }) {
 
 
 
-export default function ShipmentDetails({ readOnly }) {
+// api mode: live data (same tabs and wording); sample mode: the reference screen as it was
+export default function ShipmentDetails(props) {
+  return USE_API ? <LiveShipmentDetails {...props} /> : <SampleShipmentDetails {...props} />
+}
+
+function SampleShipmentDetails({ readOnly }) {
   useNetwork() // re-render on store changes
   const { id } = useParams()
   const { user } = useAuth()

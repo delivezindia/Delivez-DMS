@@ -6,8 +6,10 @@ import { Button, Card, Field, Kpis, PageHead, Table, Td, inputCls, useToast } fr
 import { fmtN, inr } from '@/utils/format.js'
 import { addLane, lh, simNet } from './services/networkPlan.js'
 import { Sub } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveNetwork } from './components/LiveNetwork.jsx'
 
-export default function NetworkPlanning({ readOnly }) {
+function SampleNetworkPlanning({ readOnly }) {
   const { cityOK } = useNetwork()
   const toast = useToast()
   const H = Object.keys(HUBS)
@@ -91,4 +93,9 @@ export default function NetworkPlanning({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// API mode: live data from the DMS backend (Network planning service); otherwise the reference sample.
+export default function NetworkPlanning(props) {
+  return USE_API ? <LiveNetwork {...props} /> : <SampleNetworkPlanning {...props} />
 }

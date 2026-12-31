@@ -122,7 +122,7 @@ export function LiveDispatchApproval({ readOnly }) {
                 <Td><small>{a.why.map((x, i) => <span key={x}>{i > 0 && <br />}{x}</span>)}</small></Td>
                 <Td>{a.requestedBy}<br /><small className="text-muted">{ago(new Date(a.requestedAt).getTime())} ago · {a.source}</small></Td>
                 <Td className="whitespace-nowrap">
-                  {!readOnly && (
+                  {can && (
                     <div className="flex flex-wrap gap-1.5">
                       <Button small variant="primary" onClick={() => decide(a, true)}>Approve and dispatch</Button>
                       <Button small onClick={() => decide(a, false)}>Reject</Button>

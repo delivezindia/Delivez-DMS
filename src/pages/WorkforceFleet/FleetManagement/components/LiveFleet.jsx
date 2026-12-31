@@ -43,7 +43,7 @@ const DATES = [['insuranceValidTill', 'Insurance'], ['fitnessValidTill', 'Fitnes
 const formOf = (v, d) => ({
   regNo: v?.regNo ?? '', vehicleType: v?.type ?? d.types[0], vehicleClass: v?.cls ?? '', fuel: v?.fuel ?? '', makeModel: v?.makeModel ?? '', year: v?.year ?? '',
   payloadKg: v?.capKg ?? '', ownership: v?.own ?? d.ownership[0], base: v?.base?.id ? `${v.base.kind}:${v.base.id}` : d.bases[0] ? `${d.bases[0].kind}:${d.bases[0].id}` : '',
-  chassisNo: v?.chassis ?? '', driverName: v?.driver ?? '', driverPhone: v?.phone ?? '', odometerKm: v?.odo ?? '', nextServiceKm: v?.nextKm ?? '', purchaseCost: v?.purchaseCost ?? '',
+  chassisNo: v?.chassis ?? '', driverName: v?.driver ?? '', driverPhone: /\*/.test(v?.phone || '') ? '' : v?.phone ?? '', /* a masked number (from a live trip) is not an input */ odometerKm: v?.odo ?? '', nextServiceKm: v?.nextKm ?? '', purchaseCost: v?.purchaseCost ?? '',
   insurer: v?.insurer ?? '', policyNo: v?.policyNo ?? '', insuranceValidTill: v?.insTill ?? '', fitnessValidTill: v?.fitTill ?? '', pucValidTill: v?.pucTill ?? '', permitValidTill: v?.permitTill ?? '', rcValidTill: v?.rcTill ?? '',
   status: v?.status ?? 'active',
 })

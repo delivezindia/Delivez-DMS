@@ -8,6 +8,8 @@ import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/
 import { fD, fT, fmtN } from '@/utils/format.js'
 import { HOLIDAYS, fromYmd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { NETPLAN, kmOf, promise, svc } from './services/networkPlan.js'
+import { USE_API } from '@/config/env.js'
+import { LivePromise } from './components/LiveNetwork.jsx'
 
 const READY = [[0, 'Ready now'], [2, 'Packed in 2 h'], [6, 'Merchant pickup in 6 h'], [20, 'Merchant pickup tomorrow']]
 // Cut-off hour: committed as typed when the field changes (blur or Enter), like a native change event.
@@ -24,7 +26,7 @@ function CutIn({ k, max, disabled }) {
 }
 const Prm = ({ p }) => (p.no ? <span className="text-accent">{p.no}</span> : <><b>{fD(p.d)}</b> · {p.win}</>)
 
-export default function DeliveryPromise({ readOnly }) {
+function SampleDeliveryPromise({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const { fc, pin } = NETPLAN
@@ -118,4 +120,9 @@ export default function DeliveryPromise({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// API mode: live data from the DMS backend (Network planning service); otherwise the reference sample.
+export default function DeliveryPromise(props) {
+  return USE_API ? <LivePromise {...props} /> : <SampleDeliveryPromise {...props} />
 }

@@ -275,6 +275,8 @@ export function LiveBagSealing({ readOnly }) {
               </select>
             </Field>
           </div>
+          {o.err && <p className="text-[13.5px] text-accent">{o.err} <LinkBtn onClick={o.load}>Try again</LinkBtn></p>}
+          {o.d?.seal?.requireOperatorPin && <p className="text-[13.5px] text-accent">This warehouse needs an operator PIN to seal. Seal this bag in WMS.</p>}
           {!readOnly && (
             <div className="my-2 flex flex-wrap gap-2">
               <Button small onClick={() => { f.ph = Date.now(); setTick((t) => t + 1) }}>{f.ph ? 'Retake photo' : 'Take photo'}</Button>
@@ -311,6 +313,15 @@ function BoardBag({ m, readOnly, put, run }) {
     } catch (e) { toast(e.message, true) }
   })
   const add = (code) => step(() => bagApi.scan(m.no, code), (r) => `${r.item?.trackingNo || code} added · ${r.bag.wt} kg`)
+  // a scanner sends the next code at once: each card queues its own scans, in order, none dropped
+  const scanQ = useScanQueue()
+  scanQ.scan = async (code) => {
+    if (!code) return
+    const r = await bagApi.scan(m.no, code)
+    put(r.bag)
+    toast(`${r.item?.trackingNo || code} added · ${r.bag.wt} kg`)
+  }
+  scanQ.onError = (e) => toast(e.message, true)
   return (
     <Card title={`${m.no} · ${m.type} · ${m.st} · to ${hubN(m.hub)}`}>
       <div className="mb-3 grid gap-3 sm:grid-cols-3">
@@ -320,7 +331,7 @@ function BoardBag({ m, readOnly, put, run }) {
       </div>
       {m.st === 'Open' && (
         <>
-          {!readOnly && <Field label={`Scan shipment AWB into ${m.no}`}><input className={inputCls} autoComplete="off" placeholder="Scan, then Enter" onKeyDown={(e) => { if (e.key === 'Enter') { add(e.currentTarget.value.trim()); e.currentTarget.value = '' } }} /></Field>}
+          {!readOnly && <Field label={`Scan shipment AWB into ${m.no}`}><input className={inputCls} autoComplete="off" placeholder="Scan, then Enter" onKeyDown={(e) => { if (e.key === 'Enter') { scanQ.push(e.currentTarget.value.trim()); e.currentTarget.value = '' } }} /></Field>}
           <p className="mb-2 text-[13.5px] text-muted">Can go in: {el.length ? el.map((o) => <LinkBtn key={o.pkg} className="mr-2 font-mono" disabled={readOnly} onClick={() => add(o.awb)}>{o.awb}</LinkBtn>) : 'none'}</p>
         </>
       )}

@@ -1,5 +1,7 @@
 // Delivery lifecycle: every shipment in scope placed at one of 9 stages, with the action that moves it on.
 import { useState } from 'react'
+import { USE_API } from '@/config/env.js'
+import { LiveDeliveryLifecycle } from './components/LiveLifecycle.jsx'
 import { Link, useNavigate } from 'react-router-dom'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { useAuth } from '@/context/AuthContext.jsx'
@@ -44,7 +46,11 @@ const od = '[&>td]:bg-[#fde8ea]'
 // Empty table body, as every stage table shows it.
 const none = (n) => <tr><td colSpan={n}><Empty>Nothing to show in this scope</Empty></td></tr>
 
-export default function DeliveryLifecycle({ readOnly }) {
+export default function DeliveryLifecycle(props) {
+  return USE_API ? <LiveDeliveryLifecycle {...props} /> : <SampleDeliveryLifecycle {...props} />
+}
+
+function SampleDeliveryLifecycle({ readOnly }) {
   const net = useNetwork()
   const toast = useToast()
   const openOrder = useShipmentDrawer()

@@ -12,6 +12,7 @@ import { BRULE, BUS6, HCAT } from '@/data/hub.js'
 import { HT, KV, Segment, Sub, UBar, beep } from './parts.jsx'
 import { bump } from '@/data/store.js'
 import { useScanQueue } from '@/hooks/useScanQueue.js'
+import { useCanEdit } from '@/hooks/useCanEdit.js'
 
 const selCls = 'min-h-10 max-w-full rounded-lg border-[1.5px] border-line bg-white px-2.5 text-[15px]'
 const asOrder = (o) => ({ id: o.orderId, awb: o.awb })
@@ -79,6 +80,7 @@ export function LiveSorting({ readOnly }) {
 }
 
 function PinSort({ readOnly, seg }) {
+  const canSend = useCanEdit('lastmile-dispatch') // a run sheet is a Last-mile dispatch action
   const toast = useToast()
   const run = useRef(once()).current
   const [pick, setPick] = useState({})
@@ -116,7 +118,7 @@ function PinSort({ readOnly, seg }) {
                     <Td><span className="flex flex-wrap gap-x-1.5">{os.map((o) => <AwbLink key={o.orderId} o={asOrder(o)} />)}</span></Td>
                     <Td>{[...new Set(os.map((o) => o.pincode))].join(', ')}</Td>
                     <Td><select aria-label={`Rider for bay ${b}`} className="min-h-9 rounded-md border border-line px-1.5" value={r} onChange={(e) => setPick({ ...pick, [key]: e.target.value })}>{R.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}</select></Td>
-                    <Td>{!readOnly && r && <Button small variant="primary" onClick={send}>Send bay</Button>}</Td>
+                    <Td>{!readOnly && canSend && r && <Button small variant="primary" onClick={send}>Send bay</Button>}</Td>
                   </tr>
                 )
               })}
@@ -170,6 +172,7 @@ function ChuteSort({ readOnly, seg }) {
 }
 
 function RouteSort({ readOnly, seg }) {
+  const canSend = useCanEdit('lastmile-dispatch')
   const toast = useToast()
   const run = useRef(once()).current
   const { data, err, load } = useLoad(getRoutes)
@@ -198,7 +201,7 @@ function RouteSort({ readOnly, seg }) {
                 <Td>{p.rider.name}</Td>
                 <Td>{os.map((o, j) => <div key={o.orderId} className="text-[13px] text-muted">{j + 1}. {o.awb || o.orderId} · {o.pincode}</div>)}</Td>
                 <Td num>—</Td>
-                <Td>{!readOnly && <Button small variant="primary" onClick={() => handOver(p)}>Hand over route</Button>}</Td>
+                <Td>{!readOnly && canSend && <Button small variant="primary" onClick={() => handOver(p)}>Hand over route</Button>}</Td>
               </tr>
             )
           })}
@@ -950,7 +953,8 @@ function OutScan({ f, S, set, readOnly }) {
   const scanQ = useScanQueue()
   scanQ.scan = async (code, no = t?.no) => {
     if (readOnly || !no) return
-    try { feedback(true, (await hubOpsApi.loadScan(no, code)).message) } catch (e) { feedback(false, e.message) }
+    // a scan WMS refuses (bag of another trip, package inside a bag, already loaded) comes back as { refused }: an error
+    try { const r = await hubOpsApi.loadScan(no, code); if (r?.refused) feedback(false, r.refused.message || `${code} refused`); else feedback(true, r.message) } catch (e) { feedback(false, e.message) }
     await load()
     ref.current?.focus()
   }

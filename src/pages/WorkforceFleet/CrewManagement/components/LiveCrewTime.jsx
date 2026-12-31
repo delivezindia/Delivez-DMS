@@ -433,14 +433,16 @@ export function LiveLeaveIntegration({ readOnly }) {
         <Table empty cols={['Employee', 'Type', 'Dates', 'Days#', 'Balance', 'Cover', 'Status', '']}>
           {Lv.map((l) => {
             const c = byId.get(l.emp)
-            const bal = c?.bal?.[l.type] ?? 0
+            // the balance of the year the leave starts in; short = some year it touches lacks the days
+            const bal = l.bal ?? c?.bal?.[l.type] ?? 0
+            const short = l.short ?? bal < l.days
             return (
               <tr key={l.id}>
                 <Td><b>{l.name}</b><br /><small className="text-muted">{l.role} · {l.hub.name}</small></Td><Td>{LT[l.type]}</Td><Td>{fD(ms(l.from))}{l.days > 1 ? ` – ${fD(ms(l.to))}` : ''}</Td><Td num>{l.days}</Td>
                 <Td>{bal} {l.type} left</Td>
                 <Td>{l.cover ? l.cover : l.role === 'Rider' ? <small className="text-accent">Needs cover</small> : <small>Team covers</small>}</Td>
                 <Td><Badge tone={l.status === 'Approved' ? 'g' : l.status === 'Rejected' ? 'r' : 'y'}>{l.status}</Badge></Td>
-                <Td className="whitespace-nowrap">{l.status === 'Pending' && !readOnly && <><Button small variant="primary" disabled={bal < l.days || busy} title={bal < l.days ? 'Not enough balance' : undefined} onClick={() => go(() => crewApi.decideLeave(l.id, true), (r) => r?.msg || '')}>Approve</Button> <Button small disabled={busy} onClick={() => go(() => crewApi.decideLeave(l.id, false))}>Reject</Button></>}</Td>
+                <Td className="whitespace-nowrap">{l.status === 'Pending' && !readOnly && <><Button small variant="primary" disabled={short || busy} title={short ? 'Not enough balance' : undefined} onClick={() => go(() => crewApi.decideLeave(l.id, true), (r) => r?.msg || '')}>Approve</Button> <Button small disabled={busy} onClick={() => go(() => crewApi.decideLeave(l.id, false))}>Reject</Button></>}</Td>
               </tr>
             )
           })}

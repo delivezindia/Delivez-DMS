@@ -4,6 +4,8 @@
 import { useEffect, useState } from 'react'
 import { USE_API } from '@/config/env.js'
 import { adminApi } from '@/services/dmsApi.js'
+import { useAuth } from '@/context/AuthContext.jsx'
+import { permOf } from '@/config/permissions.js'
 import { roleName } from '@/pages/System/Administration/services/admin.js'
 
 const LABEL = {
@@ -123,9 +125,14 @@ async function loadSignIns() {
  * kind 'all' → Audit explorer rows; 'signins' → Access monitoring sign-in attempts.
  */
 export function useServerAudit(kind = 'all') {
+  const { user } = useAuth() || {}
+  const role = user?.role
+  // who the server lets read the trail (auditController canReadAudit): Administration view, Security edit, or the auditor
+  const can = role === 'auditor' || permOf(role, 'administration') !== 'none' || permOf(role, 'security-risk') === 'edit'
   const [rows, setRows] = useState(null)
   useEffect(() => {
     if (!USE_API) return
+    if (!can) { setRows([]); return } // live data only: never the sample entries in their place
     let live = true
     ;(kind === 'signins' ? loadSignIns() : load({}))
       .then((list) => {
@@ -133,11 +140,12 @@ export function useServerAudit(kind = 'all') {
         setRows(kind === 'signins' ? list.filter((r) => SIGN_IN.includes(r.action)).map(signInRow) : list.map(auditRow))
       })
       .catch(() => {
-        /* 403 for roles without audit access, or offline: the screen keeps its local entries */
+        // offline or refused: no rows rather than sample ones
+        if (live) setRows([])
       })
     return () => {
       live = false
     }
-  }, [kind])
+  }, [kind, can])
   return rows
 }

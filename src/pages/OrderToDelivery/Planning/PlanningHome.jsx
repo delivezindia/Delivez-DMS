@@ -1,10 +1,16 @@
+import { USE_API } from '@/config/env.js'
+import { LivePlanningHome } from './components/LivePlanning.jsx'
 import { Link } from 'react-router-dom'
 import { Badge, Card, Kpis, PageHead } from '@/components/ui'
 import { plural } from '@/utils/format.js'
 import { PLOG, POOLS, ROUTES, holidayOf, i2d, next7, plCap, plDay } from './services/planning.js'
 import { NoStations, Sub, usePlanning } from './components/parts.jsx'
 
-export default function PlanningHome() {
+export default function PlanningHome(props) {
+  return USE_API ? <LivePlanningHome {...props} /> : <SamplePlanningHome {...props} />
+}
+
+function SamplePlanningHome() {
   const { L, stations } = usePlanning()
   // Pools, routes and optimiser history are counted network-wide, as in the artifact.
   const sp = POOLS

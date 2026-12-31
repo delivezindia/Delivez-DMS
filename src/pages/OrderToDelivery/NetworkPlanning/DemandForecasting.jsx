@@ -7,11 +7,13 @@ import { RULE } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatch
 import { rosGap } from '@/pages/WorkforceFleet/CrewManagement/services/crew.js'
 import { SEASONS, SVC_MIX, capRid, fcCalc, planStaffing } from './services/networkPlan.js'
 import { Sub } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveForecast } from './components/LiveNetwork.jsx'
 
 const SUB = 'Next 14 days of delivery volume from 4 weeks of history, weekday pattern, service mix and season.'
 const dayLabel = (d) => new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })
 
-export default function DemandForecasting({ readOnly }) {
+function SampleDemandForecasting({ readOnly }) {
   const { stations } = useNetwork()
   const toast = useToast()
   const [f, setF] = useState({ k: stations[0], svc: '', season: 'Normal' })
@@ -70,4 +72,9 @@ export default function DemandForecasting({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// API mode: live data from the DMS backend (Network planning service); otherwise the reference sample.
+export default function DemandForecasting(props) {
+  return USE_API ? <LiveForecast {...props} /> : <SampleDemandForecasting {...props} />
 }

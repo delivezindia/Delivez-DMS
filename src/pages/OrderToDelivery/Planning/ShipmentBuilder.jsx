@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveShipmentBuilder } from './components/LivePlanning.jsx'
 import { useState } from 'react'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { STATIONS, stationOfPin } from '@/config/scope.js'
@@ -39,7 +41,11 @@ function FieldE({ label, error, children }) {
   )
 }
 
-export default function ShipmentBuilder({ readOnly }) {
+export default function ShipmentBuilder(props) {
+  return USE_API ? <LiveShipmentBuilder {...props} /> : <SampleShipmentBuilder {...props} />
+}
+
+function SampleShipmentBuilder({ readOnly }) {
   const { user } = useAuth()
   const toast = useToast()
   const [f, setF] = useState(blank)

@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveShipmentPool } from './components/LivePlanning.jsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, Empty, Kpis, PageHead, StatusBadge, Table, Td } from '@/components/ui'
@@ -6,7 +8,11 @@ import { fT, inr } from '@/utils/format.js'
 import { PLCG, cgOf, plDay, plEst, plSlot, poolOf } from './services/planning.js'
 import { CargoBadge, DateSelect, Head, NoStations, StationSelect, usePlanning } from './components/parts.jsx'
 
-export default function ShipmentPool() {
+export default function ShipmentPool(props) {
+  return USE_API ? <LiveShipmentPool {...props} /> : <SampleShipmentPool {...props} />
+}
+
+function SampleShipmentPool() {
   const { L: all, stations, stn, date } = usePlanning()
   const [tab, setTab] = useState('all')
   const L = all.filter((o) => o.stn === stn && plDay(o) === date)

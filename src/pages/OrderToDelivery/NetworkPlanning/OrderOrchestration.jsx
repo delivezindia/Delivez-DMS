@@ -11,12 +11,14 @@ import { LC, createAwb, lcStage, slaLeft } from '@/pages/OrderToDelivery/Deliver
 import { plural } from '@/utils/format.js'
 import { B2BC, NETPLAN, consGroups, consolidate, fulfilType, moWaiting, multiOrigin, splitCandidates, splitOrder } from './services/networkPlan.js'
 import { Sub } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveOrchestration } from './components/LiveNetwork.jsx'
 
 const FT = ['WMS fulfilment', 'Merchant pickup', 'Multi-origin', 'Split', 'Consolidated']
 const BIZ = BUSINESSES.filter((b) => b[0])
 const bizName = (o) => (BIZ.find((b) => b[0] === CH_TO_BIZ[o.ch]) || ['', o.ch])[1]
 
-export default function OrderOrchestration({ readOnly }) {
+function SampleOrderOrchestration({ readOnly }) {
   const { orders, stations } = useNetwork()
   const toast = useToast()
   const [f, setF] = useState({ q: '', biz: '', mer: '', ft: '', sla: '' })
@@ -146,4 +148,9 @@ export default function OrderOrchestration({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// API mode: live data from the DMS backend (Network planning service); otherwise the reference sample.
+export default function OrderOrchestration(props) {
+  return USE_API ? <LiveOrchestration {...props} /> : <SampleOrderOrchestration {...props} />
 }

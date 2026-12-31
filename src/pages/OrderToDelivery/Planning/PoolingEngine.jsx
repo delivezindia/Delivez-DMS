@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LivePoolingEngine } from './components/LivePlanning.jsx'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { bump } from '@/data/store.js'
@@ -13,7 +15,11 @@ const TUNE = [
   ['hvMax', 'High-value shipments per load'],
 ]
 
-export default function PoolingEngine({ readOnly }) {
+export default function PoolingEngine(props) {
+  return USE_API ? <LivePoolingEngine {...props} /> : <SamplePoolingEngine {...props} />
+}
+
+function SamplePoolingEngine({ readOnly }) {
   const { L, stations, stn, date } = usePlanning()
   const { user } = useAuth()
   const toast = useToast()

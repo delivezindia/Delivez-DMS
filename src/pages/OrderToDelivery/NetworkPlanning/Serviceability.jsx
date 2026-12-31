@@ -4,8 +4,10 @@ import { FULFILMENT_CENTRES as FCS, STATIONS, stationOfPin } from '@/config/scop
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Chip, Field, LinkBtn, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { CARGOC, NETPLAN, RAD, SUSPEND_REASONS, VEHC, addrTest, inPoly, kmOf, polyOf, radOf, svc } from './services/networkPlan.js'
+import { USE_API } from '@/config/env.js'
+import { LiveServiceability } from './components/LiveNetwork.jsx'
 
-export default function Serviceability({ readOnly }) {
+function SampleServiceability({ readOnly }) {
   const { stations } = useNetwork()
   const toast = useToast()
   const { pin } = NETPLAN
@@ -130,4 +132,9 @@ export default function Serviceability({ readOnly }) {
       )}
     </>
   )
+}
+
+// API mode: live data from the DMS backend (Network planning service); otherwise the reference sample.
+export default function Serviceability(props) {
+  return USE_API ? <LiveServiceability {...props} /> : <SampleServiceability {...props} />
 }

@@ -407,7 +407,7 @@ export function LiveScheduledPickups({ readOnly }) {
   const generate = () => run(async () => {
     try {
       const x = await pickupApi.generate()
-      toast(x.n ? `${plural(x.n, 'request')} created` : 'Today’s requests already exist')
+      toast(x.n ? `${plural(x.n, 'request')} created` : x.ended ? 'Today’s pickup windows are already over' : 'Today’s requests already exist')
       navigate('/pickup-management/pickup-requests')
     } catch (e) { toast(e.message || 'Could not create requests', true) }
   })
@@ -658,6 +658,7 @@ export function LivePickupVerification({ readOnly }) {
   const [code, setCode] = useState('')
   const [short, setShort] = useState('')
   const inputRef = useRef(null)
+  const scanQ = useScanQueue()
 
   const rows = (d?.rows || []).filter((p) => p.st === 'Assigned')
   const p = rows.find((x) => x.id === params.get('id')) ?? rows[0]
@@ -667,11 +668,11 @@ export function LivePickupVerification({ readOnly }) {
   const scanned = p.sc.length
   const notGood = p.sc.filter((b) => (p.cond[b] ?? 'Good') !== 'Good').length
 
-  const scan = (raw) => run(async () => {
-    const b = raw.trim().toUpperCase()
+  // a scanner sends the next code at once: the field clears at once and every code is queued, in order
+  scanQ.scan = async (raw) => {
+    const b = String(raw || '').trim().toUpperCase()
     if (!b) return
-    // A rejected scan is cleared too, so the next scan does not join onto it.
-    const bad = (msg) => { setCode(''); toast(msg, true) }
+    const bad = (msg) => toast(msg, true)
     // '-01' and '-1' are the same package, so the number is normalised before the duplicate check.
     const n = b.startsWith(`${p.id}-`) && /^\d+$/.test(b.slice(p.id.length + 1)) ? +b.slice(p.id.length + 1) : 0
     if (n < 1 || n > p.pk) return bad(`${b} is not part of ${p.id}`)
@@ -680,10 +681,10 @@ export function LivePickupVerification({ readOnly }) {
     try {
       await pickupApi.scan(p.id, key)
       patch(p.id, (x) => ({ ...x, sc: [...x.sc, key], cond: { ...x.cond, [key]: 'Good' } }))
-      setCode('')
       inputRef.current?.focus()
     } catch (e) { bad(e.message || 'Could not scan'); load() }
-  })
+  }
+  const scan = (raw) => { setCode(''); scanQ.push(raw) }
   const scanNext = () => {
     const b = all.find((x) => !p.sc.includes(x))
     if (!b) return toast('All packages already scanned', true)

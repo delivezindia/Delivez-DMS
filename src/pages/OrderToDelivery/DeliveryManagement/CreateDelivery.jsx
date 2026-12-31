@@ -1,6 +1,8 @@
 // Create delivery: ten steps that adapt to the business and service. An OMS order or a WMS-packed
 // shipment can be imported to fill fields; Create issues the AWB straight away.
 import { useState } from 'react'
+import { USE_API } from '@/config/env.js'
+import { LiveCreateDelivery } from './components/LiveCreate.jsx'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { useNetwork } from '@/hooks/useNetwork.js'
@@ -155,7 +157,11 @@ const Multi = ({ label, all, value, onChange }) => (
 const Grid2 = ({ children }) => <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-x-3">{children}</div>
 const Cap = ({ children }) => <p className="mb-2 text-[13.5px] text-muted">{children}</p>
 
-export default function CreateDelivery({ readOnly }) {
+export default function CreateDelivery(props) {
+  return USE_API ? <LiveCreateDelivery {...props} /> : <SampleCreateDelivery {...props} />
+}
+
+function SampleCreateDelivery({ readOnly }) {
   const { orders } = useNetwork()
   const { user } = useAuth()
   const toast = useToast()

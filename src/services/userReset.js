@@ -3,7 +3,7 @@
 // Modules register their own reset when they load; this file imports nothing (no import cycles).
 const resets = new Set()
 // tab keys: hub picked on hub screens, last-mile hub and its filter, warehouse-handover drafts and warehouse (dms_hov_*)
-const TAB_KEYS = ['dms_hub_fac', 'dms_lm_hub', 'dms_lm_hub_filter']
+const TAB_KEYS = ['dms_hub_fac', 'dms_lm_hub', 'dms_lm_hub_filter', 'dms_ndr_hub', 'dms_track_q']
 const TAB_PREFIX = 'dms_hov_'
 
 export const onUserReset = (fn) => {

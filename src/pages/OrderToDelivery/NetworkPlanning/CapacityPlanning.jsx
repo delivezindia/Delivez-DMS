@@ -8,11 +8,13 @@ import { VCLS, clsOf } from '@/pages/WorkforceFleet/FleetManagement/services/fle
 import { day0, ymd } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { NETPLAN, capDay, capDetail, reserveCap, ridersAt, shiftRiders, slotsOf } from './services/networkPlan.js'
 import { Sub } from '@/pages/OrderToDelivery/Planning/components/parts.jsx'
+import { USE_API } from '@/config/env.js'
+import { LiveCapacity } from './components/LiveNetwork.jsx'
 
 const SUB = 'Capacity at each hub by every constraint (weight, volume, sorting, staging, slots, crew hours, vehicles) against demand, with reservations and shifts.'
 const barTone = (u) => (u > 100 ? '#D40511' : u > 85 ? '#e09a00' : '#2aa26b')
 
-export default function CapacityPlanning({ readOnly }) {
+function SampleCapacityPlanning({ readOnly }) {
   const { stations } = useNetwork()
   const toast = useToast()
   const [f, setF] = useState({ hub: stations[0], dt: 0, sl: '', vt: '', crew: 100 })
@@ -137,4 +139,9 @@ export default function CapacityPlanning({ readOnly }) {
       </Card>
     </>
   )
+}
+
+// API mode: live data from the DMS backend (Network planning service); otherwise the reference sample.
+export default function CapacityPlanning(props) {
+  return USE_API ? <LiveCapacity {...props} /> : <SampleCapacityPlanning {...props} />
 }

@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LivePlanningCalendar } from './components/LivePlanning.jsx'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { STATIONS } from '@/config/scope.js'
@@ -7,7 +9,11 @@ import { plural } from '@/utils/format.js'
 import { PLAN_UI, ROUTES, SLOTS, day0, dayOf, holidayOf, plCap, plDay, plEst, plSlot } from './services/planning.js'
 import { NoStations, Sub, usePlanning } from './components/parts.jsx'
 
-export default function PlanningCalendar() {
+export default function PlanningCalendar(props) {
+  return USE_API ? <LivePlanningCalendar {...props} /> : <SamplePlanningCalendar {...props} />
+}
+
+function SamplePlanningCalendar() {
   const { L, stations } = usePlanning()
   const navigate = useNavigate()
   const [m, setM] = useState(0)

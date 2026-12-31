@@ -1,4 +1,6 @@
 // Delivery slots per station: capacity, bookings, checkout holds, close/reopen, extra slots and blackouts.
+import { USE_API } from '@/config/env.js'
+import { LiveSlotManagement } from './components/LiveSchedule.jsx'
 import { useEffect, useState } from 'react'
 import { useNetwork } from '@/hooks/useNetwork.js'
 import { STATIONS } from '@/config/scope.js'
@@ -13,7 +15,12 @@ const NEW_SLOTS = ['07:00–10:00', '21:00–23:00', '12:00–14:00 (lunch)']
 const liveHolds = () => UI_STATE.slotRes.filter((r) => r.exp > Date.now())
 const isPast = (s, d) => d === day0() && new Date().getHours() + new Date().getMinutes() / 60 > +s.slice(6, 8)
 
-export default function SlotManagement({ readOnly }) {
+// api mode: live data (same screen and wording); sample mode: the reference screen as it was
+export default function SlotManagement(props) {
+  return USE_API ? <LiveSlotManagement {...props} /> : <SampleSlotManagement {...props} />
+}
+
+function SampleSlotManagement({ readOnly }) {
   const { stations } = useNetwork()
   const toast = useToast()
   const [dayIdx, setDayIdx] = useState(0)

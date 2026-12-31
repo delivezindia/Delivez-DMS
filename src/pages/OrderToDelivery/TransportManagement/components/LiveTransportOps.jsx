@@ -9,6 +9,7 @@ import { pickupApi, receivingApi, transportApi } from '@/services/dmsApi.js'
 import { stnBlocked } from '@/config/permissions.js'
 import { DAYS, PKWIN, vNeed } from '@/data/pickups.js'
 import { useAuth } from '@/context/AuthContext.jsx'
+import { useCanEdit } from '@/hooks/useCanEdit.js'
 import { Badge, Button, Card, Chip, Empty, Grid, Kpis, Modal, PageHead, Table, Td, inputCls } from '@/components/ui'
 import { fT, fmtN, inr, plural } from '@/utils/format.js'
 import { COMPAT, DIESEL, DOW, MODES, POU } from '../services/transport.js'
@@ -234,7 +235,8 @@ export function LiveLineHaulTrips({ readOnly }) {
   const { d, p, err, load, ready } = useTripsPlan()
   const { user } = useAuth()
   const navigate = useNavigate()
-  const can = (a) => !readOnly && !stnBlocked(user?.role, a) // station-level roles do not plan, depart or arrive line-haul trips
+  const canHub = useCanEdit('hub-operations') // arrival is recorded by Hub operations receiving
+  const can = (a) => !readOnly && !stnBlocked(user?.role, a) && (a !== 'arr' || canHub) // station-level roles do not plan, depart or arrive line-haul trips
   const [plan, setPlan] = useState(null)
   const [arr, setArr] = useState(null)
   const [mErr, setErr] = useState('')
@@ -871,6 +873,7 @@ export function LiveMultiModal() {
 /* ---------- Milk runs ---------- */
 // merchant collection loops come from the DMS pickups; "Combine into one run" makes a bulk pickup run
 export function LiveMilkRun({ readOnly }) {
+  const canPk = useCanEdit('pickup-management') // a combined run is a Pickup management bulk run
   const { d, err, load } = useLive(transportApi.firstMile)
   const { busy, go } = useStep(load)
   const title = 'Milk-run planning'
@@ -903,7 +906,7 @@ export function LiveMilkRun({ readOnly }) {
                   <Td><small>{L.map((x, i) => <div key={x.id}>{i + 1}. {x.mer} · {x.win || '—'}</div>)}</small></Td>
                   <Td num>{L.length}</Td><Td num>{L.reduce((s, x) => s + x.pk, 0)}</Td><Td num>{wt.toFixed(1)} kg</Td><Td>{vNeed(wt)}</Td>
                   <Td><small>{rs(k).length ? rs(k).map((x) => <div key={x.id ?? x.mer}>{x.mer}: {DAYS.filter((_, i) => x.days?.[i]).join(', ')}</div>) : 'None'}</small></Td>
-                  <Td>{!readOnly && free.length >= 2 ? <Button small variant="primary" disabled={busy} onClick={() => combine(k, L)}>Combine into one run</Button> : <Link to="/pickup-management/bulk-pickup" className={lk}>Bulk runs</Link>}</Td>
+                  <Td>{!readOnly && canPk && free.length >= 2 ? <Button small variant="primary" disabled={busy} onClick={() => combine(k, L)}>Combine into one run</Button> : <Link to="/pickup-management/bulk-pickup" className={lk}>Bulk runs</Link>}</Td>
                 </tr>
               )
             })}

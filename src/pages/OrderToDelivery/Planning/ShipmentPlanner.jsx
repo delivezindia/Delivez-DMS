@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveShipmentPlanner } from './components/LivePlanning.jsx'
 import { useState } from 'react'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { STATIONS } from '@/config/scope.js'
@@ -11,7 +13,11 @@ import { Head, NoStations, StationSelect, Sub, usePlanning } from './components/
 const cellTone = (n, cap) => (n > cap ? 'bg-[#fde8ea]' : n > cap * 0.85 ? 'bg-brand-soft' : '')
 const selCls = 'min-h-9 rounded-md border border-line bg-white px-1.5 text-sm'
 
-export default function ShipmentPlanner({ readOnly }) {
+export default function ShipmentPlanner(props) {
+  return USE_API ? <LiveShipmentPlanner {...props} /> : <SampleShipmentPlanner {...props} />
+}
+
+function SampleShipmentPlanner({ readOnly }) {
   const { L, stations } = usePlanning()
   const { user } = useAuth()
   const toast = useToast()
