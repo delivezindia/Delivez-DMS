@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveDockManagement } from './components/LiveYard.jsx'
 import { NETWORK } from '@/data/network.js'
 import { HMASTER, hubCity, hubName } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
@@ -9,7 +11,11 @@ import { FacSelect, HT, useHub } from './components/parts.jsx'
 const BLK = { in: 'bg-brand', out: 'bg-[#6edb9c]', cold: 'bg-[#8ab9ea]', ret: 'bg-[#b8b8b8]' }
 const hm = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
 
-export default function DockManagement({ readOnly }) {
+export default function DockManagement(props) {
+  return USE_API ? <LiveDockManagement {...props} /> : <SampleDockManagement {...props} />
+}
+
+function SampleDockManagement({ readOnly }) {
   const { dfac: f, cityOK } = useHub()
   const toast = useToast()
   const city = hubCity(f)

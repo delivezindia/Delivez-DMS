@@ -2,11 +2,11 @@
 // from one server answer (Backend src/dms/services/shipmentDetail.js). Phones arrive masked.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { deliveryApi } from '@/services/dmsApi.js'
+import { deliveryApi, trackingApi } from '@/services/dmsApi.js'
 import { Card, Chip, Empty, Grid, LinkBtn, PageHead, StatusBadge, Table, Td } from '@/components/ui'
 import { fD, fT, inr } from '@/utils/format.js'
 import { BUS6 } from '@/data/hub.js'
-import { podOn } from '@/pages/OrderToDelivery/PodCompliance/services/pod.js'
+import { PODG, podOn } from '@/pages/OrderToDelivery/PodCompliance/services/pod.js'
 import { LC } from '../services/lifecycle.js'
 import { CheckList } from './parts.jsx'
 
@@ -66,6 +66,9 @@ export function LiveShipmentDetails() {
   const [tab, setTab] = useState('Overview')
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
+  // POD & Compliance › POD configuration as saved on the server (no access to that menu: the built-in list)
+  const [podCfg, setPodCfg] = useState(null)
+  useEffect(() => { trackingApi.podConfig().then((x) => setPodCfg(x.cfg), () => setPodCfg(false)) }, [])
   const seq = useRef(0)
   const load = useCallback(() => {
     const my = ++seq.current
@@ -310,7 +313,7 @@ export function LiveShipmentDetails() {
           <Empty>Not delivered yet</Empty>
         )}
         <p className="mt-2 text-[13.5px] text-muted">
-          Proof required for {BUS6.find((x) => x[0] === d.business.key)?.[1] ?? d.business.name}: {podOn(d.business.key).map((x) => x[1]).join(', ')}. <Link to="/pod-compliance/pod-configuration" className="font-semibold text-info">Configure</Link>
+          Proof required for {BUS6.find((x) => x[0] === d.business.key)?.[1] ?? d.business.name}: {(podCfg ? PODG.flatMap((g) => g[2]).filter(([k]) => podCfg[d.business.key]?.[k]) : podOn(d.business.key)).map((x) => x[1]).join(', ') || '—'}. <Link to="/pod-compliance/pod-configuration" className="font-semibold text-info">Configure</Link>
         </p>
       </>
     ),

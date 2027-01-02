@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveGateYard } from './components/LiveYard.jsx'
 import { useState } from 'react'
 import { gt, loadOk, tripWt } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
@@ -9,7 +11,11 @@ import { FacSelect, HT, Sub, useHub } from './components/parts.jsx'
 const BTN = ['Record gate entry', 'Security check', 'Add to queue', 'Allocate parking', 'Assign dock', 'Mark loading or unloading done', 'Clear for exit']
 const avg = (L) => (L.length ? Math.round(L.reduce((a, b) => a + b, 0) / L.length) : 0)
 
-export default function GateYard({ readOnly }) {
+export default function GateYard(props) {
+  return USE_API ? <LiveGateYard {...props} /> : <SampleGateYard {...props} />
+}
+
+function SampleGateYard({ readOnly }) {
   const { fac: f, cityOK } = useHub()
   const toast = useToast()
   const [dlg, setDlg] = useState(null)

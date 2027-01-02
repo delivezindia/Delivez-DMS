@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveYardManagement } from './components/LiveYard.jsx'
 import { gt } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
 import { Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
@@ -5,7 +7,11 @@ import { fT } from '@/utils/format.js'
 import { BAYS, DAP, YARD, bookDock, yardList } from './services/hubOps.js'
 import { FacSelect, HT, Sub, useHub } from './components/parts.jsx'
 
-export default function YardManagement({ readOnly }) {
+export default function YardManagement(props) {
+  return USE_API ? <LiveYardManagement {...props} /> : <SampleYardManagement {...props} />
+}
+
+function SampleYardManagement({ readOnly }) {
   const { fac: f, cityOK } = useHub()
   const toast = useToast()
   const list = yardList(f)

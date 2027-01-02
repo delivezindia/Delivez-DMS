@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveBagInventory } from './components/LiveBagsHub.jsx'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { MFS, bagOf } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
@@ -7,7 +9,11 @@ import { fT } from '@/utils/format.js'
 import { BINV, assetOf, bdest, btOf, siteInv, stnName } from './services/bags.js'
 import { UBar, useBags } from './components/parts.jsx'
 
-export default function BagInventory({ readOnly }) {
+export default function BagInventory(props) {
+  return USE_API ? <LiveBagInventory {...props} /> : <SampleBagInventory {...props} />
+}
+
+function SampleBagInventory({ readOnly }) {
   const { cityOK, scopeStns } = useBags()
   const toast = useToast()
   const F = [...Object.keys(FCS), ...Object.keys(STATIONS)].filter((k) => (STATIONS[k] ? scopeStns.includes(k) : cityOK(FCS[k].city)))

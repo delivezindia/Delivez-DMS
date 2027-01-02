@@ -1,3 +1,4 @@
+import { USE_API } from '@/config/env.js'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { HUBS } from '@/data/network.js'
@@ -7,8 +8,13 @@ import { Badge, Button, Card, Empty, Grid, PageHead, Table, Td, useToast } from 
 import { fD } from '@/utils/format.js'
 import { RAX, daysTo, drvCands, raNeedCo, raVehOk } from './services/resource.js'
 import { KV, Pipeline, TripSelect, useRA } from './components/parts.jsx'
+import { LiveDriverAssignment } from './components/LiveResource.jsx'
 
-export default function DriverAssignment({ readOnly }) {
+export default function DriverAssignment(props) {
+  return USE_API ? <LiveDriverAssignment {...props} /> : <SampleDriverAssignment {...props} />
+}
+
+function SampleDriverAssignment({ readOnly }) {
   const { T, t } = useRA()
   const { user } = useAuth()
   const toast = useToast()

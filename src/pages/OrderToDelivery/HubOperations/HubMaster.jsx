@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { USE_API } from '@/config/env.js'
+import { LiveHubMaster } from './components/LiveYard.jsx'
 import { CITIES, STATIONS } from '@/config/scope.js'
 import { BUS6, HCAT, HMASTER, hubCity, hubName } from '@/data/hub.js'
 import { bump } from '@/data/store.js'
@@ -9,7 +11,11 @@ import { useHub } from './components/parts.jsx'
 const GEO = { BLR: [12.97, 77.59], BOM: [19.08, 72.88], DEL: [28.61, 77.21], HYD: [17.44, 78.39], MAA: [13.08, 80.27], CCU: [22.57, 88.36], NAG: [21.15, 79.09] }
 const addrOf = (k) => `${STATIONS[k] ? `${STATIONS[k].area}, ` : ''}${CITIES[hubCity(k)]}`
 
-export default function HubMaster({ readOnly }) {
+export default function HubMaster(props) {
+  return USE_API ? <LiveHubMaster {...props} /> : <SampleHubMaster {...props} />
+}
+
+function SampleHubMaster({ readOnly }) {
   const { cityOK } = useHub()
   const toast = useToast()
   const [dlg, setDlg] = useState(null)

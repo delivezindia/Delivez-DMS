@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveBagReceiving } from './components/LiveBagsHub.jsx'
 import { useNavigate } from 'react-router-dom'
 import { FULFILMENT_CENTRES as FCS, STATIONS } from '@/config/scope.js'
 import { HUBS, NETWORK } from '@/data/network.js'
@@ -9,7 +11,11 @@ import { fT, plural } from '@/utils/format.js'
 import { BAG_UI, caseOpen, hubOf } from './services/bags.js'
 import { P, useBags } from './components/parts.jsx'
 
-export default function BagReceiving({ readOnly }) {
+export default function BagReceiving(props) {
+  return USE_API ? <LiveBagReceiving {...props} /> : <SampleBagReceiving {...props} />
+}
+
+function SampleBagReceiving({ readOnly }) {
   const { cityOK } = useBags()
   const toast = useToast()
   const navigate = useNavigate()

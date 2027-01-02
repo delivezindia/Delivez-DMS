@@ -9,8 +9,14 @@ import { StatusBadge } from '@/components/ui/Badge.jsx'
 import { Button, Card, Field, LinkBtn, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { EX_UI, ICL, ICP_ACT, intercept, release } from './services/exceptions.js'
+import { USE_API } from '@/config/env.js'
+import { LiveInterception } from './components/LiveExceptions.jsx'
 
-export default function Interception({ readOnly }) {
+export default function Interception(props) {
+  return USE_API ? <LiveInterception {...props} /> : <SampleInterception {...props} />
+}
+
+function SampleInterception({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const [q, setQ] = useState(EX_UI.icq)

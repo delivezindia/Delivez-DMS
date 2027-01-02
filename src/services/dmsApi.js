@@ -325,12 +325,26 @@ export const lastMileApi = {
   decide: (reqNo, body) => api(`/dispatch-requests/${encodeURIComponent(reqNo)}/decision`, { method: 'POST', body }),
   reassign: (runNo, body) => api(`/run-sheets/${encodeURIComponent(runNo)}/reassign`, { method: 'POST', body }),
   reassignments: (hubId) => api('/reassignments', { query: { hubId } }),
+  // dispatch workspace: queue, crew and vehicles of a station; the best rider for a selection; dispatch / override
+  workspace: (hubId) => api('/lastmile/workspace', { query: { hubId } }),
+  wsMatch: (hubId, orderIds) => api('/lastmile/workspace/match', { method: 'POST', body: { hubId, orderIds } }),
+  wsDispatch: (body) => api('/lastmile/workspace/dispatch', { method: 'POST', body }),
 }
 
 /* Step D: NDR decisions, station counter pickup, return to origin, COD bank deposits and hub cash */
 export const exceptionsApi = {
   ndr: (query) => api('/ndr', { query }),
   act: (id, body) => api(`/ndr/${encodeURIComponent(id)}/action`, { method: 'POST', body }),
+  reply: (id, reply) => api(`/ndr/${encodeURIComponent(id)}/reply`, { method: 'POST', body: { reply } }),
+  remind: (id) => api(`/ndr/${encodeURIComponent(id)}/reminder`, { method: 'POST', body: {} }),
+  // exception cases (and Workflow simulator) and interception
+  cases: (query) => api('/exception-cases', { query }),
+  case: (caseNo) => api(`/exception-cases/${encodeURIComponent(caseNo)}`),
+  caseAct: (caseNo, body) => api(`/exception-cases/${encodeURIComponent(caseNo)}/action`, { method: 'POST', body }),
+  icpBoard: () => api('/interception'),
+  icpFind: (code) => api('/interception/find', { query: { code } }),
+  icp: (code, act) => api('/interception', { method: 'POST', body: { code, act } }),
+  icpRelease: (id) => api(`/interception/holds/${encodeURIComponent(id)}/release`, { method: 'POST', body: {} }),
   counter: (hubId, status) => api('/counter-pickups', { query: { hubId, ...(status ? { status } : {}) } }),
   handover: (id, body) => api(`/counter-pickups/${encodeURIComponent(id)}/handover`, { method: 'POST', body }),
   counterRto: (id, body) => api(`/counter-pickups/${encodeURIComponent(id)}/rto`, { method: 'POST', body: body || {} }),
@@ -350,10 +364,13 @@ export const cashApi = {
 export const trackingApi = {
   track: (code) => api(`/tracking/${encodeURIComponent(code)}`),
   recent: () => api('/tracking/recent'),
+  crew: (hubId) => api('/tracking/crew', { query: { hubId } }),
   reattempts: (query) => api('/reattempts', { query }),
   crewCash: (query) => api('/cash/crew', { query }),
   otpLog: (query) => api('/pod/otp-log', { query }),
   photos: (query) => api('/pod/photos', { query }),
+  podConfig: () => api('/pod/config'),
+  podSet: (biz, key, on) => api(`/pod/config/${encodeURIComponent(biz)}`, { method: 'PUT', body: { key, on } }),
   signatures: (query) => api('/pod/signatures', { query }),
 }
 
@@ -409,6 +426,17 @@ const post = (path, body) => api(path, { method: 'POST', body: body || {} })
 const bagPath = (no, step = '') => `/bags/${encodeURIComponent(no)}${step ? `/${step}` : ''}`
 export const bagApi = {
   list: () => api('/bags'),
+  // bag receiving (seal read), bag transfer, bag inventory
+  receiving: (hubId) => api('/bag-receiving', { query: { hubId } }),
+  readSeal: (body) => post('/bag-receiving/seal', body),
+  transfer: () => api('/bag-transfer'),
+  inventory: () => api('/bag-inventory'),
+  sendEmpty: (hubId) => post('/bag-inventory/send', { hubId }),
+  // de-bagging: bags received with the seal read, opened and reconciled
+  debag: () => api('/de-bagging'),
+  debagGet: (no) => api(`/de-bagging/${encodeURIComponent(no)}`),
+  debagScan: (no, code) => post(`/de-bagging/${encodeURIComponent(no)}/scan`, { code }),
+  debagDone: (no, seal) => post(`/de-bagging/${encodeURIComponent(no)}/complete`, { seal: seal || '' }),
   options: (warehouseId) => api('/bags/options', { query: warehouseId ? { warehouseId } : {} }),
   get: (no) => api(bagPath(no)),
   eligible: (no) => api(bagPath(no, 'eligible')),
@@ -522,10 +550,40 @@ export const transportApi = {
   toggleSchedule: (code, active) => post(`/transport/schedules/${encodeURIComponent(code)}/toggle`, { active }),
 }
 
+// Resource assignment: vehicle matching and driver assignment on planned trips
+const raTrip = (no, step) => `/resource-assignment/trips/${encodeURIComponent(no)}/${step}`
+export const resourceApi = {
+  board: () => api('/resource-assignment'),
+  vehicles: (no) => api(raTrip(no, 'vehicles')),
+  match: (no, body) => post(raTrip(no, 'vehicle'), body),
+  drivers: (no) => api(raTrip(no, 'drivers')),
+  assign: (no, key) => post(raTrip(no, 'driver'), { key }),
+  coDriver: (no, key) => post(raTrip(no, 'co-driver'), { key }),
+}
+
 export const hubOpsApi = {
   bagChute: (body) => post('/hubops/chutes/bag', body),
   manifests: () => api('/hubops/manifests'),
   overview: () => api('/hubops/overview'),
+  // hub master: the DMS profile of a Delivez hub (code and docks come from Hub Management)
+  hubMaster: () => api('/hubops/hub-master'),
+  saveHubProfile: (hubId, body) => api(`/hubops/hub-master/${encodeURIComponent(hubId)}`, { method: 'PUT', body }),
+  // dock appointments and the gate / yard visits of a Delivez hub
+  docks: (hubId) => api('/hubops/docks', { query: { hubId } }),
+  bookDock: (hubId, tripRef, kind) => post('/hubops/docks/book', { hubId, tripRef, kind }),
+  apptCheckIn: (no) => post(`/hubops/docks/${encodeURIComponent(no)}/check-in`, {}),
+  apptDone: (no) => post(`/hubops/docks/${encodeURIComponent(no)}/done`, {}),
+  yard: (hubId) => api('/hubops/yard', { query: { hubId } }),
+  yardStep: (body) => post('/hubops/yard/step', body),
+  // unloading, cross-docking and hub inventory of a Delivez hub
+  unloading: (hubId) => api('/hubops/unloading', { query: { hubId } }),
+  saveUnload: (ref, body) => api(`/hubops/unloading/${encodeURIComponent(ref)}`, { method: 'PUT', body }),
+  completeUnload: (ref, hubId) => post(`/hubops/unloading/${encodeURIComponent(ref)}/complete`, { hubId }),
+  crossDock: () => api('/hubops/cross-dock'),
+  crossDockBag: (bagNo) => post(`/hubops/cross-dock/${encodeURIComponent(bagNo)}`, {}),
+  hubInventory: (hubId) => api('/hubops/hub-inventory', { query: { hubId } }),
+  countAsset: (body) => post('/hubops/hub-inventory/count', body),
+  replenishAsset: (hubId, type) => post('/hubops/hub-inventory/replenish', { hubId, type }),
   returns: () => api('/hubops/returns'),
   transfers: () => api('/hubops/transfers'),
   // station line-haul (Delivez Biz shipments for another station): transfers between delivery stations

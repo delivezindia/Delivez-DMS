@@ -6,8 +6,14 @@ import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Button, Card, Field, Kpis, Modal, PageHead, Table, Td, inputCls, useToast } from '@/components/ui'
 import { fT } from '@/utils/format.js'
 import { REPLIES, recordReply, remind, waRead } from './services/exceptions.js'
+import { USE_API } from '@/config/env.js'
+import { LiveCustomerResponses } from './components/LiveExceptions.jsx'
 
-export default function CustomerResponses({ readOnly }) {
+export default function CustomerResponses(props) {
+  return USE_API ? <LiveCustomerResponses {...props} /> : <SampleCustomerResponses {...props} />
+}
+
+function SampleCustomerResponses({ readOnly }) {
   const { orders } = useNetwork()
   const toast = useToast()
   const [dlg, setDlg] = useState(null)

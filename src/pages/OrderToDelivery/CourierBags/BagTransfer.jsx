@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveBagTransfer } from './components/LiveBagsHub.jsx'
 import { Link } from 'react-router-dom'
 import { SCAN, bagOf, crewId, gm } from '@/data/hub.js'
 import { Card, Empty, PageHead, Td } from '@/components/ui'
@@ -5,7 +7,11 @@ import { HT, Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.
 import { fT } from '@/utils/format.js'
 import { useBags } from './components/parts.jsx'
 
-export default function BagTransfer() {
+export default function BagTransfer(props) {
+  return USE_API ? <LiveBagTransfer {...props} /> : <SampleBagTransfer {...props} />
+}
+
+function SampleBagTransfer() {
   const { TR } = useBags()
   const T = TR.filter((t) => t.st !== 'Arrived' || Date.now() - t.arr < 24 * 36e5).slice(-15).reverse()
   const rows = T.flatMap((t) => (t.mfs || []).map(gm).filter(Boolean).map((m) => [t, m]))

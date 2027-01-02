@@ -1,3 +1,4 @@
+import { USE_API } from '@/config/env.js'
 import { useRef } from 'react'
 import { STATIONS } from '@/config/scope.js'
 import { MFS, bagOf, fo, gt } from '@/data/hub.js'
@@ -7,8 +8,13 @@ import { ShipLink } from '@/pages/OrderToDelivery/DeliveryManagement/components/
 import { HT } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { BAG_UI, bagAge, bdest, caseSync, debag } from './services/bags.js'
 import { lcAgo, useBags } from './components/parts.jsx'
+import { LiveDebagging } from './components/LiveBagsHub.jsx'
 
-export default function Debagging({ readOnly }) {
+export default function Debagging(props) {
+  return USE_API ? <LiveDebagging {...props} /> : <SampleDebagging {...props} />
+}
+
+function SampleDebagging({ readOnly }) {
   const { MF } = useBags()
   const toast = useToast()
   const ref = useRef(null)

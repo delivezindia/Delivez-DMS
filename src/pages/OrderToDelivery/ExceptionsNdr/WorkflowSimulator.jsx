@@ -6,8 +6,14 @@ import { Button, Card, Empty, Grid, PageHead, Table, Td, inputCls } from '@/comp
 import { fT } from '@/utils/format.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { EXC, EXT, EX_UI, excDue, excSync } from './services/exceptions.js'
+import { USE_API } from '@/config/env.js'
+import { LiveWorkflowSimulator } from './components/LiveExceptions.jsx'
 
-export default function WorkflowSimulator() {
+export default function WorkflowSimulator(props) {
+  return USE_API ? <LiveWorkflowSimulator {...props} /> : <SampleWorkflowSimulator {...props} />
+}
+
+function SampleWorkflowSimulator() {
   const navigate = useNavigate()
   const { user } = useAuth()
   // Build the case list here too, so a direct open or refresh shows the open cases.

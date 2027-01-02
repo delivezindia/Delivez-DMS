@@ -12,6 +12,8 @@ import { Badge, Button, Card, Empty, Grid, Kpis, PageHead, Table, Td, inputCls, 
 import { Segment } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { fT } from '@/utils/format.js'
 import { ACCT, DESKS, EXC, EXT, EX_UI, ROOT, SEVH, canClose, caseActions, excDue, excSync, getCase, h01, isOver } from './services/exceptions.js'
+import { USE_API } from '@/config/env.js'
+import { LiveExceptionCases } from './components/LiveExceptions.jsx'
 
 const BASE = '/exceptions-ndr/exception-cases'
 const linkCls = 'inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-line bg-white px-3.5 font-semibold hover:border-ink'
@@ -170,6 +172,10 @@ function CaseDetail({ readOnly }) {
 }
 
 export default function ExceptionCases(props) {
+  return USE_API ? <LiveExceptionCases {...props} /> : <SampleExceptionCases {...props} />
+}
+
+function SampleExceptionCases(props) {
   return (
     <Routes>
       <Route index element={<CaseList {...props} />} />

@@ -6,8 +6,14 @@ import { rLoad } from '@/pages/OrderToDelivery/LastMileDispatch/services/dispatc
 import { AwbLink } from '@/components/shipment/ShipmentDrawer.jsx'
 import { Badge, Card, PageHead, Table, Td } from '@/components/ui'
 import { CITY, h01 } from './services/tracking.js'
+import { USE_API } from '@/config/env.js'
+import { LiveCrewLocation } from './components/LiveCrew.jsx'
 
-export default function CrewLocation() {
+export default function CrewLocation(props) {
+  return USE_API ? <LiveCrewLocation {...props} /> : <SampleCrewLocation {...props} />
+}
+
+function SampleCrewLocation() {
   const { scope, stations, orders } = useNetwork()
   const R = stations.flatMap((k) => RIDERS[k].map((r) => [r, k]))
   const out = R.filter(([r, k]) => rLoad(r, k) > 0).length

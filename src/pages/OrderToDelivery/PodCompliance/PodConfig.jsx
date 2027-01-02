@@ -3,8 +3,14 @@ import { bump } from '@/data/store.js'
 import { canEdit } from '@/pages/OrderToDelivery/RoutingEngine/services/rules.js'
 import { Card, Empty, Grid, PageHead, useToast } from '@/components/ui'
 import { BUS, PODC, PODG, POD_UI, podOn, podToggle, podWarn } from './services/pod.js'
+import { USE_API } from '@/config/env.js'
+import { LivePodConfig } from './components/LivePodConfig.jsx'
 
-export default function PodConfig({ readOnly }) {
+export default function PodConfig(props) {
+  return USE_API ? <LivePodConfig {...props} /> : <SamplePodConfig {...props} />
+}
+
+function SamplePodConfig({ readOnly }) {
   const { user } = useAuth()
   const toast = useToast()
   const b = BUS.some((x) => x[0] === POD_UI.b) ? POD_UI.b : 'exp'

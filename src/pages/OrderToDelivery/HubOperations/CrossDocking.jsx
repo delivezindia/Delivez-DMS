@@ -1,3 +1,5 @@
+import { USE_API } from '@/config/env.js'
+import { LiveCrossDocking } from './components/LiveYard.jsx'
 import { STATIONS } from '@/config/scope.js'
 import { HUBS } from '@/data/network.js'
 import { bagOf, dest, fo, gm } from '@/data/hub.js'
@@ -7,7 +9,11 @@ import { fT } from '@/utils/format.js'
 import { h01 } from './services/hubOps.js'
 import { HT, useHub } from './components/parts.jsx'
 
-export default function CrossDocking({ readOnly }) {
+export default function CrossDocking(props) {
+  return USE_API ? <LiveCrossDocking {...props} /> : <SampleCrossDocking {...props} />
+}
+
+function SampleCrossDocking({ readOnly }) {
   const { TR } = useHub()
   const toast = useToast()
   // Bags on line-haul trips that have arrived; a bag is eligible when all its shipments go to one station.

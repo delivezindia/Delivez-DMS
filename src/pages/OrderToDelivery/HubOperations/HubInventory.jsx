@@ -1,10 +1,16 @@
+import { USE_API } from '@/config/env.js'
+import { LiveHubInventory } from './components/LiveYard.jsx'
 import { bump } from '@/data/store.js'
 import { Badge, Button, Card, Kpis, PageHead, Td, useToast } from '@/components/ui'
 import { ago } from '@/pages/OrderToDelivery/DeliveryManagement/services/lifecycle.js'
 import { HINVT, hubInv } from './services/hubOps.js'
 import { HT, HubSelect, Sub, useHub } from './components/parts.jsx'
 
-export default function HubInventory({ readOnly }) {
+export default function HubInventory(props) {
+  return USE_API ? <LiveHubInventory {...props} /> : <SampleHubInventory {...props} />
+}
+
+function SampleHubInventory({ readOnly }) {
   const { hub: k, cityOK, MF } = useHub()
   const toast = useToast()
   const inv = hubInv(k)

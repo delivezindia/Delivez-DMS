@@ -1,3 +1,4 @@
+import { USE_API } from '@/config/env.js'
 import { useAuth } from '@/context/AuthContext.jsx'
 import { dest, tripOrders, tripWt } from '@/data/hub.js'
 import { Badge, Button, Card, Empty, Grid, PageHead, Table, Td, useToast } from '@/components/ui'
@@ -6,8 +7,13 @@ import { cgOf } from '@/pages/OrderToDelivery/Planning/services/planning.js'
 import { Sub } from '@/pages/OrderToDelivery/HubOperations/components/parts.jsx'
 import { RAX, matchVehicle, tripKm, vehCands } from './services/resource.js'
 import { KV, Pipeline, TripSelect, UBar, hubLabel, useRA } from './components/parts.jsx'
+import { LiveVehicleMatching } from './components/LiveResource.jsx'
 
-export default function VehicleMatching({ readOnly }) {
+export default function VehicleMatching(props) {
+  return USE_API ? <LiveVehicleMatching {...props} /> : <SampleVehicleMatching {...props} />
+}
+
+function SampleVehicleMatching({ readOnly }) {
   const { T, t } = useRA()
   const { user } = useAuth()
   const toast = useToast()

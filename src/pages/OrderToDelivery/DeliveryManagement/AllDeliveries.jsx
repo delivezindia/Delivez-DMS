@@ -99,16 +99,17 @@ function RowMenu({ o, onRun, readOnly }) {
   )
 }
 
-// api mode: a "Live from WMS" tab next to the sample views; ?live=<stage> opens it (a link may open it directly)
+// api mode: the page opens on the "Live from WMS" tab (?live=<stage> picks its stage); the sample views stay
+// one click away on their own tabs (?view=<view>)
 function DeliveryList(props) {
   const [params, setParams] = useSearchParams()
-  if (!USE_API || !params.has('live')) return <SampleList {...props} onLive={USE_API ? () => setParams({ live: 'all' }) : null} />
+  if (!USE_API || params.has('view')) return <SampleList {...props} onLive={USE_API ? () => setParams({ live: 'all' }) : null} />
   return (
     <>
       <PageHead title="All deliveries · Live from WMS" sub="Orders the warehouse has packed and routed to a Delivez hub, read live from WMS and OMS." />
       <div className="scroll-thin mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b-[1.5px] border-line">
         {VIEWS.map(([k, l]) => (
-          <button key={k} onClick={() => setParams({}, { state: { view: k } })} className="-mb-[1.5px] shrink-0 border-b-[3px] border-transparent px-3.5 py-2.5 font-semibold text-muted hover:text-ink">{l}</button>
+          <button key={k} onClick={() => setParams({ view: k || 'all' }, { state: { view: k } })} className="-mb-[1.5px] shrink-0 border-b-[3px] border-transparent px-3.5 py-2.5 font-semibold text-muted hover:text-ink">{l}</button>
         ))}
         <button className="-mb-[1.5px] shrink-0 border-b-[3px] border-brand px-3.5 py-2.5 font-semibold text-ink">Live from WMS</button>
       </div>
@@ -125,7 +126,11 @@ function SampleList({ readOnly, onLive }) {
   const { run, modal } = useRecordActions({ readOnly })
   const [f, setF] = useState(EMPTY)
   const { state: navState } = useLocation()
-  const [view, setView] = useState(() => (VIEWS.some(([k]) => k === navState?.view) ? navState.view : ''))
+  const [params] = useSearchParams()
+  const [view, setView] = useState(() => {
+    const v = navState?.view ?? params.get('view')
+    return VIEWS.some(([k]) => k === v) ? v : ''
+  })
   const [groups, setGroups] = useState(DEFAULT_GROUPS)
   const [page, setPage] = useState(0)
   const [sel, setSel] = useState(() => new Set())

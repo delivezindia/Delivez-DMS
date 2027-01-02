@@ -1,11 +1,17 @@
+import { USE_API } from '@/config/env.js'
 import { useNavigate } from 'react-router-dom'
 import { dest, tripWt } from '@/data/hub.js'
 import { Badge, Card, Empty, Kpis, LinkBtn, PageHead, Table, Td } from '@/components/ui'
 import { fT, fmtN } from '@/utils/format.js'
 import { CBK, RA_UI, raDrvOk, raNeedCo, raVehOk } from './services/resource.js'
 import { Pipeline, hubLabel, useRA } from './components/parts.jsx'
+import { LiveAssignmentOverview } from './components/LiveResource.jsx'
 
-export default function AssignmentOverview() {
+export default function AssignmentOverview(props) {
+  return USE_API ? <LiveAssignmentOverview {...props} /> : <SampleAssignmentOverview {...props} />
+}
+
+function SampleAssignmentOverview() {
   const { T } = useRA()
   const navigate = useNavigate()
   const go = (t, p) => { RA_UI.rat = t.id; navigate(`/resource-assignment/${p}`) }

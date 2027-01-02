@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { USE_API } from '@/config/env.js'
 import { Link } from 'react-router-dom'
 import { RIDERS } from '@/data/network.js'
 import { fo } from '@/data/hub.js'
@@ -11,11 +12,16 @@ import { Badge, Button, Card, Empty, Field, Kpis, Modal, PageHead, Table, Td, in
 import { fT, inr, plural } from '@/utils/format.js'
 import { DOVR, DSP, OVRR, RSK, profName, rAct, SKN, SUP_CODE, apprWhy, cands, crewLoc, crewSt, dapNew, dispatchTo, dwQ, needSk, profFor, rLoad, rVeh, shiftOfR, stnVans, supervisors, urg, vUsed, vanUser, weights } from './services/dispatch.js'
 import { SlaL, StationSel, UBar, ago, useDsp } from './components/parts.jsx'
+import { LiveDispatchWorkspace } from './components/LiveWorkspace.jsx'
 
 const S = 18 // px per km on the map
 const P = (xy) => [150 + xy[0] * S, 150 + xy[1] * S]
 
-export default function DispatchWorkspace({ readOnly }) {
+export default function DispatchWorkspace(props) {
+  return USE_API ? <LiveDispatchWorkspace {...props} /> : <SampleDispatchWorkspace {...props} />
+}
+
+function SampleDispatchWorkspace({ readOnly }) {
   const { orders, stations, k } = useDsp()
   const { user } = useAuth()
   const toast = useToast()
